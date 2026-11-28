@@ -43,3 +43,11 @@ Registro datado da preparação da fonte para o produto. Só recebe acréscimos.
 
 - PIB per capita e participação da RI no PIB do Pará e do Brasil (RN-IND-09): dependem da população no produto e dos níveis UF e Brasil.
 - 2002–2009 existem no agregado 5938, mas ficam fora pela RN-TMP-16.
+
+## Teste do workflow em branch temporária (28/11/2026)
+
+- Branch `teste/pib`, criada de `feat/fonte-pib-municipal`, com `push: branches: ["teste/pib"]` só em `coletar-pib.yml`.
+- Primeira execução: `coletar` e `publicar` (via `workflow_call`) com sucesso. A Release `fonte-pib-2026-11-28-0126` trouxe `publicado.tar.gz`, `qualidade-pib.json` e `pib-bruto.tar.gz`. O relatório: aprovado, 1.176 linhas, 144 municípios e anos com as identidades fechadas, 24 sem componentes, nenhum excluído, mesmo SHA-256 da execução local. O pacote montado (`pacote-2026-11-28-0126`) tinha CFEM, despesa por função e os sete indicadores do PIB; o Pink Sheet não entrou porque ainda não há Release `fonte-pinksheet-*` (PR #59 não integrado).
+- Segunda execução (commit vazio): `--somente-se-mudou` partiu do parcial publicado e terminou em `sem_mudanca`; sem Release, job `publicar` pulado.
+- Limpeza: as duas Releases de teste apagadas com as tags; branch remota apagada; as 30 Releases e a Latest (`anm-2026-11-27-1333`) iguais às de antes; nenhuma issue aberta.
+- Continua não verificado: o gatilho `schedule` (só na `main`) e a issue de falha.
