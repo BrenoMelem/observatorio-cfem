@@ -67,9 +67,13 @@ CFEM declarada: 80 município-anos com MSC de dezembro (2019 a 2025; o ano corre
   - Marabá 2024: receita pela conta dos Estados (1.7.2.2.51), R$ 173.377.610,78.
 - **API local** com o pacote novo: a dimensão econômica traz os sete indicadores, com o filtro `categoria`, o CSV e o Swagger (HTTP 200).
 
+## Teste do workflow em branch temporária
+
+Autorizado pelo mantenedor. Em 29/11/2026, 01:11 UTC, a branch `teste/siconfi-cfem` (com `push` no `on:` de `coletar-siconfi.yml`) rodou o workflow de verdade (execução 46209965936, 13 min): `coletar` e `publicar` com sucesso. Sem `forcar`, o `--somente-se-mudou` coletou porque o parcial publicado não tinha os indicadores da CFEM, como esperado. A Release `fonte-siconfi-2026-11-29-0123` trouxe os mesmos números da coleta local (42 município-anos com a despesa, 80 com MSC), e o pacote `pacote-2026-11-29-0124` juntou a CFEM arrecadada e os dez indicadores do SICONFI. Depois, as duas Releases foram apagadas com as tags, a branch remota também, e a Latest (`anm-2026-11-28-1641`), as 31 Releases e as issues (nenhuma) ficaram como antes.
+
 ## O que não foi verificado
 
-- O workflow `coletar-siconfi.yml` não rodou com esta versão (nem em branch temporária); a coleta foi local.
+- O gatilho `schedule` (só vale na `main`).
 - A causa das divergências em funções do Executivo (sobretudo Educação) em São Geraldo do Araguaia, São João do Araguaia, Brejo Grande do Araguaia e Palestina do Pará. As da função 01 vêm da Câmara fora da MSC agregada (nota de evidência da RN-CFE-24).
 
 ## O que continua pendente
