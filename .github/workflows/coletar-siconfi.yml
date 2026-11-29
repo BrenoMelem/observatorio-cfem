@@ -1,4 +1,5 @@
-# Coleta, confere e publica a despesa por função do SICONFI (RN-FNT-04; ADR-011; pacote como Release, ADR-015).
+# Coleta, confere e publica a despesa por função do SICONFI (RN-FNT-04) e a CFEM declarada pelo município
+# (RN-CFE-24, revisão de 28/11/2026); ADR-011; pacote como Release, ADR-015.
 # Agenda mensal (RN-TMP-02, exceção de 25/11/2026): consulta o extrato de entregas e só coleta quando uma
 # entrega da DCA, do RREO do 6º bimestre ou da MSC de dezembro aparece ou muda (retificação, RN-TMP-04), salvo
 # com "forcar". Parte do pacote parcial anterior do próprio SICONFI (fonte-siconfi-*).
@@ -94,11 +95,12 @@ jobs:
           tar -czf siconfi-bruto.tar.gz -C "$BRUTO" .
           cp "$RELATORIO" qualidade-siconfi.json
           {
-            echo "Pacote parcial com a despesa por função do SICONFI, aprovado na validação (RN-VPU-01)."
+            echo "Pacote parcial com a despesa por função e a CFEM declarada do SICONFI, aprovado na validação (RN-VPU-01)."
             echo
             echo "- Pacote parcial de partida: ${BASE:-nenhum}"
             echo "- Versão do pacote: \`$VERSAO\`"
             echo "- Conferência (município-exercício por estágio): $(jq -c .conferencia resumo.json)"
+            echo "- CFEM declarada: $(jq -c .cfem resumo.json)"
             echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo
             echo "siconfi-bruto.tar.gz guarda as respostas da API usadas, com o SHA-256 de cada uma em indice.json."
