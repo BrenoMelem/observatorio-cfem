@@ -276,6 +276,7 @@ def coletar(
     msc: dict[tuple[str, int], dict[str, Decimal]] = {}
     msc_cfem: dict[tuple[str, int], siconfi_cfem.MscReduzida] = {}
     receita_dca: dict[tuple[str, int], ReceitaDca] = {}
+    alertas_natureza: dict[tuple[str, int], tuple[str, ...]] = {}
     linhas_lidas = 0
     for ano in lista_anos:
         for codigo in lista_municipios:
@@ -325,6 +326,8 @@ def coletar(
                 "dca", {"an_exercicio": ano, "id_ente": codigo, "no_anexo": "DCA-Anexo I-C"}
             )
             linhas_lidas += len(itens_ic)
+            if alertas := siconfi_cfem.alertas_natureza(itens_ic):
+                alertas_natureza[(codigo, ano)] = alertas
             receita = siconfi_cfem.receita_dca(itens_ic, f"{codigo}/{ano}")
             if receita is not None:
                 receita_dca[(codigo, ano)] = receita
@@ -349,6 +352,7 @@ def coletar(
         cfem=cfem,
         identificacao_cfem=identificacao,
         receita_dca_cfem=receita_dca,
+        alertas_natureza=alertas_natureza,
         filtros={
             "municipios": list(lista_municipios),
             "anos": [min(lista_anos), max(lista_anos)] if lista_anos else [],

@@ -75,6 +75,7 @@ class IdentificacaoCfem:
     cobertura: Decimal | None
     despesa_liquidada_cfem: Decimal
     totais_msc: dict[str, Decimal]
+    funcoes_msc: dict[tuple[str, str], Decimal] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -115,6 +116,7 @@ class LoteDespesa:
     cfem: tuple[Observacao, ...] = ()
     identificacao_cfem: dict[tuple[str, int], IdentificacaoCfem] = field(default_factory=dict)
     receita_dca_cfem: dict[tuple[str, int], ReceitaDca] = field(default_factory=dict)
+    alertas_natureza: dict[tuple[str, int], tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

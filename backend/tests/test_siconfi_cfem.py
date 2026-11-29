@@ -146,3 +146,43 @@ def test_fonte_base_e_contas_minimas_da_dca() -> None:
     assert receita is not None and receita.valor == Decimal("105.50")
     assert receita.contas == ("RO1.7.1.2.51.0.0", "RO1.7.2.2.51.0.0")
     assert siconfi_cfem.receita_dca(itens[-1:], "teste") is None  # sem CFEM declarada: ausente, nunca zero
+
+
+def test_camara_fora_da_msc_aponta_a_legislativa(tmp_path: Path) -> None:
+    """RN-CFE-24, item 5 (decisão de 28/11/2026): fica fora, e o relatório aponta a função da diferença."""
+
+    def sem_camara(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [i for i in itens if i.get("funcao") != "01"] if rota == "msc_orcamentaria" else itens
+
+    resultado = validacao.validar(coletar(tmp_path, sem_camara))
+    cfem = resultado.relatorio["cfem"]
+    assert isinstance(cfem, dict)
+    fora = cfem["fora_da_publicacao"]
+    assert isinstance(fora, list) and fora[0]["chave"] == f"{ENTE}:{ANO}"
+    assert "a maior é a Legislativa" in fora[0]["diferencas"][0]
+    assert fora[0]["diferencas"][0].split("por função: ")[1].startswith("01 (+")
+
+
+def test_codigo_e_descricao_que_discordam_viram_alerta() -> None:
+    """Decisão de 28/11/2026: a CFEM é reconhecida pelo código; a descrição divergente só gera alerta."""
+    itens = [
+        {
+            "coluna": "Receitas Brutas Realizadas",
+            "cod_conta": "RO1.7.1.2.51.0.0",
+            "conta": "Cota-parte da Compensação Financeira pela Exploração de Recursos Minerais",
+        },
+        {
+            "coluna": "Receitas Brutas Realizadas",
+            "cod_conta": "RO1.7.1.2.99.0.0",
+            "conta": "Compensação Financeira pela Exploração de Recursos Minerais - código novo",
+        },
+        {
+            "coluna": "Receitas Brutas Realizadas",
+            "cod_conta": "RO1.7.1.9.63.0.0",
+            "conta": "Compensação de perdas de ICMS (recursos minerais)",
+        },
+    ]
+    alertas = siconfi_cfem.alertas_natureza(itens)
+    assert alertas == (
+        "RO1.7.1.2.99.0.0 Compensação Financeira pela Exploração de Recursos Minerais - código novo",
+    )

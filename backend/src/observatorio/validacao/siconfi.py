@@ -141,9 +141,15 @@ def _diferencas_cfem(lote: LoteDespesa, identificacao: IdentificacaoCfem) -> lis
     """Confere a receita e os totais de um município e ano com a DCA; texto se não houver referência."""
     chave = (identificacao.municipio_id, identificacao.ano)
     totais_dca: dict[str, Decimal] = {}
+    funcoes_dca: dict[tuple[str, str], Decimal] = {}
     for o in lote.observacoes:
-        if (o.municipio_id, o.ano) == chave and o.categoria == "total" and o.valor is not None:
-            totais_dca[o.indicador.removeprefix("despesa_funcao_")] = Decimal(str(o.valor))
+        if (o.municipio_id, o.ano) != chave or o.valor is None or o.categoria is None:
+            continue
+        estagio = o.indicador.removeprefix("despesa_funcao_")
+        if o.categoria == "total":
+            totais_dca[estagio] = Decimal(str(o.valor))
+        elif o.categoria.isdigit():
+            funcoes_dca[(estagio, o.categoria)] = Decimal(str(o.valor))
     if set(totais_dca) != set(ESTAGIOS):
         return "sem DCA Anexo I-E com os três estágios (sem referência)"
     diferencas: list[str] = []
@@ -155,8 +161,29 @@ def _diferencas_cfem(lote: LoteDespesa, identificacao: IdentificacaoCfem) -> lis
     for estagio in ESTAGIOS:
         msc = identificacao.totais_msc.get(estagio, ZERO)
         if not dentro_da_tolerancia(msc, totais_dca[estagio]):
-            diferencas.append(f"{estagio}: {msc} na MSC, {totais_dca[estagio]} na DCA Anexo I-E")
+            diferencas.append(
+                f"{estagio}: {msc} na MSC, {totais_dca[estagio]} na DCA Anexo I-E"
+                + _onde_diverge(estagio, funcoes_dca, identificacao.funcoes_msc)
+            )
     return diferencas
+
+
+def _onde_diverge(
+    estagio: str, dca: dict[tuple[str, str], Decimal], msc: dict[tuple[str, str], Decimal]
+) -> str:
+    """As funções com a maior diferença entre DCA e MSC num estágio; função 01 sugere a Câmara fora da MSC."""
+    funcoes = {f for e, f in (*dca, *msc) if e == estagio}
+    diferencas = sorted(
+        ((f, dca.get((estagio, f), ZERO) - msc.get((estagio, f), ZERO)) for f in funcoes),
+        key=lambda par: -abs(par[1]),
+    )
+    maiores = [f"{f} ({d:+})" for f, d in diferencas[:3] if abs(d) >= 1]
+    if not maiores:
+        return ""
+    texto = "; DCA menos MSC por função: " + ", ".join(maiores)
+    if diferencas[0][0] == "01":
+        texto += "; a maior é a Legislativa: a Câmara pode não estar na MSC agregada"
+    return texto
 
 
 def conferir_cfem(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object]]:
@@ -217,6 +244,9 @@ def conferir_cfem(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object
         "so_receita": so_receita,
         "fora_da_publicacao": fora,
         "identificacao": identificacao,
+        "alertas_natureza": {
+            f"{c}:{a}": list(alertas) for (c, a), alertas in sorted(lote.alertas_natureza.items())
+        },
         "tolerancia": "até R$ 1 ou 0,5% do valor da DCA, o maior dos dois (RN-CFE-24, revisão de 28/11/2026)",
     }
     return aprovadas, relatorio

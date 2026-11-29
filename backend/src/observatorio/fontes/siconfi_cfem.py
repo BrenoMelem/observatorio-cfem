@@ -152,6 +152,36 @@ def _prefixo(conta: str) -> str:
     return digitos.ljust(6, "0") if len(digitos) < 6 else digitos
 
 
+DESCRICAO_CFEM = re.compile(r"recursos\s+minerais|\bcfem\b", re.IGNORECASE)
+OUTRA_COMPENSACAO = re.compile(
+    r"h[ií]dric|petr[oó]leo|\bfep\b|g[aá]s\s+natural|icms|perdas|ressarc|usurpa|lavra\s+ilegal", re.IGNORECASE
+)
+
+
+def alertas_natureza(itens: Iterable[Mapping[str, Any]]) -> tuple[str, ...]:
+    """Contas da DCA I-C em que o código e a descrição discordam sobre ser CFEM (decisão de 28/11/2026).
+
+    A CFEM é reconhecida pelos códigos da RN-CFE-24; a descrição, como o notebook fazia, só gera alerta no
+    relatório: conta descrita como compensação por recursos minerais com código fora da lista (código novo?),
+    ou código da lista com outra descrição.
+    """
+    saida: list[str] = []
+    for item in itens:
+        if item["coluna"] != "Receitas Brutas Realizadas":
+            continue
+        conta, texto = str(item["cod_conta"]), str(item["conta"])
+        prefixo = _prefixo(conta)
+        descrita = (
+            bool(DESCRICAO_CFEM.search(texto))
+            and not OUTRA_COMPENSACAO.search(texto)
+            and prefixo.startswith("17")
+            and "compensa" in texto.lower()
+        )
+        if descrita != prefixo.startswith(NATUREZAS_CFEM):
+            saida.append(f"{conta} {texto.strip()[:90]}")
+    return tuple(sorted(set(saida)))
+
+
 def receita_dca(itens: Iterable[Mapping[str, Any]], onde: str) -> ReceitaDca | None:
     """RN-CFE-24: receita de CFEM na DCA, Anexo I-C, receitas brutas realizadas, pelas contas de cada período.
 
@@ -217,6 +247,16 @@ def _totais_estagio(
     return saida
 
 
+def _por_funcao(
+    despesa: dict[tuple[str, str, str], tuple[Decimal, Decimal]],
+) -> dict[tuple[str, str], Decimal]:
+    """(estágio, função) → total da MSC, para apontar onde está a diferença com a DCA."""
+    saida: dict[tuple[str, str], Decimal] = {}
+    for (estagio, funcao, _), (total, _) in despesa.items():
+        saida[(estagio, funcao)] = saida.get((estagio, funcao), ZERO) + total
+    return saida
+
+
 def _situacao(receita: Decimal, cobertura: Decimal | None, liquidada_cfem: Decimal) -> str:
     """Como a CFEM foi achada no ano (critérios do notebook, RN-CFE-24, revisão de 28/11/2026)."""
     if receita < 1:
@@ -268,6 +308,7 @@ def identificar(
                 cobertura=None if cobertura is None else cobertura.quantize(Decimal("0.0001")),
                 despesa_liquidada_cfem=liquidada_cfem,
                 totais_msc=totais,
+                funcoes_msc=_por_funcao(despesa),
             ),
             despesa,
         )

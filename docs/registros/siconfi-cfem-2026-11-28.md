@@ -15,7 +15,13 @@ Leva ao produto o notebook de laboratório `scripts/financas/cfem_siconfi_munici
 | Situação da identificação | Só a fonte própria sai (`identificado` e `receita_sem_despesa`); parcial e fonte misturada ficam fora, com o motivo no relatório; sem campo novo no modelo | `validacao/siconfi.py` |
 | Pilha de PRs | #58 ← #59 ← #61 ← #62 ← este | — |
 
-Escolhas de implementação sem regra por trás, copiadas do notebook (a revisar): a fonte que gasta saldo de outro ano aceita até R$ 1.000 ou 5% de receita de outra natureza; `receita_sem_despesa` é liquidado com CFEM abaixo de 5% da receita de CFEM; a natureza da CFEM é reconhecida pelos códigos de cada período da RN-CFE-24, não pela descrição da DCA, como fazia o notebook.
+Na revisão do PR, no mesmo dia, o mantenedor decidiu as escolhas que tinham ficado sem regra (registradas na RN-CFE-24):
+
+| Ponto | Decisão |
+| --- | --- |
+| Limites do notebook | Ficam na regra: fonte de saldo com até R$ 1.000 ou 5% de receita de outra natureza; `receita_sem_despesa` com liquidado abaixo de 5% da receita de CFEM |
+| Natureza da CFEM | Pelos códigos de cada período da RN-CFE-24; a descrição (critério do notebook) vira alerta no relatório (`cfem.alertas_natureza`). Os dois critérios acham as mesmas 67 contas de 2019 a 2025 |
+| Divergências MSC × DCA | Continuam fora; o relatório aponta as funções da diferença e a causa conhecida (Câmara fora da MSC agregada) vai para a nota de evidência da RN-CFE-24 |
 
 ## Entrada
 
@@ -64,8 +70,7 @@ CFEM declarada: 80 município-anos com MSC de dezembro (2019 a 2025; o ano corre
 ## O que não foi verificado
 
 - O workflow `coletar-siconfi.yml` não rodou com esta versão (nem em branch temporária); a coleta foi local.
-- As escolhas copiadas do notebook (limites de saldo e de receita sem despesa) não têm regra; um município perto do limite pode mudar de situação.
-- A causa das divergências entre MSC e DCA de São Geraldo do Araguaia e de São João do Araguaia não foi investigada.
+- A causa das divergências em funções do Executivo (sobretudo Educação) em São Geraldo do Araguaia, São João do Araguaia, Brejo Grande do Araguaia e Palestina do Pará. As da função 01 vêm da Câmara fora da MSC agregada (nota de evidência da RN-CFE-24).
 
 ## O que continua pendente
 
