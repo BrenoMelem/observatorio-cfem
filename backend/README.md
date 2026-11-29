@@ -6,7 +6,7 @@ Projeto `uv` com o pacote `observatorio` em `src/` ([ADR-013](../docs/adr/ADR-01
 | --- | --- | --- |
 | `src/observatorio/config.py` | único lugar que lê variáveis de ambiente ([ADR-017](../docs/adr/ADR-017-padroes-de-codigo.md)) | pronto |
 | `src/observatorio/modelo/` | esquema comum da observação, lote, pacote e territórios (RN-MOD, RN-TER) | CFEM arrecadada; despesa por função (categoria opcional); identificação da CFEM no SICONFI; nomes de função e subfunção |
-| `src/observatorio/fontes/` | um módulo por fonte, com o contrato do ADR-017 e polars ([ADR-018](../docs/adr/ADR-018-biblioteca-de-processamento-de-dados.md)) | `cfem_arrecadacao.py`, `siconfi.py`, `siconfi_cfem.py` (CFEM declarada pelo município, RN-CFE-24), `referencia_anm.py` (tabelas oficiais da ANM usadas como referência) |
+| `src/observatorio/fontes/` | um módulo por fonte, com o contrato do ADR-017 e polars ([ADR-018](../docs/adr/ADR-018-biblioteca-de-processamento-de-dados.md)) | `cfem_arrecadacao.py`, `siconfi.py`, `siconfi_cfem.py` (CFEM declarada pelo município e dados da comparação com o Pará, RN-CFE-24), `referencia_anm.py` (tabelas oficiais da ANM usadas como referência) |
 | `src/observatorio/validacao/` | regras de qualidade e relatório de cada lote (RN-VPU) | `cfem.py`, `siconfi.py` |
 | `src/observatorio/publicacao/` | pacote imutável, trocado só quando o lote passa (RN-VPU-01, RN-VPU-03, ADR-014) | `pacote.py`, `montagem.py` |
 | `src/observatorio/coleta.py` | linha de comando que encadeia fonte, validação e publicação | CFEM, SICONFI e `montar` |
