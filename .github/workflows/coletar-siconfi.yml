@@ -1,5 +1,6 @@
 # Coleta, confere e publica a despesa por função do SICONFI (RN-FNT-04) e a CFEM declarada pelo município
-# (RN-CFE-24, revisão de 28/11/2026); ADR-011; pacote como Release, ADR-015.
+# (RN-CFE-24, revisão de 28/11/2026), com as médias dos mineradores do Pará e dos demais da RI (decisão de
+# 28/11/2026); ADR-011; pacote como Release, ADR-015.
 # Agenda mensal (RN-TMP-02, exceção de 25/11/2026): consulta o extrato de entregas e só coleta quando uma
 # entrega da DCA, do RREO do 6º bimestre ou da MSC de dezembro aparece ou muda (retificação, RN-TMP-04), salvo
 # com "forcar". Parte do pacote parcial anterior do próprio SICONFI (fonte-siconfi-*).
@@ -28,7 +29,7 @@ concurrency:
 jobs:
   coletar:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300 # 12 municípios desde 2013 e, para a comparação, os 144 do Pará desde 2019 (~3 mil consultas)
     outputs:
       publicar: ${{ steps.release.outputs.publicar }}
     env:

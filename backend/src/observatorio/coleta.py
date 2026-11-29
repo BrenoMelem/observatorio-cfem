@@ -256,6 +256,22 @@ def _resumo_cfem(cfem: object) -> dict[str, object] | None:
         "municipio_anos": cfem.get("municipio_anos"),
         "situacoes": cfem.get("situacoes"),
         **{nome: len(cfem[nome]) for nome in listas if isinstance(cfem.get(nome), list)},
+        "comparacao": _resumo_comparacao(cfem.get("comparacao")),
+    }
+
+
+def _resumo_comparacao(comparacao: object) -> dict[str, object] | None:
+    """Municípios da UF e quantos entraram em cada média, por ano."""
+    if not isinstance(comparacao, dict) or not isinstance(comparacao.get("grupos"), dict):
+        return None
+    grupos = comparacao["grupos"]
+    return {
+        "municipios_da_uf": comparacao.get("municipios_da_uf"),
+        **{
+            grupo: {ano: dados.get("municipios") for ano, dados in anos.items() if isinstance(dados, dict)}
+            for grupo, anos in grupos.items()
+            if isinstance(anos, dict)
+        },
     }
 
 

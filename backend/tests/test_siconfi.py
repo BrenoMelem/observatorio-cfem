@@ -10,7 +10,7 @@ import json
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -46,6 +46,7 @@ COLUNAS_ESPERADAS = {
         "fonte_recursos",
         "natureza_receita",
     ),
+    "entes": ("cod_ibge", "ente", "uf", "esfera"),
     "extrato_entregas": (
         "exercicio",
         "cod_ibge",
@@ -67,6 +68,11 @@ def buscador(alterar: Alterar | None = None) -> siconfi.Buscar:
         partes = urlparse(url)
         rota = partes.path.rsplit("/", 1)[1]
         consulta = {k: v[0] for k, v in parse_qs(partes.query).items()}
+        if rota == "entes":  # cadastro: Piçarra, Bom Jesus, Parauapebas, Abaetetuba (PA) e um de MG
+            entes = json.loads((FIXTURES / "entes.json").read_text(encoding="utf-8"))["items"]
+            return json.dumps(
+                {"items": alterar(rota, entes) if alterar else entes, "hasMore": False}
+            ).encode()
         ano = int(consulta.get("an_exercicio") or consulta["an_referencia"])
         itens: list[dict[str, Any]] = []
         if consulta["id_ente"] == ENTE and ano == ANO:
@@ -88,7 +94,7 @@ def coletar(tmp_path: Path, alterar: Alterar | None = None) -> LoteDespesa:
 def test_colunas_esperadas_e_amostra_real() -> None:
     """RN-VPU-04: a lista de colunas exigidas é a documentada, e o recorte real a cumpre."""
     assert siconfi.CHAVES == COLUNAS_ESPERADAS
-    for rota, arquivo in [*ARQUIVOS.items(), ("dca", "dca-ic.json")]:
+    for rota, arquivo in [*ARQUIVOS.items(), ("dca", "dca-ic.json"), ("entes", "entes.json")]:
         for item in json.loads((FIXTURES / arquivo).read_text(encoding="utf-8"))["items"]:
             assert set(COLUNAS_ESPERADAS[rota]) <= set(item)
 
@@ -215,7 +221,12 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
     indicadores = {d["indicador"] for d in corpo["dados"]}
     assert indicadores == {
         *(f"despesa_funcao_{e}" for e in ("empenhada", "liquidada", "paga")),
-        *(f"despesa_{p}_{e}" for e in ("empenhada", "liquidada", "paga") for p in ("cfem", "nao_cfem")),
+        *(
+            f"despesa_{p}_{e}{h}"
+            for e in ("empenhada", "liquidada", "paga")
+            for p in ("cfem", "nao_cfem")
+            for h in ("", "_por_habitante")
+        ),
     }
     assert all(d["categoria_nome"] == "Educação" and isinstance(d["valor"], str) for d in corpo["dados"])
     todos = cliente.get("/api/v1/dimensoes/economica").json()["dados"]
@@ -300,3 +311,42 @@ def test_linha_da_msc_sem_funcao_tira_so_a_paga(tmp_path: Path) -> None:
     fora = resultado.relatorio["fora_da_publicacao"]
     assert isinstance(fora, list)
     assert any("sem_funcao: ausente na DCA, 1000.00" in d for d in fora[0]["diferencas"])
+
+
+def test_http_429_espera_e_tenta_de_novo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """RN-FON-13: o limite de ritmo do SICONFI (HTTP 429) não derruba a coleta; espera o Retry-After."""
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    esperas: list[float] = []
+    respostas: list[object] = []
+
+    class Resposta:
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b'{"items": [], "hasMore": false}'
+
+    def abrir(requisicao: object, timeout: float) -> Resposta:
+        respostas.append(requisicao)
+        if len(respostas) <= 2:
+            cabecalho = Message()
+            cabecalho["Retry-After"] = "7" if len(respostas) == 1 else ""
+            raise HTTPError("https://siconfi", 429, "Too Many Requests", cabecalho, None)
+        return Resposta()
+
+    monkeypatch.setattr(siconfi, "urlopen", abrir)
+    monkeypatch.setattr("observatorio.fontes.siconfi.time.sleep", esperas.append)
+    assert siconfi.buscar_http("https://siconfi") == b'{"items": [], "hasMore": false}'
+    assert esperas == [7.0, 30.0]  # Retry-After e, sem ele, 15 s dobrando
+
+    def sempre_429(requisicao: object, timeout: float) -> Resposta:
+        raise HTTPError("https://siconfi", 429, "Too Many Requests", Message(), None)
+
+    monkeypatch.setattr(siconfi, "urlopen", sempre_429)
+    with pytest.raises(ValueError, match="HTTP 429"):
+        siconfi.buscar_http("https://siconfi")

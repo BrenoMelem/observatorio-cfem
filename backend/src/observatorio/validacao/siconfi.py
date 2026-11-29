@@ -17,7 +17,15 @@ from collections import defaultdict
 from collections.abc import Iterable
 from decimal import Decimal
 
-from observatorio.modelo.lote import Entrega, IdentificacaoCfem, LinhaReferencia, LoteDespesa, Resultado
+from observatorio.modelo.lote import (
+    Entrega,
+    IdentificacaoCfem,
+    LinhaReferencia,
+    LoteDespesa,
+    MunicipioComparacao,
+    ReceitaDca,
+    Resultado,
+)
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
 
@@ -25,6 +33,11 @@ ESTAGIOS = ("empenhada", "liquidada", "paga")
 ZERO = Decimal(0)
 TOLERANCIA_CFEM = (Decimal(1), Decimal("0.005"))  # RN-CFE-24, revisão de 28/11/2026
 SITUACOES_PUBLICADAS = frozenset({"identificado", "receita_sem_despesa"})
+FOCO = frozenset({"1505536", "1502152"})  # Parauapebas e Canaã dos Carajás (RN-TER-13), fora das médias
+GRUPOS = ("mineradores_pa", "demais_ri")
+POR_HABITANTE = "_por_habitante"
+UNIDADE_POR_HABITANTE = "BRL nominal por habitante"
+CENTAVO = Decimal("0.01")
 
 
 def _normalizar(texto: str) -> str:
@@ -150,10 +163,19 @@ def _diferencas_cfem(lote: LoteDespesa, identificacao: IdentificacaoCfem) -> lis
             totais_dca[estagio] = Decimal(str(o.valor))
         elif o.categoria.isdigit():
             funcoes_dca[(estagio, o.categoria)] = Decimal(str(o.valor))
+    return _conferir(identificacao, lote.receita_dca_cfem.get(chave), totais_dca, funcoes_dca)
+
+
+def _conferir(
+    identificacao: IdentificacaoCfem,
+    receita: ReceitaDca | None,
+    totais_dca: dict[str, Decimal],
+    funcoes_dca: dict[tuple[str, str], Decimal],
+) -> list[str] | str:
+    """RN-CFE-24, item 5: receita e total de cada estágio da MSC contra a DCA, na tolerância."""
     if set(totais_dca) != set(ESTAGIOS):
         return "sem DCA Anexo I-E com os três estágios (sem referência)"
     diferencas: list[str] = []
-    receita = lote.receita_dca_cfem.get(chave)
     if receita is None and identificacao.receita_cfem != 0:
         diferencas.append(f"receita: {identificacao.receita_cfem} na MSC, ausente na DCA Anexo I-C")
     elif receita is not None and not dentro_da_tolerancia(identificacao.receita_cfem, receita.valor):
@@ -184,6 +206,144 @@ def _onde_diverge(
     if diferencas[0][0] == "01":
         texto += "; a maior é a Legislativa: a Câmara pode não estar na MSC agregada"
     return texto
+
+
+def _dinheiro(valor: Decimal) -> Decimal:
+    return valor.quantize(CENTAVO)
+
+
+def _por_habitante(o: Observacao, populacao: int) -> Observacao:
+    """O mesmo valor dividido pela população do cadastro do SICONFI (RN-IND-12, exceção de 28/11/2026)."""
+    valor = _dinheiro(Decimal(str(o.valor)) / populacao)
+    return o.model_copy(
+        update={
+            "indicador": o.indicador + POR_HABITANTE,
+            "valor": valor,
+            "unidade": UNIDADE_POR_HABITANTE,
+            "natureza_valor": "zero real" if valor == 0 else "informado",
+            "estado_validacao": "validado",
+        }
+    )
+
+
+def _media(
+    indicador: str,
+    grupo: str,
+    ano: int,
+    valores: list[Decimal],
+    unidade: str,
+    lote: LoteDespesa,
+    categoria: str | None = None,
+    nome: str | None = None,
+) -> Observacao:
+    """Média simples entre os municípios do grupo, ao centavo (RN-CFE-24, decisão de 28/11/2026)."""
+    valor = _dinheiro(sum(valores, ZERO) / len(valores))
+    return Observacao(
+        indicador=indicador,
+        municipio_id=None,
+        municipio_nome=None,
+        nivel_territorial="grupo",
+        grupo=grupo,
+        ano=ano,
+        mes=None,
+        valor=valor,
+        unidade=unidade,
+        natureza_valor="zero real" if valor == 0 else "informado",
+        estado_validacao="validado",
+        fonte="SICONFI, MSC e DCA dos municípios do grupo (média; conferência: DCA Anexos I-C e I-E)",
+        edicao_fonte=f"média de {len(valores)} município(s)",
+        atualizado_em=lote.coletado_em,
+        versao_tratamento="1.0.0",
+        categoria=categoria,
+        categoria_nome=nome,
+    )
+
+
+def _membro(m: MunicipioComparacao) -> str | None:
+    """Motivo para o município e ano ficar fora das médias; `None` se entra (RN-CFE-24, 28/11/2026)."""
+    if m.municipio_id in FOCO:
+        return "Parauapebas e Canaã ficam fora das médias"
+    if m.identificacao.receita_cfem < 1:
+        return "sem receita de CFEM declarada"
+    if m.identificacao.situacao not in SITUACOES_PUBLICADAS:
+        return f"CFEM fora de fonte própria ({m.identificacao.situacao})"
+    diferencas = _conferir(m.identificacao, m.receita_dca, m.totais_dca, m.funcoes_dca)
+    if isinstance(diferencas, str):
+        return diferencas
+    return "diverge da DCA além da tolerância" if diferencas else None
+
+
+def medias_dos_grupos(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object]]:
+    """RN-CFE-24 (decisão de 28/11/2026): médias dos mineradores do Pará e dos demais municípios da RI.
+
+    Entram os municípios com receita de CFEM declarada, a CFEM em fonte própria e a conferência com a DCA
+    aprovada, sem Parauapebas e Canaã. A média é simples, com zero para quem não tem a categoria; o valor por
+    habitante é a média das razões municipais, com a população do cadastro do SICONFI.
+    """
+    membros: dict[tuple[str, int], list[MunicipioComparacao]] = defaultdict(list)
+    motivos: dict[str, int] = defaultdict(int)
+    for (codigo, ano), m in sorted(lote.comparacao.items()):
+        motivo = _membro(m)
+        if motivo is not None:
+            motivos[motivo] += 1
+            continue
+        membros[("mineradores_pa", ano)].append(m)
+        if codigo in MUNICIPIOS:
+            membros[("demais_ri", ano)].append(m)
+    saida: list[Observacao] = []
+    relatorio: dict[str, dict[str, object]] = {g: {} for g in GRUPOS}
+    for (grupo, ano), lista in sorted(membros.items()):
+        com_populacao = [m for m in lista if m.populacao]
+        relatorio[grupo][str(ano)] = {
+            "municipios": len(lista),
+            "com_populacao": len(com_populacao),
+            "lista": [m.municipio_id for m in lista],
+        }
+        receita = "receita_cfem_declarada"
+        saida.append(
+            _media(receita, grupo, ano, [m.identificacao.receita_cfem for m in lista], "BRL nominal", lote)
+        )
+        if com_populacao:
+            razoes = [m.identificacao.receita_cfem / (m.populacao or 1) for m in com_populacao]
+            saida.append(_media(receita + POR_HABITANTE, grupo, ano, razoes, UNIDADE_POR_HABITANTE, lote))
+        chaves = sorted({c for m in lista for c in m.categorias})
+        for estagio, categoria in chaves:
+            nome = next(
+                m.categorias[(estagio, categoria)][0] for m in lista if (estagio, categoria) in m.categorias
+            )
+            for parte in ("cfem", "nao_cfem"):
+                indicador = f"despesa_{parte}_{estagio}"
+                valores = []
+                for m in lista:
+                    _, total, cfem = m.categorias.get((estagio, categoria), (nome, ZERO, ZERO))
+                    valores.append(cfem if parte == "cfem" else total - cfem)
+                saida.append(_media(indicador, grupo, ano, valores, "BRL nominal", lote, categoria, nome))
+                if com_populacao:
+                    razoes = [
+                        v / (m.populacao or 1) for v, m in zip(valores, lista, strict=True) if m.populacao
+                    ]
+                    saida.append(
+                        _media(
+                            indicador + POR_HABITANTE,
+                            grupo,
+                            ano,
+                            razoes,
+                            UNIDADE_POR_HABITANTE,
+                            lote,
+                            categoria,
+                            nome,
+                        )
+                    )
+    resumo: dict[str, object] = {
+        "municipios_da_uf": len({c for c, _ in lote.comparacao}),
+        "grupos": relatorio,
+        "fora_das_medias": dict(sorted(motivos.items())),
+        "regra": (
+            "média simples entre municípios, zero para quem não tem a categoria; por habitante, média das razões "
+            "com a população do cadastro do SICONFI; sem Parauapebas e Canaã (RN-CFE-24, 28/11/2026)"
+        ),
+    }
+    return saida, resumo
 
 
 def conferir_cfem(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object]]:
@@ -234,6 +394,11 @@ def conferir_cfem(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object
                 }
             )
         aprovadas.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in publicadas)
+        dados = lote.comparacao.get(chave)
+        if dados is not None and dados.populacao:
+            aprovadas.extend(_por_habitante(o, dados.populacao) for o in publicadas)
+    medias, relatorio_comparacao = medias_dos_grupos(lote)
+    aprovadas.extend(medias)
     situacoes: dict[str, int] = defaultdict(int)
     for ident in lote.identificacao_cfem.values():
         situacoes[ident.situacao] += 1
@@ -244,6 +409,7 @@ def conferir_cfem(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object
         "so_receita": so_receita,
         "fora_da_publicacao": fora,
         "identificacao": identificacao,
+        "comparacao": relatorio_comparacao,
         "alertas_natureza": {
             f"{c}:{a}": list(alertas) for (c, a), alertas in sorted(lote.alertas_natureza.items())
         },
@@ -348,7 +514,7 @@ def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Res
     valores = [Decimal(str(o.valor)) for o in aprovadas if o.valor is not None]
     relatorio: dict[str, object] = {
         "situacao": "reprovado" if erros or not aprovadas else "aprovado",
-        "indicadores": sorted({o.indicador for o in (*lote.observacoes, *lote.cfem)}),
+        "indicadores": sorted({o.indicador for o in (*lote.observacoes, *lote.cfem, *aprovadas)}),
         "sha256_bruto": lote.sha256,
         "origem": lote.origem,
         "coletado_em": lote.coletado_em,

@@ -17,6 +17,7 @@ escolha do que sai na publicação são da validação.
 """
 
 import re
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -25,7 +26,7 @@ from typing import Any
 import polars as pl
 
 from observatorio.modelo.classificacao_funcional import nome_funcao, nome_subfuncao
-from observatorio.modelo.lote import Entrega, IdentificacaoCfem, ReceitaDca
+from observatorio.modelo.lote import Entrega, IdentificacaoCfem, MunicipioComparacao, ReceitaDca
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
 
@@ -51,7 +52,16 @@ INDICADORES_DESPESA = {
     for estagio in ESTAGIOS_MSC
     for parte in ("cfem", "nao_cfem")
 }
-INDICADORES = frozenset({INDICADOR_RECEITA, *INDICADORES_DESPESA.values()})
+POR_HABITANTE = "_por_habitante"
+INDICADORES_MUNICIPAIS = frozenset({INDICADOR_RECEITA, *INDICADORES_DESPESA.values()})
+INDICADORES = frozenset({*INDICADORES_MUNICIPAIS, *(i + POR_HABITANTE for i in INDICADORES_MUNICIPAIS)})
+UF_COMPARACAO = "PA"
+ESTAGIOS_DCA = {
+    "Despesas Empenhadas": "empenhada",
+    "Despesas Liquidadas": "liquidada",
+    "Despesas Pagas": "paga",
+}
+FUNCAO_DCA = re.compile(r"^(\d{2}) - ")
 SEM_FUNCAO = "sem_funcao"
 NOME_SEM_FUNCAO = "Sem função informada na MSC"
 MODALIDADE_INTRA = "91"
@@ -364,6 +374,58 @@ def _categorias(
             continue
         somar(funcao, nome_funcao(funcao), total, cfem)
         somar(f"{funcao}.{subfuncao}", nome_subfuncao(subfuncao), total, cfem)
+    return saida
+
+
+def totais_dca(
+    itens: Iterable[Mapping[str, Any]], onde: str
+) -> tuple[dict[str, Decimal], dict[tuple[str, str], Decimal], int | None]:
+    """DCA, Anexo I-E: total exceto intraorçamentárias e funções por estágio, e a população do cadastro."""
+    totais: dict[str, Decimal] = {}
+    funcoes: dict[tuple[str, str], Decimal] = {}
+    populacao: int | None = None
+    for item in itens:
+        if populacao is None and isinstance(item.get("populacao"), int):
+            populacao = int(item["populacao"])
+        estagio = ESTAGIOS_DCA.get(str(item["coluna"]))
+        if estagio is None:
+            continue
+        conta = str(item["conta"])
+        chave = "".join(c for c in unicodedata.normalize("NFKD", conta).lower() if c.isalnum())
+        if chave.startswith("despesasexcetointra"):
+            totais[estagio] = _decimal(item["valor"], f"DCA I-E {onde}")
+        elif m := FUNCAO_DCA.match(conta):
+            funcoes[(estagio, m[1])] = _decimal(item["valor"], f"DCA I-E {onde}")
+    return totais, funcoes, populacao
+
+
+def comparacao(
+    codigo: str,
+    nome: str,
+    msc: Mapping[int, MscReduzida],
+    dca_ie: Mapping[int, list[dict[str, Any]]],
+    receitas: Mapping[int, ReceitaDca],
+) -> dict[int, MunicipioComparacao]:
+    """Dados de um município para a comparação do gasto da CFEM, ano a ano (RN-CFE-24, 28/11/2026)."""
+    saida: dict[int, MunicipioComparacao] = {}
+    for ano, (identificacao, despesa) in identificar(codigo, msc).items():
+        totais, funcoes, populacao = totais_dca(dca_ie.get(ano, []), f"{codigo}/{ano}")
+        categorias = {
+            (estagio, categoria): valores
+            for estagio in ESTAGIOS_MSC
+            for categoria, valores in _categorias(despesa, estagio).items()
+        }
+        saida[ano] = MunicipioComparacao(
+            municipio_id=codigo,
+            nome=nome,
+            ano=ano,
+            populacao=populacao,
+            identificacao=identificacao,
+            categorias=categorias,
+            totais_dca=totais,
+            funcoes_dca=funcoes,
+            receita_dca=receitas.get(ano),
+        )
     return saida
 
 

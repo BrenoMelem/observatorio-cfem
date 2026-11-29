@@ -30,7 +30,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from observatorio.fontes import siconfi_cfem
-from observatorio.modelo.lote import Entrega, LinhaReferencia, LoteDespesa, ReceitaDca
+from observatorio.modelo.lote import Entrega, LinhaReferencia, LoteDespesa, MunicipioComparacao, ReceitaDca
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
 
@@ -78,6 +78,7 @@ CHAVES = {
         "fonte_recursos",
         "natureza_receita",
     ),
+    "entes": ("cod_ibge", "ente", "uf", "esfera"),
     "extrato_entregas": (
         "exercicio",
         "cod_ibge",
@@ -96,22 +97,39 @@ DEMAIS = re.compile(r"^FU(\d{2}) - (Demais Subfun.+)$")
 Buscar = Callable[[str], bytes]
 
 
+TENTATIVAS_LIMITE = 8  # HTTP 429: o SICONFI limita o ritmo; a coleta do Pará faz ~3 mil consultas
+ESPERA_MAXIMA = 300
+
+
+def _espera_429(erro: HTTPError, tentativa: int) -> float:
+    """Segundos até tentar de novo após HTTP 429: o `Retry-After` da resposta ou 15 s dobrando, até 5 min."""
+    pedido = erro.headers.get("Retry-After") if erro.headers else None
+    if pedido and pedido.strip().isdigit():
+        return min(float(pedido), ESPERA_MAXIMA)
+    return float(min(15 * 2**tentativa, ESPERA_MAXIMA))
+
+
 def buscar_http(url: str) -> bytes:
-    """GET com User-Agent; três tentativas em erro de rede ou 5xx. Outro HTTP falha na hora."""
-    for tentativa in range(3):
+    """GET com User-Agent; três tentativas em erro de rede ou 5xx, oito em HTTP 429. Outro HTTP falha na hora."""
+    falhas, limites = 0, 0
+    while True:
         requisicao = Request(url, headers={"User-Agent": "Mozilla/5.0 ObservatorioCFEM/1.0"})
         try:
             with urlopen(requisicao, timeout=240) as resposta:
                 corpo: bytes = resposta.read()
                 return corpo
         except HTTPError as erro:
-            if erro.code < 500 or tentativa == 2:
+            if erro.code == 429 and limites < TENTATIVAS_LIMITE - 1:
+                time.sleep(_espera_429(erro, limites))
+                limites += 1
+                continue
+            if erro.code < 500 or falhas == 2:
                 raise ValueError(f"SICONFI respondeu HTTP {erro.code} em {url}") from erro
         except (URLError, TimeoutError) as erro:
-            if tentativa == 2:
+            if falhas == 2:
                 raise ValueError(f"SICONFI inacessível em {url}: {erro}") from erro
-        time.sleep(5 * (tentativa + 1))
-    raise AssertionError("inalcançável")
+        falhas += 1
+        time.sleep(5 * falhas)
 
 
 class Arquivo:
@@ -174,6 +192,8 @@ def _conferir_item(rota: str, item: object, parametros: dict[str, object]) -> No
     faltantes = [c for c in CHAVES[rota] if c not in item]
     if faltantes:
         raise ValueError(f"Layout do SICONFI alterado em {rota}: faltam {', '.join(faltantes)} (RN-VPU-04)")
+    if "id_ente" not in parametros:
+        return  # cadastro de entes: não é de um ente nem de um exercício
     ano = parametros.get("an_exercicio", parametros.get("an_referencia"))
     if str(item["cod_ibge"]) != str(parametros["id_ente"]) or str(item["exercicio"]) != str(ano):
         raise ValueError(f"SICONFI devolveu ente ou exercício diferente do pedido em {rota}")
@@ -252,6 +272,18 @@ def consultar_entregas(
     return tuple(sorted(entregas, key=lambda e: (e.municipio_id, e.ano, e.entregavel, e.instituicao)))
 
 
+def _parametros_msc(codigo: str, ano: int) -> dict[str, object]:
+    """MSC de dezembro, matriz consolidada, saldo final da classe 6 (orçamentária)."""
+    return {
+        "id_ente": codigo,
+        "an_referencia": ano,
+        "me_referencia": 12,
+        "co_tipo_matriz": "MSCC",
+        "classe_conta": 6,
+        "id_tv": "ending_balance",
+    }
+
+
 def anos_da_serie(agora: datetime | None = None) -> tuple[int, ...]:
     """De 2013 ao ano corrente; os anos ainda sem entrega simplesmente não têm linha (RN-TMP-01)."""
     return tuple(range(PRIMEIRO_ANO, (agora or datetime.now(UTC)).year + 1))
@@ -263,8 +295,14 @@ def coletar(
     anos: Iterable[int] | None = None,
     municipios: Iterable[str] = MUNICIPIOS,
     entregas: tuple[Entrega, ...] | None = None,
+    uf_comparacao: str | None = siconfi_cfem.UF_COMPARACAO,
 ) -> LoteDespesa:
-    """Baixa DCA, RREO, MSC e entregas, guarda o bruto e converte a DCA em observações não conferidas."""
+    """Baixa DCA, RREO, MSC e entregas, guarda o bruto e converte a DCA em observações não conferidas.
+
+    Com `uf_comparacao`, baixa também, de 2019 em diante, a MSC de dezembro e a DCA (Anexos I-E e I-C) dos
+    outros municípios da UF, para as médias da comparação do gasto da CFEM (RN-CFE-24, decisão de
+    28/11/2026). Deles nada é publicado individualmente.
+    """
     coletado_em = datetime.now(UTC).isoformat()
     lista_anos = tuple(anos) if anos is not None else anos_da_serie()
     lista_municipios = tuple(municipios)
@@ -303,15 +341,7 @@ def coletar(
                 rreo.append(
                     LinhaReferencia(codigo, ano, estagio, str(item["conta"]), _decimal(item["valor"], "RREO"))
                 )
-            parametros_msc = {
-                "id_ente": codigo,
-                "an_referencia": ano,
-                "me_referencia": 12,
-                "co_tipo_matriz": "MSCC",
-                "classe_conta": 6,
-                "id_tv": "ending_balance",
-            }
-            itens_msc = arquivo.consultar("msc_orcamentaria", parametros_msc)
+            itens_msc = arquivo.consultar("msc_orcamentaria", _parametros_msc(codigo, ano))
             linhas_lidas += len(itens_msc)
             pagas = somar_msc(itens_msc)
             if pagas:
@@ -333,6 +363,41 @@ def coletar(
                 receita_dca[(codigo, ano)] = receita
     observacoes, intra = converter_dca(dca_por_chave, entregas, coletado_em)
     cfem, identificacao = siconfi_cfem.converter(msc_cfem, entregas, coletado_em)
+    comparacao: dict[tuple[str, int], MunicipioComparacao] = {}
+    if uf_comparacao:
+        entes = {
+            str(item["cod_ibge"]): str(item["ente"])
+            for item in arquivo.consultar("entes", {})
+            if item["uf"] == uf_comparacao and item["esfera"] == "M"
+        }
+        linhas_lidas += len(entes)
+        for codigo, nome in sorted(entes.items()):
+            msc_m: dict[int, siconfi_cfem.MscReduzida] = {}
+            dca_m: dict[int, list[dict[str, Any]]] = {}
+            receitas_m: dict[int, ReceitaDca] = {}
+            for ano in (a for a in lista_anos if a >= siconfi_cfem.PRIMEIRO_ANO_MSC):
+                if codigo in lista_municipios:
+                    if (codigo, ano) in msc_cfem:
+                        msc_m[ano] = msc_cfem[(codigo, ano)]
+                    dca_m[ano] = dca_por_chave.get((codigo, ano), [])
+                    if (codigo, ano) in receita_dca:
+                        receitas_m[ano] = receita_dca[(codigo, ano)]
+                    continue
+                itens = arquivo.consultar("msc_orcamentaria", {**_parametros_msc(codigo, ano)})
+                linhas_lidas += len(itens)
+                if itens:
+                    msc_m[ano] = siconfi_cfem.reduzir_msc(itens, f"{codigo}/{ano}")
+                dca_m[ano] = arquivo.consultar(
+                    "dca", {"an_exercicio": ano, "id_ente": codigo, "no_anexo": _anexo_dca(ano)}
+                )
+                itens_ic = arquivo.consultar(
+                    "dca", {"an_exercicio": ano, "id_ente": codigo, "no_anexo": "DCA-Anexo I-C"}
+                )
+                linhas_lidas += len(dca_m[ano]) + len(itens_ic)
+                if (receita := siconfi_cfem.receita_dca(itens_ic, f"{codigo}/{ano}")) is not None:
+                    receitas_m[ano] = receita
+            for ano, dados in siconfi_cfem.comparacao(codigo, nome, msc_m, dca_m, receitas_m).items():
+                comparacao[(codigo, ano)] = dados
     arquivo.gravar_indice(coletado_em)
     # Edição do lote: o conjunto de corpos HTTP lidos, sem a data da coleta (o mesmo dado dá o mesmo SHA).
     sha = hashlib.sha256(json.dumps([(r["url"], r["sha256"]) for r in arquivo.indice]).encode()).hexdigest()
@@ -353,6 +418,7 @@ def coletar(
         identificacao_cfem=identificacao,
         receita_dca_cfem=receita_dca,
         alertas_natureza=alertas_natureza,
+        comparacao=comparacao,
         filtros={
             "municipios": list(lista_municipios),
             "anos": [min(lista_anos), max(lista_anos)] if lista_anos else [],
