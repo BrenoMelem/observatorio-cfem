@@ -49,6 +49,15 @@ Fora das médias, em município-anos (144 municípios × 7 anos): 497 sem receit
   - mineradores do Pará: R$ 113,54 por habitante (média de 75); receita média de R$ 5.349.983,88.
 - **API local:** o filtro de Parauapebas traz as duas médias ao lado; o CSV tem a coluna `grupo`; o Swagger responde (HTTP 200).
 
+## Teste do workflow em branch temporária
+
+Duas rodadas em 29/11/2026 na branch `teste/siconfi-cfem-para` (com `push` no `on:` de `coletar-siconfi.yml`):
+
+1. Execução 46276720342 (15:08 a 15:55 UTC, 46 min): `coletar` e `publicar` com sucesso, sem HTTP 429 que derrubasse a coleta. A Release `fonte-siconfi-2026-11-29-1554` trouxe os mesmos números da coleta local (3.782 respostas; 42 município-anos com a despesa, 55 com a receita; médias com 75 mineradores do Pará e 8 demais da RI em 2024), e o pacote `pacote-2026-11-29-1555` juntou 18 indicadores (CFEM arrecadada, despesa por função e os 14 da CFEM declarada).
+2. Execução 46281240463 (commit vazio, 2 min): `sem_mudanca`, sem Release, com o job `publicar` pulado.
+
+Depois, as duas Releases foram apagadas com as tags e a branch remota também (a rede caiu no meio da limpeza e os passos foram repetidos); a Latest (`anm-2026-11-29-1300`), as 34 Releases e as issues abertas (nenhuma) ficaram como antes.
+
 ## O que não foi verificado
 
 - O gatilho `schedule` (só vale na `main`).
