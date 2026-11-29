@@ -47,6 +47,13 @@ DIMENSOES = {
         "despesa_nao_cfem_empenhada",
         "despesa_nao_cfem_liquidada",
         "despesa_nao_cfem_paga",
+        "receita_cfem_declarada_por_habitante",
+        "despesa_cfem_empenhada_por_habitante",
+        "despesa_cfem_liquidada_por_habitante",
+        "despesa_cfem_paga_por_habitante",
+        "despesa_nao_cfem_empenhada_por_habitante",
+        "despesa_nao_cfem_liquidada_por_habitante",
+        "despesa_nao_cfem_paga_por_habitante",
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -66,6 +73,13 @@ MOTIVOS = {
             "despesa_nao_cfem_empenhada",
             "despesa_nao_cfem_liquidada",
             "despesa_nao_cfem_paga",
+            "receita_cfem_declarada_por_habitante",
+            "despesa_cfem_empenhada_por_habitante",
+            "despesa_cfem_liquidada_por_habitante",
+            "despesa_cfem_paga_por_habitante",
+            "despesa_nao_cfem_empenhada_por_habitante",
+            "despesa_nao_cfem_liquidada_por_habitante",
+            "despesa_nao_cfem_paga_por_habitante",
         )
     },
     **{
@@ -207,8 +221,13 @@ def consultar(
     linhas = [
         o
         for o in todas
-        # A série global (preço de commodity) não pertence a município: o filtro municipal não a esconde.
-        if (municipio_id is None or o.nivel_territorial == "global" or o.municipio_id == municipio_id)
+        # A série global (preço de commodity) e a média de grupo (comparação, RN-CFE-24) não pertencem a
+        # município: o filtro municipal não as esconde.
+        if (
+            municipio_id is None
+            or o.nivel_territorial in ("global", "grupo")
+            or o.municipio_id == municipio_id
+        )
         and (ano_inicio is None or o.ano >= ano_inicio)
         and (ano_fim is None or o.ano <= ano_fim)
         and (categoria is None or o.categoria == categoria)
@@ -229,7 +248,9 @@ def consultar(
         notas.append(
             "CFEM declarada pelo município (SICONFI, MSC): receita e despesa com e sem fonte CFEM, conferidas "
             "com a DCA até R$ 1 ou 0,5%; a despesa só sai onde a CFEM está numa fonte própria, sem estimativa "
-            "por proporção (RN-CFE-24). Declarado pelo município, não comprovado."
+            "por proporção (RN-CFE-24). Declarado pelo município, não comprovado. As linhas com "
+            "`nivel_territorial` = `grupo` são médias (mineradores do Pará e demais municípios da RI, sem "
+            "Parauapebas e Canaã); o filtro de município não as esconde."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

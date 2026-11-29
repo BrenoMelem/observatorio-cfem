@@ -32,4 +32,5 @@ CAMPOS: tuple[str, ...] = (
     "versao_tratamento",
     "categoria",
     "categoria_nome",
+    "grupo",
 )

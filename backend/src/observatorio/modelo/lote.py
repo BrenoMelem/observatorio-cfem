@@ -87,6 +87,26 @@ class ReceitaDca:
 
 
 @dataclass(frozen=True)
+class MunicipioComparacao:
+    """Um município do Pará num ano, para a comparação do gasto da CFEM (RN-CFE-24, decisão de 28/11/2026).
+
+    `categorias`: (estágio, categoria) → (nome, total da MSC, parte com fonte CFEM). `totais_dca` e
+    `funcoes_dca` vêm da DCA, Anexo I-E, e `receita_dca` do Anexo I-C, para a mesma conferência dos 12.
+    `populacao` é a do cadastro do SICONFI que vem na DCA (exceção de 28/11/2026 à RN-IND-12).
+    """
+
+    municipio_id: str
+    nome: str
+    ano: int
+    populacao: int | None
+    identificacao: IdentificacaoCfem
+    categorias: dict[tuple[str, str], tuple[str, Decimal, Decimal]]
+    totais_dca: dict[str, Decimal]
+    funcoes_dca: dict[tuple[str, str], Decimal]
+    receita_dca: ReceitaDca | None
+
+
+@dataclass(frozen=True)
 class LoteDespesa:
     """Despesa por função da DCA com as referências do mesmo município e exercício (RN-FNT-04).
 
@@ -117,6 +137,7 @@ class LoteDespesa:
     identificacao_cfem: dict[tuple[str, int], IdentificacaoCfem] = field(default_factory=dict)
     receita_dca_cfem: dict[tuple[str, int], ReceitaDca] = field(default_factory=dict)
     alertas_natureza: dict[tuple[str, int], tuple[str, ...]] = field(default_factory=dict)
+    comparacao: dict[tuple[str, int], MunicipioComparacao] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

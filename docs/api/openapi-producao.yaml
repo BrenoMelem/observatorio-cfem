@@ -109,8 +109,8 @@ paths:
               schema:
                 type: string
               example: |
-                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;metodo;limitacoes
-                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;…;…
+                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;metodo;limitacoes
+                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;…;…
         '404':
           description: Dimensão desconhecida.
           content:
@@ -347,22 +347,24 @@ components:
           - type: string
           - type: 'null'
           title: Municipio Id
-          description: Código IBGE de 7 dígitos; nulo nos níveis RI e global (RN-TER, RN-MOD-19).
+          description: Código IBGE de 7 dígitos; nulo nos níveis RI, global e grupo (RN-TER, RN-MOD-19).
         municipio_nome:
           anyOf:
           - type: string
           - type: 'null'
           title: Municipio Nome
-          description: Nome do município; nulo nos níveis RI e global.
+          description: Nome do município; nulo nos níveis RI, global e grupo.
         nivel_territorial:
           type: string
           enum:
           - município
           - RI
           - global
+          - grupo
           title: Nivel Territorial
-          description: 'Município, a Região de Integração ou `global`: série internacional sem recorte territorial,
-            como o preço de commodity (RN-MOD-03, exceção de 21/11/2026; RN-MOD-19).'
+          description: Município, a Região de Integração, `global` (série internacional sem recorte territorial,
+            como o preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19) ou `grupo` (média de um grupo
+            de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026).
         ano:
           type: integer
           title: Ano
@@ -441,6 +443,16 @@ components:
           description: Nome da categoria como a fonte o publica, por exemplo `Ensino Fundamental`.
           examples:
           - Ensino Fundamental
+        grupo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Grupo
+          description: 'Grupo de municípios da média, no nível `grupo` (RN-MOD-03, exceção de 28/11/2026; RN-CFE-24):
+            `mineradores_pa` (mineradores do Pará) ou `demais_ri` (demais municípios da RI), os dois sem Parauapebas
+            e Canaã dos Carajás. Nulo nos outros níveis.'
+          examples:
+          - mineradores_pa
       additionalProperties: false
       type: object
       required:
