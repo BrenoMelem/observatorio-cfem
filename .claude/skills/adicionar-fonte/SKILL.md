@@ -118,6 +118,9 @@ Rode a coleta com o dado real (da Release, quando houver), suba a API e confira 
 
 ## Armadilhas já encontradas
 
+- **Limite de ritmo da API (HTTP 429).** Em 29/11/2026, a coleta do SICONFI com os 144 municípios do Pará (cerca de 3.800 consultas) parou com HTTP 429 depois de 133 respostas, porque a fonte tratava todo 4xx como falha definitiva. Uma fonte com milhares de consultas deve esperar o `Retry-After` (ou um intervalo crescente) e repetir; no SICONFI, até 8 tentativas a partir de 15 s bastaram, e a coleta no GitHub levou 46 min. Meça o número de consultas no piloto e ajuste o `timeout-minutes` do workflow.
+- **A rede pode cair no meio da limpeza do teste do workflow.** Confira, ao fim, a lista de Releases, a Latest, as tags (`git ls-remote --tags origin`) e a branch remota contra o estado guardado antes, e repita o que faltou.
+
 - **Mês fechado no calendário não é mês completo na fonte.** A ANM lança registros com meses de atraso; use o critério de volume da RN-CFE-06 (ou um equivalente decidido para a fonte), não o calendário.
 - **Release criada por workflow com o `GITHUB_TOKEN` não dispara outro workflow** (só `workflow_dispatch` e `repository_dispatch` são exceção). Encadeie por agenda ou por `workflow_call` (como `coletar-*.yml` → `publicar-pacote.yml`), não pelo evento da Release.
 - **`schedule` e `workflow_dispatch` só valem a partir da `main`.** Antes do merge, teste sempre o workflow de verdade numa branch temporária com gatilho `push` (ver a Fase 5). Depois do merge, dispare a primeira execução à mão (com autorização) e acompanhe.
