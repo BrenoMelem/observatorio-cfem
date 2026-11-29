@@ -2,8 +2,8 @@
 
 Decisão do mantenedor de 27/11/2026: o SIDRA é a única publicadora do dado, e o lote é homologado sem
 referência externa (exceção de RN-VPU-07), condicionado às conferências internas. Em cada município e ano
-com todos os componentes, as identidades contábeis têm de fechar dentro do arredondamento do SIDRA (exceção
-de RN-VPU-12): meia unidade por valor envolvido, arredondada para baixo — até 2 mil reais em "soma dos quatro
+com todos os componentes, as identidades contábeis têm de fechar dentro do arredondamento do SIDRA (tolerância
+da RN-FNT-02): meia unidade por valor envolvido, arredondada para baixo — até 2 mil reais em "soma dos quatro
 setores = VAB total" e até 1 mil reais em "VAB total + impostos = PIB". Fora disso, as sete observações do
 município e ano saem da publicação com o motivo no relatório, sem reprovar o lote.
 

@@ -1,5 +1,8 @@
 """Fonte SICONFI: despesa por função da DCA e as referências do mesmo município (RN-FNT-04).
 
+De 2019 em diante, a mesma MSC e a DCA, Anexo I-C, alimentam também a CFEM declarada pelo município
+(`siconfi_cfem`, RN-CFE-24, revisão de 28/11/2026).
+
 Baixa da API pública do Tesouro (sem chave) a DCA Anexo I-E, o RREO Anexo 2 do 6º bimestre, a MSC de
 dezembro e o extrato de entregas dos 12 municípios (RN-TER-01), do exercício de 2013 até o ano corrente,
 sem fixar o último ano (RN-TMP-01). Cada resposta é guardada comprimida, com o SHA-256 do corpo HTTP, num
@@ -26,7 +29,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from observatorio.modelo.lote import Entrega, LinhaReferencia, LoteDespesa
+from observatorio.fontes import siconfi_cfem
+from observatorio.modelo.lote import Entrega, LinhaReferencia, LoteDespesa, ReceitaDca
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
 
@@ -59,7 +63,7 @@ ENTREGAVEIS = {
 
 # Colunas esperadas de cada resposta (RN-VPU-04). A API devolve mais campos; estes são os que o lote usa.
 CHAVES = {
-    "dca": ("exercicio", "cod_ibge", "anexo", "coluna", "conta", "valor"),
+    "dca": ("exercicio", "cod_ibge", "anexo", "coluna", "cod_conta", "conta", "valor"),
     "rreo": ("exercicio", "cod_ibge", "anexo", "rotulo", "coluna", "conta", "valor", "periodo"),
     "msc_orcamentaria": (
         "exercicio",
@@ -71,6 +75,8 @@ CHAVES = {
         "natureza_despesa",
         "natureza_conta",
         "valor",
+        "fonte_recursos",
+        "natureza_receita",
     ),
     "extrato_entregas": (
         "exercicio",
@@ -268,6 +274,8 @@ def coletar(
     dca_por_chave: dict[tuple[str, int], list[dict[str, Any]]] = {}
     rreo: list[LinhaReferencia] = []
     msc: dict[tuple[str, int], dict[str, Decimal]] = {}
+    msc_cfem: dict[tuple[str, int], siconfi_cfem.MscReduzida] = {}
+    receita_dca: dict[tuple[str, int], ReceitaDca] = {}
     linhas_lidas = 0
     for ano in lista_anos:
         for codigo in lista_municipios:
@@ -307,7 +315,21 @@ def coletar(
             pagas = somar_msc(itens_msc)
             if pagas:
                 msc[(codigo, ano)] = pagas
+            if ano < siconfi_cfem.PRIMEIRO_ANO_MSC:
+                continue
+            # CFEM declarada (RN-CFE-24, revisão de 28/11/2026): a mesma MSC por fonte de recursos e a
+            # receita de CFEM da DCA, Anexo I-C, que é a referência dela.
+            if itens_msc:
+                msc_cfem[(codigo, ano)] = siconfi_cfem.reduzir_msc(itens_msc, f"{codigo}/{ano}")
+            itens_ic = arquivo.consultar(
+                "dca", {"an_exercicio": ano, "id_ente": codigo, "no_anexo": "DCA-Anexo I-C"}
+            )
+            linhas_lidas += len(itens_ic)
+            receita = siconfi_cfem.receita_dca(itens_ic, f"{codigo}/{ano}")
+            if receita is not None:
+                receita_dca[(codigo, ano)] = receita
     observacoes, intra = converter_dca(dca_por_chave, entregas, coletado_em)
+    cfem, identificacao = siconfi_cfem.converter(msc_cfem, entregas, coletado_em)
     arquivo.gravar_indice(coletado_em)
     # Edição do lote: o conjunto de corpos HTTP lidos, sem a data da coleta (o mesmo dado dá o mesmo SHA).
     sha = hashlib.sha256(json.dumps([(r["url"], r["sha256"]) for r in arquivo.indice]).encode()).hexdigest()
@@ -324,12 +346,21 @@ def coletar(
         respostas=len(arquivo.indice),
         linhas_lidas=linhas_lidas,
         intraorcamentarias=intra,
+        cfem=cfem,
+        identificacao_cfem=identificacao,
+        receita_dca_cfem=receita_dca,
         filtros={
             "municipios": list(lista_municipios),
             "anos": [min(lista_anos), max(lista_anos)] if lista_anos else [],
             "dca": "Anexo I-E, colunas Despesas Empenhadas, Liquidadas e Pagas",
             "rreo": "RREO-Anexo 02, 6º bimestre, seção exceto intraorçamentárias, empenhadas e liquidadas até o bimestre",
             "msc": f"MSCC de dezembro, saldo final, classe 6, conta {CONTA_PAGA_MSC} sem a modalidade 91",
+            "cfem": (
+                f"De {siconfi_cfem.PRIMEIRO_ANO_MSC} em diante: MSC de dezembro, receita realizada (6.2.1.2) e "
+                "despesa (6.2.2.1.3.01 a .07, sem a modalidade 91) por fonte de recursos; fonte da CFEM com pureza "
+                f"de ao menos 95% nas naturezas {', '.join(siconfi_cfem.NATUREZAS_CFEM)}; DCA Anexo I-C, "
+                "receitas brutas realizadas, como referência da receita"
+            ),
         },
     )
 

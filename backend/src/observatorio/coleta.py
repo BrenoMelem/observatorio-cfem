@@ -6,7 +6,8 @@ Sem referência independente, gera relatório de reprovação e preserva publica
 
 Uso: python -m observatorio.coleta siconfi [--somente-se-mudou]
 Baixa a despesa por função da DCA e as referências (RREO, MSC) da API do SICONFI e publica só o que
-coincide (RN-FNT-04). Com `--somente-se-mudou`, para antes da coleta se o extrato de entregas for igual
+coincide (RN-FNT-04), e a CFEM declarada pelo município (receita e despesa com e sem fonte CFEM, RN-CFE-24)
+conferida com a DCA. Com `--somente-se-mudou`, para antes da coleta se o extrato de entregas for igual
 ao do relatório publicado (RN-TMP-02, exceção de 25/11/2026).
 
 Uso: python -m observatorio.coleta pinksheet [--somente-se-mudou]
@@ -33,7 +34,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from observatorio import config
-from observatorio.fontes import pib_ibge, pink_sheet, siconfi
+from observatorio.fontes import pib_ibge, pink_sheet, siconfi, siconfi_cfem
 from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.publicacao.montagem import montar
@@ -192,6 +193,9 @@ def executar_siconfi(
             somente_se_mudou
             and anterior is not None
             and anterior.get("entregas") == validacao_siconfi.resumo_entregas(entregas)
+            # Indicador novo da fonte (a CFEM declarada, 28/11/2026) obriga a coletar mesmo sem entrega nova.
+            and set(_lista(anterior.get("indicadores")))
+            >= set(siconfi.INDICADORES.values()) | siconfi_cfem.INDICADORES
         ):
             relatorio.update(
                 situacao="sem_mudanca",
@@ -213,7 +217,7 @@ def executar_siconfi(
                     configuracao.manifesto,
                     qualidade="qualidade-siconfi.json",
                     retificados=retificados,
-                    indicadores_da_fonte=frozenset(siconfi.INDICADORES.values()),
+                    indicadores_da_fonte=frozenset(siconfi.INDICADORES.values()) | siconfi_cfem.INDICADORES,
                 )
                 relatorio["versao_pacote"] = versao
             else:
@@ -233,7 +237,25 @@ def executar_siconfi(
         "bruto": str(pasta_bruta),
         "linhas": relatorio.get("linhas_lidas"),
         "conferencia": relatorio.get("conferencia"),
+        "cfem": _resumo_cfem(relatorio.get("cfem")),
         "versao_pacote": relatorio.get("versao_pacote"),
+    }
+
+
+def _lista(valor: object) -> list[str]:
+    """Lista de textos de um relatório JSON; outro tipo vira lista vazia."""
+    return [str(v) for v in valor] if isinstance(valor, list) else []
+
+
+def _resumo_cfem(cfem: object) -> dict[str, object] | None:
+    """Contagens da CFEM declarada para a saída da linha de comando (o detalhe fica no relatório)."""
+    if not isinstance(cfem, dict):
+        return None
+    listas = ("conferidos", "so_receita", "fora_da_publicacao")
+    return {
+        "municipio_anos": cfem.get("municipio_anos"),
+        "situacoes": cfem.get("situacoes"),
+        **{nome: len(cfem[nome]) for nome in listas if isinstance(cfem.get(nome), list)},
     }
 
 
