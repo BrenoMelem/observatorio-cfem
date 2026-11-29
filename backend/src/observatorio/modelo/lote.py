@@ -1,6 +1,6 @@
 """Contratos entre fonte e validação: RN-FON-13/14 e RN-VPU-06."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
@@ -58,12 +58,45 @@ class Entrega:
 
 
 @dataclass(frozen=True)
+class IdentificacaoCfem:
+    """Como a CFEM aparece na MSC de um município e ano (RN-CFE-24, revisão de 28/11/2026).
+
+    `situacao`: `identificado` (fonte própria cobre ao menos 95% da receita de CFEM, ou gasta saldo de CFEM
+    de outro ano), `receita_sem_despesa` (fonte própria, mas quase nada saiu dela), `parcial` (parte da
+    receita numa fonte misturada), `nao_identificavel` (só em fonte misturada) ou `sem_cfem`. `fontes` são
+    as fontes de recursos tratadas como da CFEM, sem o dígito do exercício (`708`, `9400000`).
+    """
+
+    municipio_id: str
+    ano: int
+    situacao: str
+    fontes: tuple[str, ...]
+    receita_cfem: Decimal
+    cobertura: Decimal | None
+    despesa_liquidada_cfem: Decimal
+    totais_msc: dict[str, Decimal]
+
+
+@dataclass(frozen=True)
+class ReceitaDca:
+    """Receita de CFEM declarada na DCA, Anexo I-C, receitas brutas realizadas, e as contas usadas."""
+
+    valor: Decimal
+    contas: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class LoteDespesa:
     """Despesa por função da DCA com as referências do mesmo município e exercício (RN-FNT-04).
 
     `observacoes` traz todas as linhas da DCA, ainda sem conferência; `rreo` as linhas do RREO Anexo 2
     do 6º bimestre (empenhada e liquidada); `msc` a despesa paga da MSC de dezembro, somada por função
     e subfunção (chave `FF.SSS`).
+
+    A CFEM declarada pelo município (RN-CFE-24, revisão de 28/11/2026), de 2019 em diante: `cfem` traz a
+    receita e a despesa com e sem fonte CFEM, ainda `provisório`; `identificacao_cfem` diz como a CFEM foi
+    achada em cada município e ano, com os totais da MSC por estágio; `receita_dca_cfem` é a referência da
+    receita (DCA, Anexo I-C).
     """
 
     observacoes: tuple[Observacao, ...]
@@ -79,6 +112,9 @@ class LoteDespesa:
     linhas_lidas: int
     intraorcamentarias: int
     filtros: dict[str, object]
+    cfem: tuple[Observacao, ...] = ()
+    identificacao_cfem: dict[tuple[str, int], IdentificacaoCfem] = field(default_factory=dict)
+    receita_dca_cfem: dict[tuple[str, int], ReceitaDca] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

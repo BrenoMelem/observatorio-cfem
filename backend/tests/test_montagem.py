@@ -8,7 +8,7 @@ from test_publicacao_cfem import lote_aprovado
 from test_siconfi import coletar
 
 from observatorio.api.main import app
-from observatorio.fontes import siconfi
+from observatorio.fontes import siconfi, siconfi_cfem
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.publicacao.montagem import montar
 from observatorio.publicacao.pacote import publicar
@@ -31,7 +31,11 @@ def test_montar_junta_as_fontes_e_a_api_serve(
     versao = montar([cfem, despesa], pasta, manifesto)
     descricao = DescricaoPacote.model_validate_json((pasta / "pacote.json").read_bytes())
     assert descricao.versao == versao
-    assert set(descricao.indicadores) == {"cfem_arrecadada", *siconfi.INDICADORES.values()}
+    assert set(descricao.indicadores) == {
+        "cfem_arrecadada",
+        *siconfi.INDICADORES.values(),
+        *siconfi_cfem.INDICADORES,
+    }
     assert {"qualidade-cfem.json", "qualidade-siconfi.json"} <= descricao.arquivos.keys()
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
     dados = TestClient(app).get("/api/v1/dimensoes/economica").json()["dados"]

@@ -1,0 +1,148 @@
+"""CFEM declarada pelo município no SICONFI: receita e despesa com fonte CFEM (RN-CFE-24, revisão de 28/11/2026).
+
+Usa o recorte real de Piçarra, 2024 (`fixtures/siconfi/README.md`): a fonte `1708` recebe toda a receita de
+CFEM do ano, R$ 10.027.214,86, igual à DCA, Anexo I-C. Os casos de identificação (fonte `9400000`, fonte
+misturada, saldo de outro ano) usam MSC sintética pequena.
+"""
+
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+from test_siconfi import ANO, ENTE, coletar
+
+from observatorio.fontes import siconfi_cfem
+from observatorio.fontes.siconfi_cfem import DINHEIRO, MscReduzida
+from observatorio.validacao import siconfi as validacao
+
+
+def _msc(receitas: list[tuple[str, str, str]], despesas: list[tuple[str, str, str, str, str]]) -> MscReduzida:
+    """MSC sintética: receita (fonte, natureza, valor) e despesa (subconta, fonte, função, subfunção, valor)."""
+    receita = pl.DataFrame(
+        {
+            "fonte": [r[0] for r in receitas],
+            "natureza": [r[1] for r in receitas],
+            "valor": [Decimal(r[2]) for r in receitas],
+        },
+        schema={"fonte": pl.String, "natureza": pl.String, "valor": DINHEIRO},
+    )
+    despesa = pl.DataFrame(
+        {
+            "subconta": [d[0] for d in despesas],
+            "fonte": [d[1] for d in despesas],
+            "funcao": [d[2] for d in despesas],
+            "subfuncao": [d[3] for d in despesas],
+            "valor": [Decimal(d[4]) for d in despesas],
+        },
+        schema={
+            "subconta": pl.String,
+            "fonte": pl.String,
+            "funcao": pl.String,
+            "subfuncao": pl.String,
+            "valor": DINHEIRO,
+        },
+    )
+    return MscReduzida(receita, despesa)
+
+
+def test_receita_e_despesa_reais_de_picarra(tmp_path: Path) -> None:
+    """RN-CFE-24 (revisão de 28/11/2026), RN-CFE-11: receita igual à DCA I-C; CFEM e não CFEM somam o total."""
+    lote = coletar(tmp_path)
+    ident = lote.identificacao_cfem[(ENTE, ANO)]
+    assert ident.situacao == "identificado" and ident.fontes == ("708",)
+    assert ident.receita_cfem == Decimal("10027214.86") == lote.receita_dca_cfem[(ENTE, ANO)].valor
+    assert ident.totais_msc["empenhada"] == Decimal("130725615.10")  # igual ao total da DCA I-E
+    resultado = validacao.validar(lote)
+    assert resultado.aprovado, resultado.erros
+    cfem = resultado.relatorio["cfem"]
+    assert isinstance(cfem, dict) and cfem["conferidos"] == [f"{ENTE}:{ANO}"]
+    saida = {(o.indicador, o.categoria): o for o in resultado.observacoes}
+    receita = saida[("receita_cfem_declarada", None)]
+    assert receita.valor == Decimal("10027214.86") and receita.estado_validacao == "validado"
+    assert saida[("despesa_cfem_liquidada", "total")].valor == Decimal("8584064.94")
+    assert saida[("despesa_cfem_paga", "total")].valor == Decimal("8547177.44")
+    for estagio in ("empenhada", "liquidada", "paga"):
+        total = ident.totais_msc[estagio]
+        com = Decimal(str(saida[(f"despesa_cfem_{estagio}", "total")].valor))
+        sem = Decimal(str(saida[(f"despesa_nao_cfem_{estagio}", "total")].valor))
+        assert com + sem == total
+    educacao = saida[("despesa_nao_cfem_paga", "12")]
+    assert educacao.categoria_nome == "Educação" and isinstance(educacao.valor, Decimal)
+    assert saida[("despesa_cfem_paga", "12.361")].categoria_nome == "Ensino Fundamental"
+    assert receita.edicao_fonte is not None and "DCA HO" in receita.edicao_fonte
+
+
+def test_receita_fora_da_tolerancia_tira_o_municipio_e_ano(tmp_path: Path) -> None:
+    """RN-CFE-24, item 5: receita da MSC longe da DCA I-C tira a CFEM daquele ano, sem reprovar o lote."""
+
+    def receita_dca_maior(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if rota != "dca":
+            return itens
+        return [{**i, "valor": i["valor"] + 100000} if "51.0.0" in str(i["cod_conta"]) else i for i in itens]
+
+    resultado = validacao.validar(coletar(tmp_path, receita_dca_maior))
+    assert resultado.aprovado
+    indicadores = {o.indicador for o in resultado.observacoes}
+    assert indicadores.isdisjoint(siconfi_cfem.INDICADORES) and "despesa_funcao_paga" in indicadores
+    cfem = resultado.relatorio["cfem"]
+    assert isinstance(cfem, dict)
+    fora = cfem["fora_da_publicacao"]
+    assert isinstance(fora, list) and fora[0]["chave"] == f"{ENTE}:{ANO}"
+    assert fora[0]["diferencas"][0].startswith("receita: 10027214.86 na MSC, 10127214.86 na DCA")
+
+
+def test_tolerancia_de_um_real_ou_meio_por_cento() -> None:
+    """RN-CFE-24 (revisão de 28/11/2026): até R$ 1 ou 0,5% da DCA, o maior dos dois."""
+    assert validacao.dentro_da_tolerancia(Decimal("100.99"), Decimal("100.00"))
+    assert not validacao.dentro_da_tolerancia(Decimal("101.01"), Decimal("100.00"))
+    assert validacao.dentro_da_tolerancia(Decimal(1005000), Decimal(1000000))
+    assert not validacao.dentro_da_tolerancia(Decimal("1005000.01"), Decimal(1000000))
+
+
+def test_fonte_9400000_e_fonte_misturada() -> None:
+    """RN-CFE-24, itens 1 e 2: a fonte é achada pela pureza da receita, não pelo código; misturada não serve."""
+    canaa_2020 = _msc(
+        [
+            ("9400000", "17180221", "676101588.40"),
+            ("9400000", "19990000", "10580843.24"),
+            ("0010000", "11130311", "5"),
+        ],
+        [("04", "9400000", "12", "361", "500"), ("04", "0010000", "12", "361", "300")],
+    )
+    misturada = _msc(
+        [("500", "17125101", "60"), ("500", "11125001", "40")],
+        [("04", "500", "10", "301", "90")],
+    )
+    saida = siconfi_cfem.identificar("1502152", {2020: canaa_2020, 2021: misturada})
+    ident, despesa = saida[2020]
+    assert ident.situacao == "receita_sem_despesa" and ident.fontes == ("9400000",)
+    assert despesa[("paga", "12", "361")] == (Decimal("800.00"), Decimal("500.00"))
+    assert saida[2021][0].situacao == "nao_identificavel" and saida[2021][0].cobertura == 0
+
+
+def test_fonte_de_outro_ano_gasta_saldo() -> None:
+    """RN-CFE-24, item 1: fonte que foi da CFEM em outro ano e não recebe outra receita continua contando."""
+    com_receita = _msc([("708", "17125101", "1000000")], [("04", "708", "12", "361", "900000")])
+    so_saldo = _msc([("500", "11125001", "10")], [("04", "708", "10", "301", "70000")])
+    saida = siconfi_cfem.identificar("1505536", {2023: com_receita, 2024: so_saldo})
+    ident, despesa = saida[2024]
+    assert ident.situacao == "identificado" and ident.receita_cfem == 0 and ident.fontes == ("708",)
+    assert despesa[("paga", "10", "301")] == (Decimal("70000.00"), Decimal("70000.00"))
+
+
+def test_fonte_base_e_contas_minimas_da_dca() -> None:
+    """RN-CFE-24: o dígito do exercício sai da fonte; conta e subconta da DCA não somam duas vezes."""
+    assert siconfi_cfem.fonte_base("2708") == "708" == siconfi_cfem.fonte_base("1708")
+    assert siconfi_cfem.fonte_base("19400000") == "9400000"
+    itens = [
+        {"coluna": "Receitas Brutas Realizadas", "cod_conta": "RO1.7.1.2.51.0.0", "valor": 100.0},
+        {"coluna": "Receitas Brutas Realizadas", "cod_conta": "RO1.7.1.2.51.0.1", "valor": 100.0},
+        {"coluna": "Receitas Brutas Realizadas", "cod_conta": "RO1.7.2.2.51.0.0", "valor": 5.5},
+        {"coluna": "Deduções - FUNDEB", "cod_conta": "RO1.7.1.2.51.0.0", "valor": -20.0},
+        {"coluna": "Receitas Brutas Realizadas", "cod_conta": "RO1.7.1.9.63.0.0", "valor": 999.0},
+    ]
+    receita = siconfi_cfem.receita_dca(itens, "teste")
+    assert receita is not None and receita.valor == Decimal("105.50")
+    assert receita.contas == ("RO1.7.1.2.51.0.0", "RO1.7.2.2.51.0.0")
+    assert siconfi_cfem.receita_dca(itens[-1:], "teste") is None  # sem CFEM declarada: ausente, nunca zero

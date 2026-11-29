@@ -67,7 +67,7 @@
     "fonte": "World Bank Pink Sheet",
     "unidade": "¢/dmtu",
     "frequencia": "anual",
-    "metodo": "Preço de contrato anual do Pink Sheet, de 1985 a 2005, em centavos de dólar por unidade de ferro contido (¢/dmtu); a planilha mensal repete o valor anual nos 12 meses e o produto o publica uma vez por ano. Conferido com a planilha anual do World Bank (tolerância de 0,1; RN-VPU-12, exceção de 27/11/2026).",
+    "metodo": "Preço de contrato anual do Pink Sheet, de 1985 a 2005, em centavos de dólar por unidade de ferro contido (¢/dmtu); a planilha mensal repete o valor anual nos 12 meses e o produto o publica uma vez por ano. Conferido com a planilha anual do World Bank (tolerância de 0,1; RN-FNT-05, decisão de 27/11/2026).",
     "limitacoes": "Preço de referência global, não preço realizado em município ou empresa. Não é comparável ao preço spot (outra medida, RN-TMP-13) e não deve ser posto no mesmo eixo sem aviso. A série encerra em 2005.",
     "licenca": "Fonte World Bank; verificar termos de atribuição e redistribuição.",
     "estrategia": "recalculado",
@@ -194,5 +194,89 @@
     "licenca": "Fonte IBGE; verificar termos de atribuição antes de redistribuição externa.",
     "estrategia": "recalculado",
     "municipios_comparacao": []
+  },
+  "receita_cfem_declarada": {
+    "nome": "Receita de CFEM declarada pelo município",
+    "bloco": "Finanças públicas",
+    "fonte": "SICONFI, MSC de dezembro por fonte de recursos (conferência: DCA Anexos I-C e I-E)",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "metodo": "Receita realizada (contas 6.2.1.2 da MSC de dezembro) nas naturezas de CFEM, por município e exercício, somando as transferências da União e dos Estados. Só sai o município e ano em que a receita de CFEM da MSC bate com a DCA, Anexo I-C, e o total de cada estágio da MSC com a DCA, Anexo I-E, até R$ 1 ou 0,5% do valor da DCA, o maior dos dois; o resto fica fora, com o motivo no relatório de qualidade.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com a DCA mostra consistência entre duas declarações dele, não auditoria. Série de 2019 em diante (primeiro ano da MSC na API); o ano corrente não sai, porque ainda não tem DCA. Ausência é lacuna, nunca zero (RN-MOD-10). É a receita que o município diz ter recebido; a CFEM repassada pela ANM (parcela de produtor) é outro número, mostrado ao lado (RN-CFE-24)."
+  },
+  "despesa_cfem_empenhada": {
+    "nome": "Despesa empenhada com fonte CFEM, por função",
+    "bloco": "Finanças públicas",
+    "fonte": "SICONFI, MSC de dezembro por fonte de recursos (conferência: DCA Anexos I-C e I-E)",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "metodo": "Despesa empenhada da MSC de dezembro (contas 6.2.2.1.3.01 a .07, sem a modalidade 91), por município, exercício, função e subfunção, só nas fontes de recursos da CFEM. A fonte de recursos da CFEM, em cada município e ano, é a que recebe ao menos 95% da sua receita (sem rendimentos de aplicação) de naturezas de CFEM (1.7.1.8.02.2 e 1.7.2.8.02.2 até 2021; 1.7.1.2.51 e 1.7.2.2.51 desde 2022); uma fonte que foi da CFEM em outro ano e quase não recebe receita de outra natureza conta como gasto de saldo (RN-CFE-24, revisão de 28/11/2026). Só sai o município e ano em que a receita de CFEM da MSC bate com a DCA, Anexo I-C, e o total de cada estágio da MSC com a DCA, Anexo I-E, até R$ 1 ou 0,5% do valor da DCA, o maior dos dois; o resto fica fora, com o motivo no relatório de qualidade.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com a DCA mostra consistência entre duas declarações dele, não auditoria. Série de 2019 em diante (primeiro ano da MSC na API); o ano corrente não sai, porque ainda não tem DCA. Ausência é lacuna, nunca zero (RN-MOD-10). Só sai onde a CFEM está numa fonte própria (situação `identificado` ou `receita_sem_despesa`); onde ela está numa fonte misturada, nem a parte com fonte CFEM nem a parte sem ela são publicadas. Nenhum valor é estimado por proporção (RN-CFE-24). Gastar num ano diferente do recebimento é normal. Total, funções, subfunções e `sem_funcao` estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Com fonte CFEM e sem fonte CFEM somam o total da MSC do estágio. Não somar estágios."
+  },
+  "despesa_nao_cfem_empenhada": {
+    "nome": "Despesa empenhada sem fonte CFEM, por função",
+    "bloco": "Finanças públicas",
+    "fonte": "SICONFI, MSC de dezembro por fonte de recursos (conferência: DCA Anexos I-C e I-E)",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "metodo": "Despesa empenhada da MSC de dezembro (contas 6.2.2.1.3.01 a .07, sem a modalidade 91), por município, exercício, função e subfunção, nas demais fontes de recursos (total da MSC menos a parte com fonte CFEM). A fonte de recursos da CFEM, em cada município e ano, é a que recebe ao menos 95% da sua receita (sem rendimentos de aplicação) de naturezas de CFEM (1.7.1.8.02.2 e 1.7.2.8.02.2 até 2021; 1.7.1.2.51 e 1.7.2.2.51 desde 2022); uma fonte que foi da CFEM em outro ano e quase não recebe receita de outra natureza conta como gasto de saldo (RN-CFE-24, revisão de 28/11/2026). Só sai o município e ano em que a receita de CFEM da MSC bate com a DCA, Anexo I-C, e o total de cada estágio da MSC com a DCA, Anexo I-E, até R$ 1 ou 0,5% do valor da DCA, o maior dos dois; o resto fica fora, com o motivo no relatório de qualidade.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com a DCA mostra consistência entre duas declarações dele, não auditoria. Série de 2019 em diante (primeiro ano da MSC na API); o ano corrente não sai, porque ainda não tem DCA. Ausência é lacuna, nunca zero (RN-MOD-10). Só sai onde a CFEM está numa fonte própria (situação `identificado` ou `receita_sem_despesa`); onde ela está numa fonte misturada, nem a parte com fonte CFEM nem a parte sem ela são publicadas. Nenhum valor é estimado por proporção (RN-CFE-24). Gastar num ano diferente do recebimento é normal. Total, funções, subfunções e `sem_funcao` estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Com fonte CFEM e sem fonte CFEM somam o total da MSC do estágio. Não somar estágios."
+  },
+  "despesa_cfem_liquidada": {
+    "nome": "Despesa liquidada com fonte CFEM, por função",
+    "bloco": "Finanças públicas",
+    "fonte": "SICONFI, MSC de dezembro por fonte de recursos (conferência: DCA Anexos I-C e I-E)",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "metodo": "Despesa liquidada da MSC de dezembro (contas 6.2.2.1.3.03, .04 e .07, sem a modalidade 91), por município, exercício, função e subfunção, só nas fontes de recursos da CFEM. A fonte de recursos da CFEM, em cada município e ano, é a que recebe ao menos 95% da sua receita (sem rendimentos de aplicação) de naturezas de CFEM (1.7.1.8.02.2 e 1.7.2.8.02.2 até 2021; 1.7.1.2.51 e 1.7.2.2.51 desde 2022); uma fonte que foi da CFEM em outro ano e quase não recebe receita de outra natureza conta como gasto de saldo (RN-CFE-24, revisão de 28/11/2026). Só sai o município e ano em que a receita de CFEM da MSC bate com a DCA, Anexo I-C, e o total de cada estágio da MSC com a DCA, Anexo I-E, até R$ 1 ou 0,5% do valor da DCA, o maior dos dois; o resto fica fora, com o motivo no relatório de qualidade.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com a DCA mostra consistência entre duas declarações dele, não auditoria. Série de 2019 em diante (primeiro ano da MSC na API); o ano corrente não sai, porque ainda não tem DCA. Ausência é lacuna, nunca zero (RN-MOD-10). Só sai onde a CFEM está numa fonte própria (situação `identificado` ou `receita_sem_despesa`); onde ela está numa fonte misturada, nem a parte com fonte CFEM nem a parte sem ela são publicadas. Nenhum valor é estimado por proporção (RN-CFE-24). Gastar num ano diferente do recebimento é normal. Total, funções, subfunções e `sem_funcao` estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Com fonte CFEM e sem fonte CFEM somam o total da MSC do estágio. Não somar estágios."
+  },
+  "despesa_nao_cfem_liquidada": {
+    "nome": "Despesa liquidada sem fonte CFEM, por função",
+    "bloco": "Finanças públicas",
+    "fonte": "SICONFI, MSC de dezembro por fonte de recursos (conferência: DCA Anexos I-C e I-E)",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "metodo": "Despesa liquidada da MSC de dezembro (contas 6.2.2.1.3.03, .04 e .07, sem a modalidade 91), por município, exercício, função e subfunção, nas demais fontes de recursos (total da MSC menos a parte com fonte CFEM). A fonte de recursos da CFEM, em cada município e ano, é a que recebe ao menos 95% da sua receita (sem rendimentos de aplicação) de naturezas de CFEM (1.7.1.8.02.2 e 1.7.2.8.02.2 até 2021; 1.7.1.2.51 e 1.7.2.2.51 desde 2022); uma fonte que foi da CFEM em outro ano e quase não recebe receita de outra natureza conta como gasto de saldo (RN-CFE-24, revisão de 28/11/2026). Só sai o município e ano em que a receita de CFEM da MSC bate com a DCA, Anexo I-C, e o total de cada estágio da MSC com a DCA, Anexo I-E, até R$ 1 ou 0,5% do valor da DCA, o maior dos dois; o resto fica fora, com o motivo no relatório de qualidade.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com a DCA mostra consistência entre duas declarações dele, não auditoria. Série de 2019 em diante (primeiro ano da MSC na API); o ano corrente não sai, porque ainda não tem DCA. Ausência é lacuna, nunca zero (RN-MOD-10). Só sai onde a CFEM está numa fonte própria (situação `identificado` ou `receita_sem_despesa`); onde ela está numa fonte misturada, nem a parte com fonte CFEM nem a parte sem ela são publicadas. Nenhum valor é estimado por proporção (RN-CFE-24). Gastar num ano diferente do recebimento é normal. Total, funções, subfunções e `sem_funcao` estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Com fonte CFEM e sem fonte CFEM somam o total da MSC do estágio. Não somar estágios."
+  },
+  "despesa_cfem_paga": {
+    "nome": "Despesa paga com fonte CFEM, por função",
+    "bloco": "Finanças públicas",
+    "fonte": "SICONFI, MSC de dezembro por fonte de recursos (conferência: DCA Anexos I-C e I-E)",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "metodo": "Despesa paga da MSC de dezembro (contas 6.2.2.1.3.04, sem a modalidade 91), por município, exercício, função e subfunção, só nas fontes de recursos da CFEM. A fonte de recursos da CFEM, em cada município e ano, é a que recebe ao menos 95% da sua receita (sem rendimentos de aplicação) de naturezas de CFEM (1.7.1.8.02.2 e 1.7.2.8.02.2 até 2021; 1.7.1.2.51 e 1.7.2.2.51 desde 2022); uma fonte que foi da CFEM em outro ano e quase não recebe receita de outra natureza conta como gasto de saldo (RN-CFE-24, revisão de 28/11/2026). Só sai o município e ano em que a receita de CFEM da MSC bate com a DCA, Anexo I-C, e o total de cada estágio da MSC com a DCA, Anexo I-E, até R$ 1 ou 0,5% do valor da DCA, o maior dos dois; o resto fica fora, com o motivo no relatório de qualidade.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com a DCA mostra consistência entre duas declarações dele, não auditoria. Série de 2019 em diante (primeiro ano da MSC na API); o ano corrente não sai, porque ainda não tem DCA. Ausência é lacuna, nunca zero (RN-MOD-10). Só sai onde a CFEM está numa fonte própria (situação `identificado` ou `receita_sem_despesa`); onde ela está numa fonte misturada, nem a parte com fonte CFEM nem a parte sem ela são publicadas. Nenhum valor é estimado por proporção (RN-CFE-24). Gastar num ano diferente do recebimento é normal. Total, funções, subfunções e `sem_funcao` estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Com fonte CFEM e sem fonte CFEM somam o total da MSC do estágio. Não somar estágios."
+  },
+  "despesa_nao_cfem_paga": {
+    "nome": "Despesa paga sem fonte CFEM, por função",
+    "bloco": "Finanças públicas",
+    "fonte": "SICONFI, MSC de dezembro por fonte de recursos (conferência: DCA Anexos I-C e I-E)",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "metodo": "Despesa paga da MSC de dezembro (contas 6.2.2.1.3.04, sem a modalidade 91), por município, exercício, função e subfunção, nas demais fontes de recursos (total da MSC menos a parte com fonte CFEM). A fonte de recursos da CFEM, em cada município e ano, é a que recebe ao menos 95% da sua receita (sem rendimentos de aplicação) de naturezas de CFEM (1.7.1.8.02.2 e 1.7.2.8.02.2 até 2021; 1.7.1.2.51 e 1.7.2.2.51 desde 2022); uma fonte que foi da CFEM em outro ano e quase não recebe receita de outra natureza conta como gasto de saldo (RN-CFE-24, revisão de 28/11/2026). Só sai o município e ano em que a receita de CFEM da MSC bate com a DCA, Anexo I-C, e o total de cada estágio da MSC com a DCA, Anexo I-E, até R$ 1 ou 0,5% do valor da DCA, o maior dos dois; o resto fica fora, com o motivo no relatório de qualidade.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com a DCA mostra consistência entre duas declarações dele, não auditoria. Série de 2019 em diante (primeiro ano da MSC na API); o ano corrente não sai, porque ainda não tem DCA. Ausência é lacuna, nunca zero (RN-MOD-10). Só sai onde a CFEM está numa fonte própria (situação `identificado` ou `receita_sem_despesa`); onde ela está numa fonte misturada, nem a parte com fonte CFEM nem a parte sem ela são publicadas. Nenhum valor é estimado por proporção (RN-CFE-24). Gastar num ano diferente do recebimento é normal. Total, funções, subfunções e `sem_funcao` estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Com fonte CFEM e sem fonte CFEM somam o total da MSC do estágio. Não somar estágios."
   }
 }

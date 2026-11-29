@@ -163,7 +163,7 @@ def _com_valor(tmp_path: Path, indicador: str, ano: int, delta: int) -> LotePib:
 
 
 def test_identidade_fora_da_tolerancia_exclui_municipio_e_ano(tmp_path: Path) -> None:
-    """Exceção de RN-VPU-12: 3 mil reais a mais num setor tira as sete observações do município e ano."""
+    """RN-FNT-02 (tolerância): 3 mil reais a mais num setor tira as sete observações do município e ano."""
     resultado = validacao.validar(_com_valor(tmp_path, "vab_industria", 2012, 3))
     assert resultado.aprovado
     excluidos = cast(list[dict[str, Any]], resultado.relatorio["excluidos"])
@@ -173,14 +173,14 @@ def test_identidade_fora_da_tolerancia_exclui_municipio_e_ano(tmp_path: Path) ->
 
 
 def test_pib_fora_da_tolerancia_exclui(tmp_path: Path) -> None:
-    """Exceção de RN-VPU-12: 3 mil reais a mais no PIB passam do limite de 1 em VAB + impostos = PIB."""
+    """RN-FNT-02 (tolerância): 3 mil reais a mais no PIB passam do limite de 1 em VAB + impostos = PIB."""
     resultado = validacao.validar(_com_valor(tmp_path, "pib_municipal", 2012, 3))
     excluidos = cast(list[dict[str, Any]], resultado.relatorio["excluidos"])
     assert "difere do PIB" in str(excluidos[0]["motivo"])
 
 
 def test_arredondamento_dentro_da_tolerancia_passa(tmp_path: Path) -> None:
-    """Exceção de RN-VPU-12: deslocar um setor em 1 mil reais ainda fica dentro do arredondamento."""
+    """RN-FNT-02 (tolerância): deslocar um setor em 1 mil reais ainda fica dentro do arredondamento."""
     resultado = validacao.validar(_com_valor(tmp_path, "vab_agropecuaria", 2012, 1))
     assert resultado.relatorio["excluidos"] == []
 
