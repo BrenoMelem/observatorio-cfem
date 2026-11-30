@@ -83,8 +83,10 @@ def _linhas(conteudo: bytes, aba: str) -> list[tuple[object, ...]]:
 
 
 def _preco(bruto: object, onde: str) -> Decimal | None:
+    if bruto is None or isinstance(bruto, str) and bruto.strip() in ("", ".", "..", "...", "…"):
+        return None  # Marcadores conhecidos de ausência, nunca zero (RN-MOD-12).
     if isinstance(bruto, bool) or not isinstance(bruto, int | float):
-        return None  # "…", "..", vazio: ausente, nunca zero (RN-MOD-12)
+        raise ValueError(f"Pink Sheet: preço não numérico em {onde} (RN-VPU-04)")  # noqa: TRY004
     if not math.isfinite(bruto) or bruto < 0:
         raise ValueError(f"Pink Sheet: preço inválido em {onde}")
     return Decimal(str(bruto))

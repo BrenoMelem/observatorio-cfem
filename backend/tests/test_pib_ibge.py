@@ -105,6 +105,13 @@ def test_variavel_ausente_falha() -> None:
         pib_ibge.converter(alterar(lambda d: d.pop()), ANOS, "agora", "x")
 
 
+def test_resultado_malformado_falha_de_forma_explicita() -> None:
+    """RN-VPU-04: formato inesperado do SIDRA reprova o lote com erro de domínio."""
+    corpo = alterar(lambda d: d[0].update(resultados=[None]))
+    with pytest.raises(ValueError, match="resultados inesperados"):
+        pib_ibge.converter(corpo, ANOS, "agora", "x")
+
+
 def test_municipio_faltando_ou_trocado_falha() -> None:
     """RN-FNT-19: falta de município ou nome que não confere bloqueia o lote."""
     with pytest.raises(ValueError, match="sem os municípios"):

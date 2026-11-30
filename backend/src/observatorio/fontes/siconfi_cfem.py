@@ -12,7 +12,7 @@ Revisão de 28/11/2026 da RN-CFE-24, que leva ao produto o notebook de laborató
 - a receita de CFEM vem da MSC (contas 6.2.1.2, receita realizada) e é conferida com a DCA, Anexo I-C.
 
 Nenhum valor é estimado por proporção: só a fonte própria conta como despesa com fonte CFEM. A soma é feita
-em polars com `Decimal(38, 2)` (ADR-018, RN-CFE-11). Este módulo converte; a conferência com a DCA e a
+em polars com decimal e arredondamento só após a soma (ADR-018, RN-CFE-11). Este módulo converte; a conferência com a DCA e a
 escolha do que sai na publicação são da validação.
 """
 
@@ -81,7 +81,7 @@ class MscReduzida:
 
 
 def _decimal(valor: object, onde: str) -> Decimal:
-    """Valor da API em `Decimal`, sem passar por float; arredondado ao centavo (RN-CFE-11)."""
+    """Valor da API em `Decimal`, sem arredondar antes da agregação (RN-CFE-11)."""
     if isinstance(valor, bool) or not isinstance(valor, int | float | str):
         raise ValueError(f"Valor não numérico em {onde} (RN-VPU-04)")  # noqa: TRY004
     try:
@@ -90,7 +90,7 @@ def _decimal(valor: object, onde: str) -> Decimal:
         raise ValueError(f"Valor não numérico em {onde} (RN-VPU-04)") from erro
     if not numero.is_finite():
         raise ValueError(f"Valor não finito em {onde}")
-    return numero.quantize(Decimal("0.01"))
+    return numero
 
 
 def fonte_base(fonte: object) -> str:
@@ -100,6 +100,7 @@ def fonte_base(fonte: object) -> str:
 
 
 DINHEIRO = pl.Decimal(38, 2)
+DINHEIRO_INTERMEDIARIO = pl.Decimal(38, 10)
 
 
 def reduzir_msc(itens: Iterable[Mapping[str, Any]], onde: str) -> MscReduzida:
@@ -135,9 +136,12 @@ def reduzir_msc(itens: Iterable[Mapping[str, Any]], onde: str) -> MscReduzida:
         despesa["subfuncao"].append(str(subfuncao).zfill(3) if funcao and subfuncao else SEM_FUNCAO)
         despesa["valor"].append(valor)
     tabela_receita = (
-        pl.DataFrame(receita, schema={"fonte": pl.String, "natureza": pl.String, "valor": DINHEIRO})
+        pl.DataFrame(
+            receita, schema={"fonte": pl.String, "natureza": pl.String, "valor": DINHEIRO_INTERMEDIARIO}
+        )
         .group_by("fonte", "natureza")
         .agg(pl.col("valor").sum())
+        .with_columns(pl.col("valor").cast(DINHEIRO))
     )
     tabela_despesa = (
         pl.DataFrame(
@@ -147,11 +151,12 @@ def reduzir_msc(itens: Iterable[Mapping[str, Any]], onde: str) -> MscReduzida:
                 "fonte": pl.String,
                 "funcao": pl.String,
                 "subfuncao": pl.String,
-                "valor": DINHEIRO,
+                "valor": DINHEIRO_INTERMEDIARIO,
             },
         )
         .group_by("subconta", "fonte", "funcao", "subfuncao")
         .agg(pl.col("valor").sum())
+        .with_columns(pl.col("valor").cast(DINHEIRO))
     )
     return MscReduzida(tabela_receita, tabela_despesa)
 
@@ -216,7 +221,7 @@ def receita_dca(itens: Iterable[Mapping[str, Any]], onde: str) -> ReceitaDca | N
         ZERO,
     )
     contas = tuple(sorted({str(i["cod_conta"]) for i in linhas if _prefixo(str(i["cod_conta"])) in minimos}))
-    return ReceitaDca(valor, contas)
+    return ReceitaDca(valor.quantize(Decimal("0.01")), contas)
 
 
 def _receita_por_fonte(msc: MscReduzida) -> tuple[dict[str, Decimal], dict[str, Decimal]]:
@@ -342,7 +347,7 @@ def _observacao(
         nivel_territorial="município",
         ano=ano,
         mes=None,
-        valor=valor,
+        valor=valor.quantize(Decimal("0.01")),
         unidade="BRL nominal",
         natureza_valor="zero real" if valor == 0 else "informado",
         estado_validacao="provisório",

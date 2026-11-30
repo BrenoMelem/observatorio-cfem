@@ -44,7 +44,8 @@ jobs:
             fi
             mkdir -p "$RUNNER_TEMP/parciais/$FONTE"
             gh release download "$TAG" --pattern publicado.tar.gz --dir "$RUNNER_TEMP/parciais/$FONTE"
-            tar -xzf "$RUNNER_TEMP/parciais/$FONTE/publicado.tar.gz" -C "$RUNNER_TEMP/parciais/$FONTE"
+            uv run --project backend --no-dev python -m observatorio.publicacao.extrair_pacote \
+              "$RUNNER_TEMP/parciais/$FONTE/publicado.tar.gz" "$RUNNER_TEMP/parciais/$FONTE"
             ARGS+=(--parcial "$RUNNER_TEMP/parciais/$FONTE")
             LISTA="$LISTA $TAG"
           done

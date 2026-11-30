@@ -55,15 +55,13 @@ def publicar(
 
 
 def _chaves(tabela: pl.DataFrame) -> set[tuple[object, ...]]:
-    """Chave de cada linha municipal publicada: município, grupo, ano, mês e categoria.
+    """Chaves homologadas de município e grupo protegidas contra encolhimento (RN-VPU-02).
 
-    As colunas de categoria e de grupo são nulas nos pacotes anteriores a elas. As médias de grupo (RN-CFE-24,
-    nível `grupo`) ficam fora: são recalculadas a cada coleta e mudam quando muda quem entra no grupo.
+    As colunas de categoria e de grupo são nulas nos pacotes anteriores a elas.
     """
     for coluna in ("categoria", "grupo"):
         if coluna not in tabela.columns:
             tabela = tabela.with_columns(pl.lit(None, dtype=pl.String).alias(coluna))
-    tabela = tabela.filter(pl.col("nivel_territorial") != "grupo")
     return set(tabela.select("municipio_id", "grupo", "ano", "mes", "categoria").iter_rows())
 
 

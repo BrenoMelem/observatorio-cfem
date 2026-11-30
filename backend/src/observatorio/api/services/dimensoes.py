@@ -221,13 +221,9 @@ def consultar(
     linhas = [
         o
         for o in todas
-        # A série global (preço de commodity) e a média de grupo (comparação, RN-CFE-24) não pertencem a
-        # município: o filtro municipal não as esconde.
-        if (
-            municipio_id is None
-            or o.nivel_territorial in ("global", "grupo")
-            or o.municipio_id == municipio_id
-        )
+        # RN-MOD-19: preço global não aparece no recorte municipal. A média de grupo
+        # permanece visível para comparação (RN-CFE-24).
+        if (municipio_id is None or o.nivel_territorial == "grupo" or o.municipio_id == municipio_id)
         and (ano_inicio is None or o.ano >= ano_inicio)
         and (ano_fim is None or o.ano <= ano_fim)
         and (categoria is None or o.categoria == categoria)

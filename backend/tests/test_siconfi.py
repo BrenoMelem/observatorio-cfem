@@ -238,17 +238,17 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
     da_fonte = frozenset(siconfi.INDICADORES.values()) | siconfi_cfem.INDICADORES
     with pytest.raises(ValueError, match="encolheu"):
         publicar(menor, pasta, manifesto, qualidade="qualidade-siconfi.json", indicadores_da_fonte=da_fonte)
-    # ...salvo quando a entrega daquele município e ano mudou (RN-TMP-04): a paga sai do pacote.
-    publicar(
-        menor,
-        pasta,
-        manifesto,
-        qualidade="qualidade-siconfi.json",
-        retificados=frozenset({(ENTE, ANO)}),
-        indicadores_da_fonte=da_fonte,
-    )
-    depois = {d["indicador"] for d in cliente.get("/api/v1/dimensoes/economica").json()["dados"]}
-    assert "despesa_funcao_paga" not in depois and "cfem_arrecadada" in depois
+    # A retificação municipal não permite remover também uma média de grupo já homologada (RN-VPU-02).
+    with pytest.raises(ValueError, match="encolheu"):
+        publicar(
+            menor,
+            pasta,
+            manifesto,
+            qualidade="qualidade-siconfi.json",
+            retificados=frozenset({(ENTE, ANO)}),
+            indicadores_da_fonte=da_fonte,
+        )
+    assert cliente.get("/api/v1/dimensoes/economica").json()["versao_dados"] == versao
 
 
 def test_entregas_alteradas_detecta_retificacao(tmp_path: Path) -> None:

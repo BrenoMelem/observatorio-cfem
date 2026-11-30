@@ -3,6 +3,7 @@
 import io
 import json
 from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
@@ -37,7 +38,7 @@ def excluidos(resultado: Resultado) -> list[dict[str, Any]]:
 
 
 def lote(tmp_path: Path) -> LotePinkSheet:
-    return pink_sheet.coletar(tmp_path / "bruto", buscar_falso)
+    return pink_sheet.coletar(tmp_path / "bruto", buscar_falso, agora=datetime(2026, 11, 30, tzinfo=UTC))
 
 
 def test_colunas_esperadas_e_unidades() -> None:
@@ -73,6 +74,19 @@ def test_layout_alterado_falha() -> None:
         pink_sheet.ler_mensal(saida.getvalue())
 
 
+def test_preco_textual_inesperado_falha() -> None:
+    """RN-VPU-04: erro de formato não é tratado como ausência de preço."""
+    livro = load_workbook(io.BytesIO(MENSAL))
+    for linha in livro["Monthly Prices"].iter_rows():
+        if linha[0].value == "2025M01":
+            linha[2].value = "erro"
+            break
+    saida = io.BytesIO()
+    livro.save(saida)
+    with pytest.raises(ValueError, match="preço não numérico"):
+        pink_sheet.ler_mensal(saida.getvalue())
+
+
 def test_link_ausente_falha() -> None:
     """RN-VPU-04: página sem o endereço da planilha."""
     with pytest.raises(ValueError, match="0 endereços"):
@@ -80,7 +94,7 @@ def test_link_ausente_falha() -> None:
 
 
 def test_validacao_estados_e_exclusoes(tmp_path: Path) -> None:
-    """RN-VPU-07, RN-TMP-12, RN-FNT-05 (tolerância): validado, provisório no ano corrente, 2008 fora."""
+    """RN-VPU-07, RN-TMP-12/13: ano corrente provisório e spot desde dezembro de 2008."""
     resultado = validacao.validar(lote(tmp_path))
     assert resultado.aprovado, resultado.erros
     por_estado = {(o.indicador, o.ano): o.estado_validacao for o in resultado.observacoes}
@@ -88,8 +102,17 @@ def test_validacao_estados_e_exclusoes(tmp_path: Path) -> None:
     assert por_estado[(IND_COBRE, 2026)] == "provisório"
     assert por_estado[(IND_SPOT, 2025)] == "validado"
     assert por_estado[(IND_CONTRATO, 2005)] == "validado"
-    assert (IND_SPOT, 2008) not in por_estado
-    assert any(e["indicador"] == IND_SPOT and e["ano"] == 2008 for e in excluidos(resultado))
+    assert por_estado[(IND_SPOT, 2008)] == "validado"
+    assert not any(e["indicador"] == IND_SPOT and e["ano"] == 2008 for e in excluidos(resultado))
+
+
+def test_ultimo_ano_historico_incompleto_nao_e_provisorio(tmp_path: Path) -> None:
+    """RN-TMP-12: só o ano da coleta pode ser publicado provisoriamente."""
+    base = lote(tmp_path)
+    resultado = validacao.validar(replace(base, coletado_em="2027-01-01T00:00:00+00:00"))
+    assert resultado.aprovado
+    assert not any(o.ano == 2026 for o in resultado.observacoes)
+    assert any(e["ano"] == 2026 for e in excluidos(resultado))
 
 
 def test_divergencia_acima_da_tolerancia_exclui_o_ano(tmp_path: Path) -> None:

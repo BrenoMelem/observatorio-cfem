@@ -294,17 +294,19 @@ def medias_dos_grupos(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, ob
     relatorio: dict[str, dict[str, object]] = {g: {} for g in GRUPOS}
     for (grupo, ano), lista in sorted(membros.items()):
         com_populacao = [m for m in lista if m.populacao]
+        populacao_completa = len(com_populacao) == len(lista)
         relatorio[grupo][str(ano)] = {
             "municipios": len(lista),
             "com_populacao": len(com_populacao),
             "lista": [m.municipio_id for m in lista],
+            "sem_populacao": [m.municipio_id for m in lista if not m.populacao],
         }
         receita = "receita_cfem_declarada"
         saida.append(
             _media(receita, grupo, ano, [m.identificacao.receita_cfem for m in lista], "BRL nominal", lote)
         )
-        if com_populacao:
-            razoes = [m.identificacao.receita_cfem / (m.populacao or 1) for m in com_populacao]
+        if populacao_completa:
+            razoes = [m.identificacao.receita_cfem / (m.populacao or 1) for m in lista]
             saida.append(_media(receita + POR_HABITANTE, grupo, ano, razoes, UNIDADE_POR_HABITANTE, lote))
         chaves = sorted({c for m in lista for c in m.categorias})
         for estagio, categoria in chaves:
@@ -318,10 +320,8 @@ def medias_dos_grupos(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, ob
                     _, total, cfem = m.categorias.get((estagio, categoria), (nome, ZERO, ZERO))
                     valores.append(cfem if parte == "cfem" else total - cfem)
                 saida.append(_media(indicador, grupo, ano, valores, "BRL nominal", lote, categoria, nome))
-                if com_populacao:
-                    razoes = [
-                        v / (m.populacao or 1) for v, m in zip(valores, lista, strict=True) if m.populacao
-                    ]
+                if populacao_completa:
+                    razoes = [v / (m.populacao or 1) for v, m in zip(valores, lista, strict=True)]
                     saida.append(
                         _media(
                             indicador + POR_HABITANTE,

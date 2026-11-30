@@ -12,6 +12,7 @@ conferência, e a mudança vai para o relatório (`anos_alterados`).
 import hashlib
 import json
 from collections import defaultdict
+from datetime import datetime
 from decimal import Decimal
 
 from observatorio.fontes.pink_sheet import IND_COBRE, IND_CONTRATO, IND_SPOT, INDICADORES
@@ -38,15 +39,32 @@ def validar(lote: LotePinkSheet, anterior: dict[str, object] | None = None) -> R
     conferencia: dict[str, dict[str, int]] = {}
     resumo_anos: dict[str, dict[str, str]] = {}
     erros: list[str] = []
+    ano_coleta = datetime.fromisoformat(lote.coletado_em).year
     for indicador in INDICADORES:
         anos = por_ano[indicador]
-        ultimo = max(anos, default=0)
         contagem = {"validados": 0, "provisorios": 0, "excluidos": 0}
         for ano in sorted(anos):
             pontos = anos[ano]
             reais = [o for o in pontos if o.valor is not None]
-            esperado = 1 if indicador == IND_CONTRATO else MESES_DO_ANO
+            esperado = (
+                1 if indicador == IND_CONTRATO or indicador == IND_SPOT and ano == 2008 else MESES_DO_ANO
+            )
             if len(reais) == esperado:
+                if indicador == IND_SPOT and ano == 2008 and any(o.mes != 12 for o in reais):
+                    excluidos.append(
+                        {
+                            "indicador": indicador,
+                            "ano": ano,
+                            "motivo": "spot de 2008 fora de dezembro (RN-TMP-13)",
+                        }
+                    )
+                    contagem["excluidos"] += 1
+                    continue
+                if indicador == IND_SPOT and ano == 2008:
+                    publicaveis.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in pontos)
+                    contagem["validados"] += 1
+                    resumo_anos.setdefault(indicador, {})[str(ano)] = _digest(pontos)
+                    continue
                 valores = [Decimal(str(o.valor)) for o in reais]
                 valor = sum(valores, Decimal(0)) / len(valores)
                 ref = lote.referencia.get((indicador, ano))
@@ -62,7 +80,7 @@ def validar(lote: LotePinkSheet, anterior: dict[str, object] | None = None) -> R
                     continue
                 publicaveis.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in pontos)
                 contagem["validados"] += 1
-            elif ano == ultimo:
+            elif ano == ano_coleta and reais:
                 publicaveis.extend(pontos)  # RN-TMP-12: ano corrente incompleto, provisório e sem média anual
                 contagem["provisorios"] += 1
             else:
