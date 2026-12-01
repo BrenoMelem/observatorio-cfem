@@ -4,7 +4,7 @@ Acha na página do World Bank o endereço das planilhas mensal e anual (o endere
 cada edição), baixa as duas, guarda cada uma com o SHA-256 e a origem (RN-FON-13, RN-FON-14) e lê as colunas
 pelo nome, conferindo a unidade (RN-VPU-04). O ferro sai em duas séries separadas: contrato anual em ¢/dmtu
 de 1985 a 2005 e spot mensal em USD/dmt desde dezembro de 2008 (RN-TMP-13, RN-TMP-14); o cobre, mensal desde
-2000. Séries globais, sem município (RN-MOD-19). Valor ausente fica ausente, nunca zero (RN-MOD-12).
+2000. Séries globais, sem município (RN-MOD-19). Valor ausente fica ausente, nunca zero (RN-MOD-08).
 
 Não confere, não aprova nem publica: isso é da validação.
 """
@@ -83,9 +83,9 @@ def _linhas(conteudo: bytes, aba: str) -> list[tuple[object, ...]]:
 
 
 def _preco(bruto: object, onde: str) -> Decimal | None:
-    """RN-VPU-04, RN-MOD-12: aceita só preço numérico ou marcador conhecido de ausência."""
+    """RN-VPU-04, RN-MOD-08: aceita só preço numérico ou marcador conhecido de ausência."""
     if bruto is None or isinstance(bruto, str) and bruto.strip() in ("", ".", "..", "...", "…"):
-        return None  # Marcadores conhecidos de ausência, nunca zero (RN-MOD-12).
+        return None  # Marcadores conhecidos de ausência, nunca zero (RN-MOD-08).
     if isinstance(bruto, bool) or not isinstance(bruto, int | float):
         raise ValueError(f"Pink Sheet: preço não numérico em {onde} (RN-VPU-04)")  # noqa: TRY004
     if not math.isfinite(bruto) or bruto < 0:

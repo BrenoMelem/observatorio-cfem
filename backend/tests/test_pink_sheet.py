@@ -87,6 +87,12 @@ def test_preco_textual_inesperado_falha() -> None:
         pink_sheet.ler_mensal(saida.getvalue())
 
 
+def test_marcador_de_ausencia_nao_e_zero() -> None:
+    """RN-MOD-08: marcador de ausência não vira preço zero."""
+    assert pink_sheet._preco("...", "cobre 2000") is None
+    assert pink_sheet._preco(0, "cobre 2000") == Decimal("0")
+
+
 def test_link_ausente_falha() -> None:
     """RN-VPU-04: página sem o endereço da planilha."""
     with pytest.raises(ValueError, match="0 endereços"):
