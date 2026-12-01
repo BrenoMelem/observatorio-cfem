@@ -79,3 +79,39 @@ class LoteDespesa:
     linhas_lidas: int
     intraorcamentarias: int
     filtros: dict[str, object]
+
+
+@dataclass(frozen=True)
+class LotePib:
+    """PIB e VAB dos municípios lidos do SIDRA 5938, ainda `provisório` (RN-FNT-02).
+
+    Sem referência externa (exceção de RN-VPU-07 de 27/11/2026): `periodos` traz a data de modificação de
+    cada ano no SIDRA, que mostra se há edição nova (RN-TMP-02).
+    """
+
+    observacoes: tuple[Observacao, ...]
+    periodos: dict[str, str]
+    bruto: Path
+    sha256: str
+    coletado_em: str
+    origem: str
+    filtros: dict[str, object]
+
+
+@dataclass(frozen=True)
+class LotePinkSheet:
+    """Preços de ferro e cobre da planilha mensal e a média anual da planilha anual da mesma edição.
+
+    `observacoes` traz todos os pontos lidos, ainda `provisório`; `referencia` traz o valor anual
+    publicado pelo World Bank, por (indicador, ano), para a conferência (RN-FNT-05, RN-VPU-07).
+    """
+
+    observacoes: tuple[Observacao, ...]
+    referencia: dict[tuple[str, int], Decimal]
+    bruto: Path
+    sha256: str
+    sha256_anual: str
+    coletado_em: str
+    origem: str
+    origem_anual: str
+    filtros: dict[str, object]
