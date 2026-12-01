@@ -30,3 +30,9 @@ extend-exclude = ["scripts/notebook/*.ipynb"]
 [tool.ruff.lint.per-file-ignores]
 # As sondas registram qualquer falha da fonte como evidência, em vez de interromper (laboratório).
 "scripts/sondas/*.py" = ["BLE001"]
+# Notebook de análise para o Colab: cada célula é colável sozinha (reimporta o que usa) e trata
+# dependências opcionais do Colab (tqdm, plotly, google.colab) sem interromper.
+"scripts/financas/cfem_siconfi_municipios.ipynb" = [
+    "BLE001", "C401", "C408", "F811", "FURB122", "FURB167", "I001", "ISC004", "RUF059", "RUF100",
+    "S110", "SIM401",
+]
