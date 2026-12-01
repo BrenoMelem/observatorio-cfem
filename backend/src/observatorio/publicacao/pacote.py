@@ -55,10 +55,16 @@ def publicar(
 
 
 def _chaves(tabela: pl.DataFrame) -> set[tuple[object, ...]]:
-    """Chave de cada linha publicada: município, ano, mês e categoria (nula nos pacotes sem categoria)."""
-    if "categoria" not in tabela.columns:
-        tabela = tabela.with_columns(pl.lit(None, dtype=pl.String).alias("categoria"))
-    return set(tabela.select("municipio_id", "ano", "mes", "categoria").iter_rows())
+    """Chave de cada linha municipal publicada: município, grupo, ano, mês e categoria.
+
+    As colunas de categoria e de grupo são nulas nos pacotes anteriores a elas. As médias de grupo (RN-CFE-24,
+    nível `grupo`) ficam fora: são recalculadas a cada coleta e mudam quando muda quem entra no grupo.
+    """
+    for coluna in ("categoria", "grupo"):
+        if coluna not in tabela.columns:
+            tabela = tabela.with_columns(pl.lit(None, dtype=pl.String).alias(coluna))
+    tabela = tabela.filter(pl.col("nivel_territorial") != "grupo")
+    return set(tabela.select("municipio_id", "grupo", "ano", "mes", "categoria").iter_rows())
 
 
 def _montar(
@@ -91,11 +97,11 @@ def _montar(
             # Um mês provisório pode sair se a fonte o revisar; só o que já foi validado não pode sumir,
             # salvo no município e ano cuja entrega foi retificada (RN-TMP-04).
             novas = {
-                (o.municipio_id, o.ano, o.mes, o.categoria)
+                (o.municipio_id, o.grupo, o.ano, o.mes, o.categoria)
                 for o in resultado.observacoes
                 if o.indicador == indicador
             }
-            sumidas = {c for c in _chaves(antigas) if c not in novas and (c[0], c[1]) not in retificados}
+            sumidas = {c for c in _chaves(antigas) if c not in novas and (c[0], c[2]) not in retificados}
             if sumidas:
                 raise ValueError(
                     f"Série homologada de {indicador} encolheu; publicação preservada (RN-VPU-02)"

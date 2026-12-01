@@ -5,6 +5,7 @@ CFEM do ano, R$ 10.027.214,86, igual à DCA, Anexo I-C. Os casos de identificaç
 misturada, saldo de outro ano) usam MSC sintética pequena.
 """
 
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from test_siconfi import ANO, ENTE, coletar
 
 from observatorio.fontes import siconfi_cfem
 from observatorio.fontes.siconfi_cfem import DINHEIRO, MscReduzida
+from observatorio.modelo.lote import IdentificacaoCfem, MunicipioComparacao, ReceitaDca
 from observatorio.validacao import siconfi as validacao
 
 
@@ -57,7 +59,9 @@ def test_receita_e_despesa_reais_de_picarra(tmp_path: Path) -> None:
     assert resultado.aprovado, resultado.erros
     cfem = resultado.relatorio["cfem"]
     assert isinstance(cfem, dict) and cfem["conferidos"] == [f"{ENTE}:{ANO}"]
-    saida = {(o.indicador, o.categoria): o for o in resultado.observacoes}
+    saida = {
+        (o.indicador, o.categoria): o for o in resultado.observacoes if o.nivel_territorial == "município"
+    }
     receita = saida[("receita_cfem_declarada", None)]
     assert receita.valor == Decimal("10027214.86") and receita.estado_validacao == "validado"
     assert saida[("despesa_cfem_liquidada", "total")].valor == Decimal("8584064.94")
@@ -186,3 +190,85 @@ def test_codigo_e_descricao_que_discordam_viram_alerta() -> None:
     assert alertas == (
         "RO1.7.1.2.99.0.0 Compensação Financeira pela Exploração de Recursos Minerais - código novo",
     )
+
+
+def _municipio(
+    codigo: str, receita: str, cfem: str, total: str, populacao: int | None
+) -> MunicipioComparacao:
+    """Um município sintético que passa na conferência: DCA igual à MSC."""
+    totais = {e: Decimal(total) for e in ("empenhada", "liquidada", "paga")}
+    ident = IdentificacaoCfem(
+        municipio_id=codigo,
+        ano=2024,
+        situacao="identificado",
+        fontes=("708",),
+        receita_cfem=Decimal(receita),
+        cobertura=Decimal(1),
+        despesa_liquidada_cfem=Decimal(cfem),
+        totais_msc=totais,
+    )
+    categorias = {
+        (e, c): (n, Decimal(total), Decimal(cfem))
+        for e in ("empenhada", "liquidada", "paga")
+        for c, n in (("total", "Despesas exceto intraorçamentárias"), ("12", "Educação"))
+    }
+    return MunicipioComparacao(
+        municipio_id=codigo,
+        nome=codigo,
+        ano=2024,
+        populacao=populacao,
+        identificacao=ident,
+        categorias=categorias,
+        totais_dca=totais,
+        funcoes_dca={},
+        receita_dca=ReceitaDca(Decimal(receita), ("RO1.7.1.2.51.0.0",)),
+    )
+
+
+def test_medias_dos_grupos_sem_foco_com_zero_e_por_habitante(tmp_path: Path) -> None:
+    """RN-CFE-24 (28/11/2026), RN-IND-12 (exceção) e RN-MOD-03 (nível grupo): quem entra e como se calcula."""
+    lote = coletar(tmp_path)
+    picarra = _municipio("1505635", "100", "60", "1000", 10)  # RI
+    abaetetuba = _municipio("1500107", "300", "0", "3000", 100)  # Pará, fora da RI
+    sem_educacao = {k: v for k, v in abaetetuba.categorias.items() if k[1] != "12"}
+    abaetetuba = replace(abaetetuba, categorias=sem_educacao)
+    parauapebas = _municipio("1505536", "999999", "1", "999999", 1)  # foco: fica fora
+    misturada = replace(
+        _municipio("1500131", "50", "0", "500", 5),
+        identificacao=replace(
+            _municipio("1500131", "50", "0", "500", 5).identificacao, situacao="nao_identificavel"
+        ),
+    )
+    lote = replace(
+        lote,
+        comparacao={(m.municipio_id, 2024): m for m in (picarra, abaetetuba, parauapebas, misturada)},
+    )
+    medias, relatorio = validacao.medias_dos_grupos(lote)
+    valor = {(o.indicador, o.grupo, o.categoria): o.valor for o in medias}
+    assert valor[("receita_cfem_declarada", "mineradores_pa", None)] == Decimal("200.00")
+    assert valor[("receita_cfem_declarada", "demais_ri", None)] == Decimal("100.00")
+    assert valor[("receita_cfem_declarada_por_habitante", "mineradores_pa", None)] == Decimal(
+        "6.50"
+    )  # (10 + 3) / 2
+    assert valor[("despesa_cfem_paga", "mineradores_pa", "12")] == Decimal(
+        "30.00"
+    )  # Abaetetuba entra com zero
+    assert valor[("despesa_nao_cfem_paga", "mineradores_pa", "total")] == Decimal(
+        "1970.00"
+    )  # (940 + 3000) / 2
+    assert all(o.nivel_territorial == "grupo" and o.municipio_id is None for o in medias)
+    grupos = relatorio["grupos"]
+    assert isinstance(grupos, dict) and grupos["mineradores_pa"]["2024"]["lista"] == ["1500107", "1505635"]
+    fora = relatorio["fora_das_medias"]
+    assert isinstance(fora, dict) and fora["Parauapebas e Canaã ficam fora das médias"] == 1
+    assert fora["CFEM fora de fonte própria (nao_identificavel)"] == 1
+
+
+def test_por_habitante_dos_municipios_publicados(tmp_path: Path) -> None:
+    """RN-IND-12 (exceção de 28/11/2026): Piçarra 2024 por habitante, com a população da DCA (12.794)."""
+    resultado = validacao.validar(coletar(tmp_path))
+    saida = {
+        (o.indicador, o.categoria): o for o in resultado.observacoes if o.nivel_territorial == "município"
+    }
+    por_habitante = saida[("receita_cfem_declarada_por_habitante", None)]
+    assert por_habitante.valor == Decimal("783.74") and por_habitante.unidade == "BRL nominal por habitante"

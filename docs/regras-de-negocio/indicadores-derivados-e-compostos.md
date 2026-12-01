@@ -114,7 +114,8 @@ Fonte: DECISÕES §Indicadores compostos; BLOCOS §Bloco 6.
 - **Motivo:** CFEM arrecadada e recebida são medidas distintas e respondem a perguntas diferentes: o que a extração gerou por morador e o que a prefeitura recebeu por morador. A estimativa existe para todo ano e combina com a CFEM anual; o Censo não se mistura com a estimativa (RN-MOD-13).
 - **Exemplo:** A população estimada de 2025 de Parauapebas foi 305.771 pessoas (agregado 6579, variável 9324) (transcrito do relatório VAL-15/10, não conferido no JSON).
 - **Exceções:** Nos anos de Censo a série segue identificada como estimativa, sem trocar de fonte no meio (RN-MOD-13). O nome final de cada indicador no manifesto não foi definido.
-- **Fonte:** DECISÃO-MANTENEDOR de 30/10/2026; BLOCOS §Bloco 3; RN-CFE-02 e RN-MOD-13 (restrições aplicáveis).
+- **Exceção de 28/11/2026 (DECISÃO-MANTENEDOR):** na comparação do gasto da CFEM declarado pelo município (RN-CFE-24), o valor por habitante usa a população do cadastro do SICONFI que vem na DCA do mesmo município e ano, e não a estimativa do IBGE, porque a comparação abrange os 144 municípios do Pará e o produto não coleta a população do IBGE deles. A CFEM per capita desta regra continua com a estimativa do IBGE. A diferença entre as duas populações nesses municípios não foi medida (ver [pendencias.md](pendencias.md), seção 2).
+- **Fonte:** DECISÃO-MANTENEDOR de 30/10/2026 e de 28/11/2026 (exceção da comparação do gasto da CFEM); BLOCOS §Bloco 3; RN-CFE-02 e RN-MOD-13 (restrições aplicáveis).
 - **Relacionadas:** RN-IND-09, RN-IND-10, RN-CFE-02, RN-MOD-13
 
 ### RN-IND-13: Denominador e limite municipal do uso do solo

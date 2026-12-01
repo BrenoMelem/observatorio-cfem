@@ -35,13 +35,14 @@ class Observacao(BaseModel):
     )
     indicador: str = Field(description="Identificador do indicador no manifesto (RN-MOD-25).")
     municipio_id: str | None = Field(
-        description="Código IBGE de 7 dígitos; nulo nos níveis RI e global (RN-TER, RN-MOD-19)."
+        description="Código IBGE de 7 dígitos; nulo nos níveis RI, global e grupo (RN-TER, RN-MOD-19)."
     )
-    municipio_nome: str | None = Field(description="Nome do município; nulo nos níveis RI e global.")
-    nivel_territorial: Literal["município", "RI", "global"] = Field(
+    municipio_nome: str | None = Field(description="Nome do município; nulo nos níveis RI, global e grupo.")
+    nivel_territorial: Literal["município", "RI", "global", "grupo"] = Field(
         description=(
-            "Município, a Região de Integração ou `global`: série internacional sem recorte territorial, "
-            "como o preço de commodity (RN-MOD-03, exceção de 21/11/2026; RN-MOD-19)."
+            "Município, a Região de Integração, `global` (série internacional sem recorte territorial, como o "
+            "preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19) ou `grupo` (média de um grupo "
+            "de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026)."
         )
     )
     ano: int = Field(description="Ano de referência do valor.")
@@ -82,6 +83,15 @@ class Observacao(BaseModel):
         description="Nome da categoria como a fonte o publica, por exemplo `Ensino Fundamental`.",
         examples=["Ensino Fundamental"],
     )
+    grupo: str | None = Field(
+        default=None,
+        description=(
+            "Grupo de municípios da média, no nível `grupo` (RN-MOD-03, exceção de 28/11/2026; RN-CFE-24): "
+            "`mineradores_pa` (mineradores do Pará) ou `demais_ri` (demais municípios da RI), os dois sem "
+            "Parauapebas e Canaã dos Carajás. Nulo nos outros níveis."
+        ),
+        examples=["mineradores_pa"],
+    )
 
     @model_validator(mode="after")
     def conferir_valor(self) -> "Observacao":
@@ -99,6 +109,10 @@ class Observacao(BaseModel):
             raise ValueError("Mês inválido")
         if self.nivel_territorial == "global" and (self.municipio_id or self.municipio_nome):
             raise ValueError("Série global não leva município (RN-MOD-19)")
+        if (self.nivel_territorial == "grupo") != (self.grupo is not None):
+            raise ValueError("O nível grupo e o campo grupo vêm juntos (RN-MOD-03)")
+        if self.nivel_territorial == "grupo" and (self.municipio_id or self.municipio_nome):
+            raise ValueError("Média de grupo não leva município (RN-MOD-03)")
         if (self.categoria is None) != (self.categoria_nome is None):
             raise ValueError("Categoria e nome da categoria vêm juntos")
         return self
