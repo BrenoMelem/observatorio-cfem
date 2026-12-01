@@ -40,6 +40,13 @@ DIMENSOES = {
         "despesa_funcao_empenhada",
         "despesa_funcao_liquidada",
         "despesa_funcao_paga",
+        "receita_cfem_declarada",
+        "despesa_cfem_empenhada",
+        "despesa_cfem_liquidada",
+        "despesa_cfem_paga",
+        "despesa_nao_cfem_empenhada",
+        "despesa_nao_cfem_liquidada",
+        "despesa_nao_cfem_paga",
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -49,6 +56,18 @@ MOTIVOS = {
     "preco_minerio_ferro_contrato": "Série do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
     "preco_minerio_ferro_spot": "Série do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
     "preco_cobre": "Série do Pink Sheet sem publicação homologada nesta camada (RN-FNT-05, RN-VPU-07).",
+    **{
+        indicador: "CFEM declarada pelo município no SICONFI sem publicação homologada nesta camada (RN-CFE-24)."
+        for indicador in (
+            "receita_cfem_declarada",
+            "despesa_cfem_empenhada",
+            "despesa_cfem_liquidada",
+            "despesa_cfem_paga",
+            "despesa_nao_cfem_empenhada",
+            "despesa_nao_cfem_liquidada",
+            "despesa_nao_cfem_paga",
+        )
+    },
     **{
         indicador: "PIB dos Municípios do SIDRA sem publicação homologada nesta camada (RN-FNT-02)."
         for indicador in (
@@ -66,7 +85,13 @@ LACUNAS = {
     "social": [
         "Censo, emprego, educação, saúde, pobreza, segurança, moradia e saneamento: sem publicação homologada nesta camada."
     ],
-    "economica": ["Receitas, investimentos e distribuição recebida: sem publicação homologada nesta camada."],
+    "economica": [
+        "Receitas (exceto a de CFEM declarada), investimentos e distribuição recebida: sem publicação homologada nesta camada.",
+        (
+            "Despesa com fonte CFEM: município e ano com a CFEM em fonte misturada ficam fora (RN-CFE-24); o motivo está no "
+            "relatório de qualidade do SICONFI."
+        ),
+    ],
     "ambiental": ["Uso do solo, emissões e saneamento domiciliar: sem publicação homologada nesta camada."],
     "institucional": ["Índices compostos, receita e gestão pública: sem publicação homologada nesta camada."],
 }
@@ -199,6 +224,12 @@ def consultar(
             "Despesa por função: só o município, exercício e estágio que coincidem ao centavo com o RREO "
             "(empenhada e liquidada) ou com a MSC (paga), declarações do próprio município (RN-FNT-04). "
             "Funções, subfunções e o total estão na mesma série: filtre por `categoria` antes de somar."
+        )
+    if any(o.indicador.startswith(("despesa_cfem_", "despesa_nao_cfem_", "receita_cfem_")) for o in todas):
+        notas.append(
+            "CFEM declarada pelo município (SICONFI, MSC): receita e despesa com e sem fonte CFEM, conferidas "
+            "com a DCA até R$ 1 ou 0,5%; a despesa só sai onde a CFEM está numa fonte própria, sem estimativa "
+            "por proporção (RN-CFE-24). Declarado pelo município, não comprovado."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

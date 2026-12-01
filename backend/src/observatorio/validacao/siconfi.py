@@ -1,10 +1,15 @@
 """Conferência da despesa por função com o RREO e a MSC, e relatório do lote (RN-FNT-04, RN-VPU-06/07/12).
 
 Decisão do mantenedor de 25/11/2026 (RN-FNT-04): a empenhada e a liquidada da DCA são conferidas com o RREO
-Anexo 2 do 6º bimestre, e a paga com a MSC de dezembro, ao centavo (RN-VPU-12). A unidade é o município, o
+Anexo 2 do 6º bimestre, e a paga com a MSC de dezembro, ao centavo (tolerância da RN-FNT-04). A unidade é o município, o
 exercício e o estágio: só é homologado o que coincide no total e em todas as linhas (funções, subfunções e
 "Demais Subfunções"). O que não coincide, ou não tem referência, fica fora da publicação com o motivo, sem
 reprovar o lote. O fechamento da DCA (soma das funções igual ao total) reprova o lote (RN-FNT-04).
+
+CFEM declarada pelo município (RN-CFE-24, revisão de 28/11/2026): um município e ano só sai se a receita de
+CFEM da MSC bater com a DCA, Anexo I-C, e o total de cada estágio da MSC com a DCA, Anexo I-E, até R$ 1 ou
+0,5% do valor da DCA, o maior dos dois. A despesa com e sem fonte CFEM só sai quando a CFEM está numa fonte
+própria (`identificado` ou `receita_sem_despesa`); o resto fica fora com o motivo, sem reprovar o lote.
 """
 
 import unicodedata
@@ -12,12 +17,14 @@ from collections import defaultdict
 from collections.abc import Iterable
 from decimal import Decimal
 
-from observatorio.modelo.lote import Entrega, LinhaReferencia, LoteDespesa, Resultado
+from observatorio.modelo.lote import Entrega, IdentificacaoCfem, LinhaReferencia, LoteDespesa, Resultado
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
 
 ESTAGIOS = ("empenhada", "liquidada", "paga")
 ZERO = Decimal(0)
+TOLERANCIA_CFEM = (Decimal(1), Decimal("0.005"))  # RN-CFE-24, revisão de 28/11/2026
+SITUACOES_PUBLICADAS = frozenset({"identificado", "receita_sem_despesa"})
 
 
 def _normalizar(texto: str) -> str:
@@ -111,7 +118,7 @@ def referencia_msc(msc: dict[str, Decimal], grupo: Grupo) -> dict[str, Decimal]:
 
 
 def comparar(grupo: Grupo, referencia: dict[str, Decimal]) -> list[str]:
-    """RN-VPU-12: cada categoria da DCA igual à da referência, ao centavo; e nada sobrando na referência."""
+    """RN-FNT-04 (tolerância): cada categoria da DCA igual à da referência, ao centavo; e nada sobrando na referência."""
     diferencas: list[str] = []
     for categoria, valor in grupo.valores.items():
         outro = referencia.get(categoria)
@@ -123,6 +130,126 @@ def comparar(grupo: Grupo, referencia: dict[str, Decimal]) -> list[str]:
         if categoria not in grupo.valores and valor != 0:
             diferencas.append(f"{categoria}: ausente na DCA, {valor} na referência")
     return diferencas
+
+
+def dentro_da_tolerancia(valor: Decimal, referencia: Decimal) -> bool:
+    """RN-CFE-24 (revisão de 28/11/2026): diferença de até R$ 1 ou 0,5% da referência, o maior dos dois."""
+    return abs(valor - referencia) <= max(TOLERANCIA_CFEM[0], TOLERANCIA_CFEM[1] * abs(referencia))
+
+
+def _diferencas_cfem(lote: LoteDespesa, identificacao: IdentificacaoCfem) -> list[str] | str:
+    """Confere a receita e os totais de um município e ano com a DCA; texto se não houver referência."""
+    chave = (identificacao.municipio_id, identificacao.ano)
+    totais_dca: dict[str, Decimal] = {}
+    funcoes_dca: dict[tuple[str, str], Decimal] = {}
+    for o in lote.observacoes:
+        if (o.municipio_id, o.ano) != chave or o.valor is None or o.categoria is None:
+            continue
+        estagio = o.indicador.removeprefix("despesa_funcao_")
+        if o.categoria == "total":
+            totais_dca[estagio] = Decimal(str(o.valor))
+        elif o.categoria.isdigit():
+            funcoes_dca[(estagio, o.categoria)] = Decimal(str(o.valor))
+    if set(totais_dca) != set(ESTAGIOS):
+        return "sem DCA Anexo I-E com os três estágios (sem referência)"
+    diferencas: list[str] = []
+    receita = lote.receita_dca_cfem.get(chave)
+    if receita is None and identificacao.receita_cfem != 0:
+        diferencas.append(f"receita: {identificacao.receita_cfem} na MSC, ausente na DCA Anexo I-C")
+    elif receita is not None and not dentro_da_tolerancia(identificacao.receita_cfem, receita.valor):
+        diferencas.append(f"receita: {identificacao.receita_cfem} na MSC, {receita.valor} na DCA Anexo I-C")
+    for estagio in ESTAGIOS:
+        msc = identificacao.totais_msc.get(estagio, ZERO)
+        if not dentro_da_tolerancia(msc, totais_dca[estagio]):
+            diferencas.append(
+                f"{estagio}: {msc} na MSC, {totais_dca[estagio]} na DCA Anexo I-E"
+                + _onde_diverge(estagio, funcoes_dca, identificacao.funcoes_msc)
+            )
+    return diferencas
+
+
+def _onde_diverge(
+    estagio: str, dca: dict[tuple[str, str], Decimal], msc: dict[tuple[str, str], Decimal]
+) -> str:
+    """As funções com a maior diferença entre DCA e MSC num estágio; função 01 sugere a Câmara fora da MSC."""
+    funcoes = {f for e, f in (*dca, *msc) if e == estagio}
+    diferencas = sorted(
+        ((f, dca.get((estagio, f), ZERO) - msc.get((estagio, f), ZERO)) for f in funcoes),
+        key=lambda par: -abs(par[1]),
+    )
+    maiores = [f"{f} ({d:+})" for f, d in diferencas[:3] if abs(d) >= 1]
+    if not maiores:
+        return ""
+    texto = "; DCA menos MSC por função: " + ", ".join(maiores)
+    if diferencas[0][0] == "01":
+        texto += "; a maior é a Legislativa: a Câmara pode não estar na MSC agregada"
+    return texto
+
+
+def conferir_cfem(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object]]:
+    """RN-CFE-24 (revisão de 28/11/2026): o que sai da CFEM declarada e a parte dela no relatório."""
+    por_chave: dict[tuple[str, int], list[Observacao]] = defaultdict(list)
+    for o in lote.cfem:
+        assert o.municipio_id is not None
+        por_chave[(o.municipio_id, o.ano)].append(o)
+    aprovadas: list[Observacao] = []
+    conferidos: list[str] = []
+    so_receita: list[str] = []
+    fora: list[dict[str, object]] = []
+    identificacao: dict[str, dict[str, object]] = {}
+    for chave, ident in sorted(lote.identificacao_cfem.items()):
+        rotulo = f"{chave[0]}:{chave[1]}"
+        receita_dca = lote.receita_dca_cfem.get(chave)
+        identificacao[rotulo] = {
+            "situacao": ident.situacao,
+            "fontes": list(ident.fontes),
+            "receita_msc": str(ident.receita_cfem),
+            "receita_dca": None if receita_dca is None else str(receita_dca.valor),
+            "contas_dca": [] if receita_dca is None else list(receita_dca.contas),
+            "cobertura": None if ident.cobertura is None else str(ident.cobertura),
+        }
+        diferencas = _diferencas_cfem(lote, ident)
+        if isinstance(diferencas, str) or diferencas:
+            fora.append(
+                {"chave": rotulo, "motivo": diferencas}
+                if isinstance(diferencas, str)
+                else {
+                    "chave": rotulo,
+                    "motivo": f"diverge da DCA em {len(diferencas)} valor(es) além da tolerância",
+                    "diferencas": diferencas,
+                }
+            )
+            continue
+        observacoes = por_chave.get(chave, [])
+        publicadas = [o for o in observacoes if o.indicador == "receita_cfem_declarada"]
+        if ident.situacao in SITUACOES_PUBLICADAS:
+            publicadas = observacoes
+            conferidos.append(rotulo)
+        else:
+            so_receita.append(rotulo)
+            fora.append(
+                {
+                    "chave": rotulo,
+                    "motivo": f"despesa com fonte CFEM não publicada: situação {ident.situacao}",
+                }
+            )
+        aprovadas.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in publicadas)
+    situacoes: dict[str, int] = defaultdict(int)
+    for ident in lote.identificacao_cfem.values():
+        situacoes[ident.situacao] += 1
+    relatorio: dict[str, object] = {
+        "municipio_anos": len(lote.identificacao_cfem),
+        "situacoes": dict(sorted(situacoes.items())),
+        "conferidos": conferidos,
+        "so_receita": so_receita,
+        "fora_da_publicacao": fora,
+        "identificacao": identificacao,
+        "alertas_natureza": {
+            f"{c}:{a}": list(alertas) for (c, a), alertas in sorted(lote.alertas_natureza.items())
+        },
+        "tolerancia": "até R$ 1 ou 0,5% do valor da DCA, o maior dos dois (RN-CFE-24, revisão de 28/11/2026)",
+    }
+    return aprovadas, relatorio
 
 
 def resumo_entregas(entregas: Iterable[Entrega]) -> dict[str, list[str]]:
@@ -202,6 +329,8 @@ def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Res
             continue
         conferidos.append(rotulo)
         aprovadas.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in observacoes)
+    aprovadas_cfem, relatorio_cfem = conferir_cfem(lote)
+    aprovadas.extend(aprovadas_cfem)
     presentes = {(o.municipio_id, o.ano) for o in lote.observacoes}
     anos_com_dado = sorted({ano for _, ano in presentes})
     resumo: dict[str, dict[str, int]] = {}
@@ -219,7 +348,7 @@ def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Res
     valores = [Decimal(str(o.valor)) for o in aprovadas if o.valor is not None]
     relatorio: dict[str, object] = {
         "situacao": "reprovado" if erros or not aprovadas else "aprovado",
-        "indicadores": sorted({o.indicador for o in lote.observacoes}),
+        "indicadores": sorted({o.indicador for o in (*lote.observacoes, *lote.cfem)}),
         "sha256_bruto": lote.sha256,
         "origem": lote.origem,
         "coletado_em": lote.coletado_em,
@@ -242,6 +371,7 @@ def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Res
         "conferencia": resumo,
         "conferidos": conferidos,
         "fora_da_publicacao": fora,
+        "cfem": relatorio_cfem,
         "entregas": resumo_entregas(lote.entregas),
         "entregas_alteradas": entregas_alteradas(lote.entregas, anterior),
         "faixa_valores": {

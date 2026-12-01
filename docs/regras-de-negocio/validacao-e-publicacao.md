@@ -57,7 +57,7 @@ Regras sobre o que um lote precisa cumprir para ser publicado e sobre o que faze
 - **Regra:** Um indicador só deve ser homologado depois de uma reconciliação com publicação independente da fonte oficial; a reconciliação de um mês e de uma modalidade não homologa o ano nem as demais modalidades.
 - **Motivo:** O arquivo oficial pode ter lacunas que só aparecem na comparação com outra publicação.
 - **Exemplo:** A distribuição de maio de 2025, do tipo `Produtor`, bateu com o PDF da remessa 696 da ANM (emitida em 07/05/2025): Canaã R$ 60.776.801,44, Parauapebas R$ 42.951.670,43 e Marabá R$ 17.289.067,88 (transcrito do relatório VAL-15/10; reproduzido em 25/10/2026: arquivos da ANM).
-- **Exceções:** A tolerância da diferença aceita é zero centavos (RN-VPU-12).
+- **Exceções:** A tolerância da diferença aceita é a da regra de cada fonte (RN-VPU-12, que a fixava em zero centavos para todas, ficou obsoleta em 28/11/2026): RN-CFE-12, RN-FNT-02, RN-FNT-04, RN-FNT-05 e RN-CFE-24.
 - **Exceção da fonte oficial única (DECISÃO-MANTENEDOR de 27/11/2026):** quando a fonte oficial é a única publicadora do dado e não há segunda publicação independente, ela pode ser homologada sem referência externa, condicionada às conferências internas do lote (identificação dos municípios, valores numéricos e identidades contábeis, quando houver). O relatório de qualidade registra que o lote não teve referência externa. A primeira aplicação é o PIB municipal do SIDRA 5938, publicado como o SIDRA devolve (mil reais inteiros); o arquivo de base do IBGE traz o mesmo dado com três casas e não é referência independente. CFEM, SICONFI e Pink Sheet têm referência e continuam obrigados a usá-la.
 - **Fonte:** VAL-15/10 §Marco 2, §Rodada adicional; CONSUMO §Ordem recomendada para prova de consumo; DECISÃO-MANTENEDOR de 27/11/2026 (exceção).
 - **Relacionadas:** RN-VPU-08, RN-VPU-12, RN-CFE-10
@@ -98,7 +98,8 @@ Regras sobre o que um lote precisa cumprir para ser publicado e sobre o que faze
 - **Evidência:** efeito em reais das repetições medido em 25/11/2026; ver as notas de evidência no fim do arquivo.
 
 ### RN-VPU-12: Tolerância da reconciliação
-- **Status:** DECIDIDA
+- **Status:** OBSOLETA
+- **Obsoleta desde 28/11/2026:** decisão do mantenedor. A tolerância da conferência deixa de ser uma regra geral e passa a ser decidida fonte a fonte, na regra de cada uma, sem mudar os valores que já valiam: zero centavos na CFEM (RN-CFE-12) e na despesa por função do SICONFI (RN-FNT-04); menos de 1 unidade da última casa da planilha anual no Pink Sheet (RN-FNT-05); meia unidade por valor nas identidades do PIB municipal (RN-FNT-02); até R$ 1 ou 0,5% na receita e na despesa com fonte CFEM declaradas pelo município (RN-CFE-24, revisão de 28/11/2026). O texto original fica abaixo, sem alteração, para o histórico.
 - **Regra:** A diferença aceita entre o total do arquivo da fonte, arredondado ao centavo, e a publicação independente deve ser zero; qualquer diferença deve bloquear a homologação daquele recorte.
 - **Motivo:** Nos casos conferidos os totais coincidiram ao centavo, e uma tolerância percentual esconderia erros reais em valores altos.
 - **Exemplo:** Em maio de 2025, os três totais coincidiram ao centavo (transcrito do relatório VAL-15/10; reproduzido em 25/10/2026: arquivos da ANM). Uma diferença de R$ 0,01 seria tratada como erro e investigada.

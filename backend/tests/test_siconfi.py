@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from fastapi.testclient import TestClient
 
-from observatorio.fontes import siconfi
+from observatorio.fontes import siconfi, siconfi_cfem
 from observatorio.modelo.lote import LoteDespesa
 from observatorio.validacao import siconfi as validacao
 
@@ -31,7 +31,7 @@ ARQUIVOS = {
 
 # RN-VPU-04: as colunas que a fonte exige de cada resposta.
 COLUNAS_ESPERADAS = {
-    "dca": ("exercicio", "cod_ibge", "anexo", "coluna", "conta", "valor"),
+    "dca": ("exercicio", "cod_ibge", "anexo", "coluna", "cod_conta", "conta", "valor"),
     "rreo": ("exercicio", "cod_ibge", "anexo", "rotulo", "coluna", "conta", "valor", "periodo"),
     "msc_orcamentaria": (
         "exercicio",
@@ -43,6 +43,8 @@ COLUNAS_ESPERADAS = {
         "natureza_despesa",
         "natureza_conta",
         "valor",
+        "fonte_recursos",
+        "natureza_receita",
     ),
     "extrato_entregas": (
         "exercicio",
@@ -68,7 +70,8 @@ def buscador(alterar: Alterar | None = None) -> siconfi.Buscar:
         ano = int(consulta.get("an_exercicio") or consulta["an_referencia"])
         itens: list[dict[str, Any]] = []
         if consulta["id_ente"] == ENTE and ano == ANO:
-            itens = json.loads((FIXTURES / ARQUIVOS[rota]).read_text(encoding="utf-8"))["items"]
+            nome = "dca-ic.json" if consulta.get("no_anexo") == "DCA-Anexo I-C" else ARQUIVOS[rota]
+            itens = json.loads((FIXTURES / nome).read_text(encoding="utf-8"))["items"]
             if alterar:
                 itens = alterar(rota, itens)
         return json.dumps({"items": itens, "hasMore": False, "limit": 5000, "offset": 0}).encode()
@@ -85,7 +88,7 @@ def coletar(tmp_path: Path, alterar: Alterar | None = None) -> LoteDespesa:
 def test_colunas_esperadas_e_amostra_real() -> None:
     """RN-VPU-04: a lista de colunas exigidas é a documentada, e o recorte real a cumpre."""
     assert siconfi.CHAVES == COLUNAS_ESPERADAS
-    for rota, arquivo in ARQUIVOS.items():
+    for rota, arquivo in [*ARQUIVOS.items(), ("dca", "dca-ic.json")]:
         for item in json.loads((FIXTURES / arquivo).read_text(encoding="utf-8"))["items"]:
             assert set(COLUNAS_ESPERADAS[rota]) <= set(item)
 
@@ -144,7 +147,7 @@ def test_conferencia_real_coincide_nos_tres_estagios(tmp_path: Path) -> None:
 
 
 def test_divergencia_de_um_centavo_tira_so_o_estagio(tmp_path: Path) -> None:
-    """RN-VPU-12: R$ 0,01 de diferença no RREO tira a empenhada; liquidada e paga continuam."""
+    """RN-FNT-04 (tolerância): R$ 0,01 de diferença no RREO tira a empenhada; liquidada e paga continuam."""
 
     def um_centavo(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if rota != "rreo":
@@ -156,7 +159,8 @@ def test_divergencia_de_um_centavo_tira_so_o_estagio(tmp_path: Path) -> None:
 
     resultado = validacao.validar(coletar(tmp_path, um_centavo))
     assert resultado.aprovado
-    assert {o.indicador for o in resultado.observacoes} == {"despesa_funcao_liquidada", "despesa_funcao_paga"}
+    funcao = {o.indicador for o in resultado.observacoes if o.indicador.startswith("despesa_funcao_")}
+    assert funcao == {"despesa_funcao_liquidada", "despesa_funcao_paga"}
     fora = resultado.relatorio["fora_da_publicacao"]
     assert isinstance(fora, list) and fora[0]["chave"] == f"{ENTE}:{ANO}:empenhada"
     assert "12:" in fora[0]["diferencas"][0]
@@ -209,7 +213,10 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
     corpo = cliente.get("/api/v1/dimensoes/economica", params={"categoria": "12"}).json()
     assert corpo["versao_dados"] == versao
     indicadores = {d["indicador"] for d in corpo["dados"]}
-    assert indicadores == {"despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"}
+    assert indicadores == {
+        *(f"despesa_funcao_{e}" for e in ("empenhada", "liquidada", "paga")),
+        *(f"despesa_{p}_{e}" for e in ("empenhada", "liquidada", "paga") for p in ("cfem", "nao_cfem")),
+    }
     assert all(d["categoria_nome"] == "Educação" and isinstance(d["valor"], str) for d in corpo["dados"])
     todos = cliente.get("/api/v1/dimensoes/economica").json()["dados"]
     assert any(d["indicador"] == "cfem_arrecadada" and d["categoria"] is None for d in todos)
@@ -217,7 +224,7 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
     assert ";categoria;categoria_nome;" in csv.splitlines()[0]
     # RN-VPU-02: uma coleta que perde um estágio já publicado não troca o pacote...
     menor = validacao.validar(coletar(tmp_path / "b", lambda r, i: [] if r == "msc_orcamentaria" else i))
-    da_fonte = frozenset(siconfi.INDICADORES.values())
+    da_fonte = frozenset(siconfi.INDICADORES.values()) | siconfi_cfem.INDICADORES
     with pytest.raises(ValueError, match="encolheu"):
         publicar(menor, pasta, manifesto, qualidade="qualidade-siconfi.json", indicadores_da_fonte=da_fonte)
     # ...salvo quando a entrega daquele município e ano mudou (RN-TMP-04): a paga sai do pacote.
@@ -262,6 +269,14 @@ def test_coleta_siconfi_somente_se_mudou(
     assert primeira["situacao"] == "aprovado", primeira
     segunda = coleta.executar_siconfi(True, buscador())
     assert segunda["situacao"] == "sem_mudanca"
+    # Pacote publicado antes da CFEM declarada (sem os indicadores novos): coleta mesmo sem entrega nova.
+    publicado = tmp_path / "dados" / "publicado"
+    versao = json.loads((publicado / "pacote.json").read_text(encoding="utf-8"))["versao"]
+    caminho = publicado / "versoes" / versao / "qualidade-siconfi.json"
+    antigo = json.loads(caminho.read_text(encoding="utf-8"))
+    antigo["indicadores"] = [i for i in antigo["indicadores"] if i.startswith("despesa_funcao_")]
+    caminho.write_text(json.dumps(antigo), encoding="utf-8")
+    assert coleta.executar_siconfi(True, buscador())["situacao"] != "sem_mudanca"
     relatorio = json.loads(Path(str(primeira["relatorio"])).read_text(encoding="utf-8"))
     bruto = Path(str(primeira["bruto"]))
     assert (bruto / "indice.json").is_file() and (bruto / "entregas" / "indice.json").is_file()
@@ -275,7 +290,8 @@ def test_linha_da_msc_sem_funcao_tira_so_a_paga(tmp_path: Path) -> None:
     def sem_funcao(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if rota != "msc_orcamentaria":
             return itens
-        extra = {**itens[0], "funcao": None, "subfuncao": None, "natureza_despesa": None, "valor": 1000.0}
+        paga = next(i for i in itens if i["conta_contabil"] == siconfi.CONTA_PAGA_MSC)
+        extra = {**paga, "funcao": None, "subfuncao": None, "natureza_despesa": None, "valor": 1000.0}
         return [*itens, extra]
 
     resultado = validacao.validar(coletar(tmp_path, sem_funcao))

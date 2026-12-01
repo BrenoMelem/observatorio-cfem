@@ -1,6 +1,6 @@
 """Conferência dos preços do Pink Sheet com a planilha anual e relatório do lote (RN-FNT-05, RN-VPU-06/07).
 
-Decisão do mantenedor de 27/11/2026 (exceção de RN-VPU-12): a referência é a planilha anual da mesma edição,
+Decisão do mantenedor de 27/11/2026 (RN-FNT-05; antes, exceção de RN-VPU-12): a referência é a planilha anual da mesma edição,
 e a diferença aceita é menor que 1 unidade da última casa que ela publica (cobre 1 USD/t; ferro 0,1 USD/dmt
 e 0,1 ¢/dmtu). Ano fechado e conferido sai `validado`; o ano corrente, ainda incompleto, sai `provisório`
 (RN-TMP-12) e não é conferido. O que não pode ser publicado (ano incompleto fora do ano corrente, sem

@@ -80,7 +80,7 @@ def test_link_ausente_falha() -> None:
 
 
 def test_validacao_estados_e_exclusoes(tmp_path: Path) -> None:
-    """RN-VPU-07, RN-TMP-12, exceção de RN-VPU-12: validado, provisório no ano corrente, 2008 fora."""
+    """RN-VPU-07, RN-TMP-12, RN-FNT-05 (tolerância): validado, provisório no ano corrente, 2008 fora."""
     resultado = validacao.validar(lote(tmp_path))
     assert resultado.aprovado, resultado.erros
     por_estado = {(o.indicador, o.ano): o.estado_validacao for o in resultado.observacoes}
@@ -93,7 +93,7 @@ def test_validacao_estados_e_exclusoes(tmp_path: Path) -> None:
 
 
 def test_divergencia_acima_da_tolerancia_exclui_o_ano(tmp_path: Path) -> None:
-    """RN-VPU-12 (exceção de 27/11/2026): 1 USD/t ou mais de diferença bloqueia aquele ano."""
+    """RN-FNT-05 (tolerância de 27/11/2026): 1 USD/t ou mais de diferença bloqueia aquele ano."""
     base = lote(tmp_path)
     referencia = dict(base.referencia)
     referencia[(IND_COBRE, 2024)] += Decimal(2)
@@ -104,7 +104,7 @@ def test_divergencia_acima_da_tolerancia_exclui_o_ano(tmp_path: Path) -> None:
 
 
 def test_diferenca_de_arredondamento_da_anual_passa(tmp_path: Path) -> None:
-    """Exceção de RN-VPU-12: cobre 2002, média 1559,58 contra 1559 na anual, é aceito."""
+    """RN-FNT-05 (tolerância): cobre 2002, média 1559,58 contra 1559 na anual, é aceito."""
     resultado = validacao.validar(lote(tmp_path))
     assert any(o.indicador == IND_COBRE and o.ano == 2002 for o in resultado.observacoes)
 
