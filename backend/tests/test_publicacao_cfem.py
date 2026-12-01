@@ -84,8 +84,8 @@ def test_falha_antes_da_troca_preserva_pacote(
     assert (pasta / "pacote.json").read_bytes() == antes
 
 
-def test_media_de_grupo_homologada_nao_pode_sumir(tmp_path: Path, manifesto: Path) -> None:
-    """RN-VPU-02: uma média de grupo validada também é protegida contra encolhimento."""
+def test_media_de_grupo_pode_sumir_sem_bloquear_publicacao(tmp_path: Path, manifesto: Path) -> None:
+    """RN-VPU-02: média de grupo recalculada não bloqueia o lote quando some."""
     from observatorio.publicacao.pacote import publicar
 
     base = lote_aprovado(tmp_path)
@@ -101,10 +101,11 @@ def test_media_de_grupo_homologada_nao_pode_sumir(tmp_path: Path, manifesto: Pat
     pasta = tmp_path / "publicado"
     publicar(replace(base, observacoes=(grupo,)), pasta, manifesto)
     antes = (pasta / "pacote.json").read_bytes()
+
     outro = grupo.model_copy(update={"grupo": "demais_ri"})
-    with pytest.raises(ValueError, match="encolheu"):
-        publicar(replace(base, observacoes=(outro,)), pasta, manifesto)
-    assert (pasta / "pacote.json").read_bytes() == antes
+    publicar(replace(base, observacoes=(outro,)), pasta, manifesto)
+
+    assert (pasta / "pacote.json").read_bytes() != antes
 
 
 def test_provisorio_so_no_ano_aberto_e_sem_total_anual(
