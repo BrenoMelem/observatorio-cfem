@@ -1,5 +1,6 @@
-"""RN-VPU-01/03, RN-ENT-01: pacote atômico e leitura consistente."""
+"""RN-VPU-01/02/03, RN-ENT-01: pacote atômico e leitura consistente."""
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
@@ -103,9 +104,43 @@ def test_media_de_grupo_pode_sumir_sem_bloquear_publicacao(tmp_path: Path, manif
     antes = (pasta / "pacote.json").read_bytes()
 
     outro = grupo.model_copy(update={"grupo": "demais_ri"})
-    publicar(replace(base, observacoes=(outro,)), pasta, manifesto)
+    versao = publicar(replace(base, observacoes=(outro,)), pasta, manifesto)
 
     assert (pasta / "pacote.json").read_bytes() != antes
+    relatorio = json.loads((pasta / "versoes" / versao / "qualidade-cfem.json").read_text())
+    assert any(
+        alerta["tipo"] == "media_ausente"
+        and alerta["indicador"] == grupo.indicador
+        and alerta["grupo"] == "mineradores_pa"
+        and alerta["ano"] == grupo.ano
+        for alerta in relatorio["alertas_grupos"]
+    )
+
+
+def test_queda_de_membros_do_grupo_aparece_no_relatorio(tmp_path: Path, manifesto: Path) -> None:
+    """RN-VPU-02: a redução do grupo é informada sem bloquear a publicação."""
+    from observatorio.publicacao.pacote import publicar
+
+    base = lote_aprovado(tmp_path)
+    relatorio_antigo: dict[str, object] = {
+        "cfem": {"comparacao": {"grupos": {"mineradores_pa": {"2025": {"municipios": 5}}}}}
+    }
+    relatorio_novo: dict[str, object] = {
+        "cfem": {"comparacao": {"grupos": {"mineradores_pa": {"2025": {"municipios": 3}}}}}
+    }
+    pasta = tmp_path / "publicado"
+    publicar(replace(base, relatorio=relatorio_antigo), pasta, manifesto)
+
+    versao = publicar(replace(base, relatorio=relatorio_novo), pasta, manifesto)
+
+    relatorio = json.loads((pasta / "versoes" / versao / "qualidade-cfem.json").read_text())
+    assert {
+        "tipo": "municipios_reduzidos",
+        "grupo": "mineradores_pa",
+        "ano": 2025,
+        "antes": 5,
+        "agora": 3,
+    } in relatorio["alertas_grupos"]
 
 
 def test_provisorio_so_no_ano_aberto_e_sem_total_anual(

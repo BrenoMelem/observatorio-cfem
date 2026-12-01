@@ -30,7 +30,7 @@ def _digest(observacoes: list[Observacao]) -> str:
 
 
 def validar(lote: LotePinkSheet, anterior: dict[str, object] | None = None) -> Resultado:
-    """RN-VPU-06: relatório completo; só o que foi conferido (ou o ano corrente) é publicável."""
+    """RN-VPU-06/07, RN-TMP-12/13: só anos conferidos ou o ano corrente são publicáveis."""
     por_ano: dict[str, dict[int, list[Observacao]]] = {i: defaultdict(list) for i in INDICADORES}
     for o in lote.observacoes:
         por_ano[o.indicador][o.ano].append(o)
@@ -46,25 +46,18 @@ def validar(lote: LotePinkSheet, anterior: dict[str, object] | None = None) -> R
         for ano in sorted(anos):
             pontos = anos[ano]
             reais = [o for o in pontos if o.valor is not None]
-            esperado = (
-                1 if indicador == IND_CONTRATO or indicador == IND_SPOT and ano == 2008 else MESES_DO_ANO
-            )
+            if indicador == IND_SPOT and ano == 2008:
+                excluidos.append(
+                    {
+                        "indicador": indicador,
+                        "ano": ano,
+                        "motivo": "spot de 2008 sem referência anual comparável (RN-VPU-07, RN-TMP-13)",
+                    }
+                )
+                contagem["excluidos"] += 1
+                continue
+            esperado = 1 if indicador == IND_CONTRATO else MESES_DO_ANO
             if len(reais) == esperado:
-                if indicador == IND_SPOT and ano == 2008 and any(o.mes != 12 for o in reais):
-                    excluidos.append(
-                        {
-                            "indicador": indicador,
-                            "ano": ano,
-                            "motivo": "spot de 2008 fora de dezembro (RN-TMP-13)",
-                        }
-                    )
-                    contagem["excluidos"] += 1
-                    continue
-                if indicador == IND_SPOT and ano == 2008:
-                    publicaveis.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in pontos)
-                    contagem["validados"] += 1
-                    resumo_anos.setdefault(indicador, {})[str(ano)] = _digest(pontos)
-                    continue
                 valores = [Decimal(str(o.valor)) for o in reais]
                 valor = sum(valores, Decimal(0)) / len(valores)
                 ref = lote.referencia.get((indicador, ano))

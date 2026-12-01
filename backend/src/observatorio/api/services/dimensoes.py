@@ -211,6 +211,7 @@ def consultar(
     periodicidade: Literal["mensal", "anual"] = "mensal",
     categoria: str | None = None,
 ) -> RespostaDimensao:
+    """RN-MOD-19: consulta a dimensão e oculta séries globais sob filtro municipal."""
     pacote = ler_pacote(pasta)
     permitidos = DIMENSOES[dimensao]
     faltantes = [id_ for id_ in permitidos if id_ not in pacote.definicoes]

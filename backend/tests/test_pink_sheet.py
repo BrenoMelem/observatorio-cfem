@@ -94,7 +94,7 @@ def test_link_ausente_falha() -> None:
 
 
 def test_validacao_estados_e_exclusoes(tmp_path: Path) -> None:
-    """RN-VPU-07, RN-TMP-12/13: ano corrente provisório e spot desde dezembro de 2008."""
+    """RN-VPU-07, RN-TMP-12/13: ano corrente provisório; spot de 2008 sem homologação."""
     resultado = validacao.validar(lote(tmp_path))
     assert resultado.aprovado, resultado.erros
     por_estado = {(o.indicador, o.ano): o.estado_validacao for o in resultado.observacoes}
@@ -102,8 +102,11 @@ def test_validacao_estados_e_exclusoes(tmp_path: Path) -> None:
     assert por_estado[(IND_COBRE, 2026)] == "provisório"
     assert por_estado[(IND_SPOT, 2025)] == "validado"
     assert por_estado[(IND_CONTRATO, 2005)] == "validado"
-    assert por_estado[(IND_SPOT, 2008)] == "validado"
-    assert not any(e["indicador"] == IND_SPOT and e["ano"] == 2008 for e in excluidos(resultado))
+    assert (IND_SPOT, 2008) not in por_estado
+    assert any(
+        e["indicador"] == IND_SPOT and e["ano"] == 2008 and "referência anual comparável" in e["motivo"]
+        for e in excluidos(resultado)
+    )
 
 
 def test_ultimo_ano_historico_incompleto_nao_e_provisorio(tmp_path: Path) -> None:

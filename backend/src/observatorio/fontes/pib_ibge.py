@@ -140,7 +140,7 @@ def _valor(bruto: object, onde: str) -> tuple[Decimal | None, Natureza]:
 
 
 def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tuple[Observacao, ...]:
-    """Uma observação por variável, município e ano; layout, unidade e municípios conferidos."""
+    """RN-VPU-04: uma observação por variável, município e ano; confere layout e unidade."""
     dados = _json(corpo, "dados")
     if not isinstance(dados, list):
         raise ValueError("PIB: resposta de dados inesperada (RN-VPU-04)")  # noqa: TRY004

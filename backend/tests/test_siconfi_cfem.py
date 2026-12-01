@@ -286,8 +286,8 @@ def test_medias_dos_grupos_sem_foco_com_zero_e_por_habitante(tmp_path: Path) -> 
     assert fora["CFEM fora de fonte própria (nao_identificavel)"] == 1
 
 
-def test_media_por_habitante_exige_populacao_de_todos_os_membros(tmp_path: Path) -> None:
-    """RN-CFE-24: sem população, não publicar média per capita de um subconjunto do grupo."""
+def test_media_por_habitante_exclui_so_membro_sem_populacao(tmp_path: Path) -> None:
+    """RN-CFE-24: município sem população sai da média por habitante, preservando os demais."""
     lote = coletar(tmp_path)
     membros = (
         _municipio("1505635", "100", "60", "1000", 10),
@@ -296,7 +296,9 @@ def test_media_por_habitante_exige_populacao_de_todos_os_membros(tmp_path: Path)
     lote = replace(lote, comparacao={(m.municipio_id, 2024): m for m in membros})
     medias, relatorio = validacao.medias_dos_grupos(lote)
     assert any(o.indicador == "receita_cfem_declarada" and o.grupo == "mineradores_pa" for o in medias)
-    assert not any(o.indicador.endswith("_por_habitante") and o.grupo == "mineradores_pa" for o in medias)
+    valores = {(o.indicador, o.grupo, o.categoria): o.valor for o in medias}
+    assert valores[("receita_cfem_declarada_por_habitante", "mineradores_pa", None)] == Decimal("10.00")
+    assert valores[("despesa_cfem_paga_por_habitante", "mineradores_pa", "total")] == Decimal("6.00")
     grupos = relatorio["grupos"]
     assert isinstance(grupos, dict)
     assert grupos["mineradores_pa"]["2024"]["sem_populacao"] == ["1500107"]

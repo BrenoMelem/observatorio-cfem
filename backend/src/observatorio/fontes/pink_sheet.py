@@ -83,6 +83,7 @@ def _linhas(conteudo: bytes, aba: str) -> list[tuple[object, ...]]:
 
 
 def _preco(bruto: object, onde: str) -> Decimal | None:
+    """RN-VPU-04, RN-MOD-12: aceita só preço numérico ou marcador conhecido de ausência."""
     if bruto is None or isinstance(bruto, str) and bruto.strip() in ("", ".", "..", "...", "…"):
         return None  # Marcadores conhecidos de ausência, nunca zero (RN-MOD-12).
     if isinstance(bruto, bool) or not isinstance(bruto, int | float):
