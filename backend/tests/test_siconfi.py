@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from observatorio.fontes import siconfi, siconfi_cfem
-from observatorio.modelo.lote import LoteDespesa
+from observatorio.modelo.lote import LoteDespesa, Resultado
 from observatorio.validacao import siconfi as validacao
 
 FIXTURES = Path(__file__).parent / "fixtures" / "siconfi"
@@ -238,8 +238,8 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
     da_fonte = frozenset(siconfi.INDICADORES.values()) | siconfi_cfem.INDICADORES
     with pytest.raises(ValueError, match="encolheu"):
         publicar(menor, pasta, manifesto, qualidade="qualidade-siconfi.json", indicadores_da_fonte=da_fonte)
-    # ...salvo quando a entrega daquele município e ano mudou (RN-TMP-04): a paga sai do pacote.
-    publicar(
+    # RN-VPU-02: a média de grupo pode sumir, mas o relatório registra a mudança.
+    nova_versao = publicar(
         menor,
         pasta,
         manifesto,
@@ -247,8 +247,9 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
         retificados=frozenset({(ENTE, ANO)}),
         indicadores_da_fonte=da_fonte,
     )
-    depois = {d["indicador"] for d in cliente.get("/api/v1/dimensoes/economica").json()["dados"]}
-    assert "despesa_funcao_paga" not in depois and "cfem_arrecadada" in depois
+    relatorio = json.loads((pasta / "versoes" / nova_versao / "qualidade-siconfi.json").read_text())
+    assert any(alerta["tipo"] == "media_ausente" for alerta in relatorio["alertas_grupos"])
+    assert cliente.get("/api/v1/dimensoes/economica").json()["versao_dados"] == nova_versao
 
 
 def test_entregas_alteradas_detecta_retificacao(tmp_path: Path) -> None:
@@ -292,6 +293,37 @@ def test_coleta_siconfi_somente_se_mudou(
     bruto = Path(str(primeira["bruto"]))
     assert (bruto / "indice.json").is_file() and (bruto / "entregas" / "indice.json").is_file()
     assert relatorio["conferencia"]["paga"]["conferidos"] == 1
+
+
+def test_alerta_de_grupo_chega_ao_relatorio_da_coleta(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-VPU-02: o relatório da execução registra a média que sumiu na publicação."""
+    from dataclasses import replace
+
+    from observatorio import coleta
+
+    monkeypatch.setenv("OBS_DATA_DIR", str(tmp_path / "dados"))
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path / "dados" / "publicado"))
+    monkeypatch.setenv("OBS_MANIFESTO", str(manifesto))
+    monkeypatch.setattr(siconfi, "anos_da_serie", lambda agora=None: (2023, ANO))
+    primeira = coleta.executar_siconfi(buscar=buscador())
+    assert primeira["situacao"] == "aprovado"
+
+    validar_original = validacao.validar
+
+    def sem_medias(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Resultado:
+        resultado = validar_original(lote, anterior)
+        return replace(
+            resultado,
+            observacoes=tuple(o for o in resultado.observacoes if o.nivel_territorial != "grupo"),
+        )
+
+    monkeypatch.setattr(validacao, "validar", sem_medias)
+    segunda = coleta.executar_siconfi(buscar=buscador())
+    assert segunda["situacao"] == "aprovado"
+    relatorio = json.loads(Path(str(segunda["relatorio"])).read_text(encoding="utf-8"))
+    assert any(alerta["tipo"] == "media_ausente" for alerta in relatorio["alertas_grupos"])
 
 
 def test_linha_da_msc_sem_funcao_tira_so_a_paga(tmp_path: Path) -> None:

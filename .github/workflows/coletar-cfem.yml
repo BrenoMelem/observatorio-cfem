@@ -80,7 +80,8 @@ jobs:
           # O pacote anterior entra na pasta publicada: a publicação confere que a série não encolheu (RN-VPU-02).
           if [ -n "$ANTERIOR" ]; then
             gh release download "$ANTERIOR" --pattern publicado.tar.gz --dir "$RUNNER_TEMP"
-            tar -xzf "$RUNNER_TEMP/publicado.tar.gz" -C "$OBS_PUBLICADO_DIR"
+            uv run --project backend --no-dev python -m observatorio.publicacao.extrair_pacote \
+              "$RUNNER_TEMP/publicado.tar.gz" "$OBS_PUBLICADO_DIR"
           fi
 
       - name: Coletar, validar e publicar

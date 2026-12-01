@@ -140,7 +140,7 @@ def _valor(bruto: object, onde: str) -> tuple[Decimal | None, Natureza]:
 
 
 def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tuple[Observacao, ...]:
-    """Uma observação por variável, município e ano; layout, unidade e municípios conferidos."""
+    """RN-VPU-04: uma observação por variável, município e ano; confere layout e unidade."""
     dados = _json(corpo, "dados")
     if not isinstance(dados, list):
         raise ValueError("PIB: resposta de dados inesperada (RN-VPU-04)")  # noqa: TRY004
@@ -160,7 +160,12 @@ def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tupl
                 f"PIB: variável {id_variavel} com unidade inesperada {variavel.get('unidade')!r}"
             )
         resultados = variavel.get("resultados")
-        if not isinstance(resultados, list) or len(resultados) != 1 or resultados[0].get("classificacoes"):
+        if (
+            not isinstance(resultados, list)
+            or len(resultados) != 1
+            or not isinstance(resultados[0], dict)
+            or resultados[0].get("classificacoes")
+        ):
             raise ValueError(f"PIB: variável {id_variavel} com resultados inesperados (RN-VPU-04)")
         series = resultados[0].get("series")
         if not isinstance(series, list):

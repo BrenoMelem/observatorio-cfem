@@ -36,10 +36,10 @@ def test_serie_global_sem_municipio() -> None:
         preco(1, 9000.0, municipio_id="1505536", municipio_nome="Parauapebas")
 
 
-def test_serie_global_publicada_e_lida_com_filtro_municipal(
+def test_serie_global_publicada_sem_recorte_municipal(
     tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RN-MOD-19, RN-VPU-03: o pacote guarda a série global e o filtro municipal não a esconde."""
+    """RN-MOD-19, RN-VPU-03: o pacote guarda a série global; recorte municipal a omite."""
     from observatorio.api.main import app
     from observatorio.publicacao.pacote import publicar
 
@@ -49,10 +49,12 @@ def test_serie_global_publicada_e_lida_com_filtro_municipal(
     publicar(resultado, pasta, manifesto, qualidade="qualidade-pinksheet.json")
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
     cliente = TestClient(app)
-    corpo = cliente.get("/api/v1/dimensoes/economica", params={"municipio_id": "1505536"}).json()
+    corpo = cliente.get("/api/v1/dimensoes/economica").json()
     dados = [o for o in corpo["dados"] if o["indicador"] == "preco_cobre"]
     assert [(o["mes"], o["nivel_territorial"], o["municipio_id"]) for o in dados] == [
         (1, "global", None),
         (2, "global", None),
     ]
+    recorte = cliente.get("/api/v1/dimensoes/economica", params={"municipio_id": "1505536"}).json()
+    assert not [o for o in recorte["dados"] if o["indicador"] == "preco_cobre"]
     assert cliente.get("/saude").json()["estado"] == "pronto"

@@ -57,7 +57,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dados/publicado"
           if [ -n "$BASE" ]; then
             gh release download "$BASE" --pattern publicado.tar.gz --dir "$RUNNER_TEMP"
-            tar -xzf "$RUNNER_TEMP/publicado.tar.gz" -C "$RUNNER_TEMP/dados/publicado"
+            uv run --project backend --no-dev python -m observatorio.publicacao.extrair_pacote \
+              "$RUNNER_TEMP/publicado.tar.gz" "$RUNNER_TEMP/dados/publicado"
           fi
 
       - name: Coletar, conferir e publicar

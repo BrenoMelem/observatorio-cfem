@@ -176,7 +176,7 @@ def _relatorio_publicado(publicado: Path, nome: str) -> dict[str, object] | None
 def executar_siconfi(
     somente_se_mudou: bool = False, buscar: siconfi.Buscar = siconfi.buscar_http
 ) -> dict[str, object]:
-    """RN-FNT-04 e RN-VPU-06: coleta, confere e publica a despesa por função; relatório sempre gravado."""
+    """RN-FNT-04, RN-VPU-02/06: coleta e publica, incluindo alertas de grupo no relatório."""
     configuracao = config.carregar()
     qualidade = configuracao.dados_dir / "qualidade"
     qualidade.mkdir(parents=True, exist_ok=True)
@@ -218,6 +218,9 @@ def executar_siconfi(
                     qualidade="qualidade-siconfi.json",
                     retificados=retificados,
                     indicadores_da_fonte=frozenset(siconfi.INDICADORES.values()) | siconfi_cfem.INDICADORES,
+                )
+                relatorio.update(
+                    _relatorio_publicado(configuracao.publicado_dir, "qualidade-siconfi.json") or {}
                 )
                 relatorio["versao_pacote"] = versao
             else:

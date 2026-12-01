@@ -12,7 +12,7 @@ Três indicadores, todos `nivel_territorial = global`, sem município (RN-MOD-19
 | `preco_minerio_ferro_spot` | Spot mensal, 62% Fe, cfr China | de janeiro de 2009 | `USD/dmt` |
 | `preco_cobre` | Mensal, LME grau A | de janeiro de 2000 | `USD/t` |
 
-O contrato e o spot nunca vão no mesmo eixo sem aviso (RN-TMP-13, RN-TMP-14). O filtro municipal da API não esconde essas séries.
+O contrato e o spot nunca vão no mesmo eixo sem aviso (RN-TMP-13, RN-TMP-14). O filtro municipal da API oculta essas séries globais (RN-MOD-19); consulte sem `municipio_id` para vê-las.
 
 ## A cadeia
 

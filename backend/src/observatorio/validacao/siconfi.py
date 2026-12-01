@@ -278,7 +278,7 @@ def medias_dos_grupos(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, ob
 
     Entram os municípios com receita de CFEM declarada, a CFEM em fonte própria e a conferência com a DCA
     aprovada, sem Parauapebas e Canaã. A média é simples, com zero para quem não tem a categoria; o valor por
-    habitante é a média das razões municipais, com a população do cadastro do SICONFI.
+    habitante é a média das razões municipais de quem tem população no cadastro do SICONFI.
     """
     membros: dict[tuple[str, int], list[MunicipioComparacao]] = defaultdict(list)
     motivos: dict[str, int] = defaultdict(int)
@@ -298,6 +298,7 @@ def medias_dos_grupos(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, ob
             "municipios": len(lista),
             "com_populacao": len(com_populacao),
             "lista": [m.municipio_id for m in lista],
+            "sem_populacao": [m.municipio_id for m in lista if not m.populacao],
         }
         receita = "receita_cfem_declarada"
         saida.append(
