@@ -61,3 +61,7 @@ Terceiro workflow, também de 25/11/2026: `.github/workflows/coletar-siconfi.yml
 ## Nota de 26/11/2026
 
 Os workflows por fonte e o geral (`publicar-pacote.yml`) entraram na `develop` em 26/11/2026 (PR #54). Como o agendamento e o disparo manual só valem na branch padrão, eles só funcionam quando chegarem à `main`. Até lá não há Release `fonte-*` nem `pacote-*`: a única Release de pacote é `pacote-cfem-2026-11-25-1253`, criada pela versão anterior de `coletar-cfem.yml`, que está na `main`. Ver [pipeline-cfem-2026-11-26.md](../registros/pipeline-cfem-2026-11-26.md).
+
+## Nota de 05/12/2026
+
+O encadeamento do arquivamento da ANM com a coleta da CFEM passou a ser por `workflow_call`, o mesmo mecanismo já usado entre cada coleta e `publicar-pacote.yml`: `arquivar-anm.yml` chama `coletar-cfem.yml` quando a arrecadação mudou, e a coleta perdeu o agendamento diário das 05:30 UTC (continua disparável à mão). A edição nova é validada e publicada logo depois de arquivada, e não até um dia depois. Na mesma alteração, o arquivamento dos CSV saiu do laboratório (`scripts/cfem/arquivar_anm.py`) para o produto (`python -m observatorio.arquivamento`), com o mesmo formato de manifesto; os documentos avulsos (`scripts/cfem/arquivar_documentos.py`) continuam no laboratório. A decisão não muda.

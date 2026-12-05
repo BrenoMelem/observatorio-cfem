@@ -1,6 +1,7 @@
 """Baixa os arquivos CFEM da ANM, compara com a última coleta arquivada e atualiza o manifesto.
 
-Script de teste/laboratório (não é o produto). Serve para provar quando um arquivo da ANM mudou: guarda
+Script de teste/laboratório (não é o produto). Desde 05/12/2026 o workflow usa o porte no produto,
+`python -m observatorio.arquivamento`; este fica para os testes do laboratório e para `arquivar_documentos.py`. Serve para provar quando um arquivo da ANM mudou: guarda
 tamanho, SHA-256, cabeçalhos HTTP, contagem de linhas e totais do recorte dos 12 municípios por ano. O
 arquivo bruto vai para uma Release do GitHub pelo workflow `.github/workflows/arquivar-anm.yml`, não
 para o Git. O manifesto só ganha uma entrada quando algum arquivo mudou.
