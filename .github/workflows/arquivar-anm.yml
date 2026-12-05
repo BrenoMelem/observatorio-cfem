@@ -1,6 +1,9 @@
 # Arquiva os arquivos CFEM da ANM numa Release do GitHub quando eles mudam.
 # Regra RN-TMP-18. Os arquivos brutos vão para Releases deste repositório; o histórico (manifestos) fica na
 # branch de dados `arquivo-anm`, para não haver commit automático na `main` nem na `develop`.
+# O arquivamento dos CSV roda no produto (observatorio.arquivamento); os documentos avulsos, ainda no laboratório.
+# Quando a arrecadação muda, chama a coleta da CFEM (coletar-cfem.yml) por workflow_call: a Release criada aqui
+# com o GITHUB_TOKEN não dispararia outro workflow. Guia: docs/guias/arquivo-anm.md.
 name: Arquivar arquivos da ANM
 
 on:
@@ -19,8 +22,11 @@ jobs:
   arquivar:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      arrecadacao_mudou: ${{ steps.coleta.outputs.arrecadacao_mudou }}
     env:
       GH_TOKEN: ${{ github.token }}
+      OBS_ANM_CA: scripts/cfem/certificados/sectigo-ov-r36.pem
     steps:
       - uses: actions/checkout@v6
 
@@ -32,8 +38,10 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
-      - name: Instalar dependências
-        run: uv sync --frozen
+      - name: Instalar o backend e o laboratório (documentos avulsos)
+        run: |
+          uv sync --project backend --frozen --no-dev
+          uv sync --frozen
 
       - name: Baixar a versão anterior arquivada (se houver)
         run: |
@@ -48,7 +56,7 @@ jobs:
       - name: Baixar da ANM e comparar
         id: coleta
         run: |
-          uv run python -m scripts.cfem.arquivar_anm \
+          uv run --project backend --no-dev python -m observatorio.arquivamento \
             --pasta "$RUNNER_TEMP/novo" --anterior "$RUNNER_TEMP/anterior" \
             --manifesto registros/manifesto.json --github-output "$GITHUB_OUTPUT"
 
@@ -92,3 +100,11 @@ jobs:
         run: |
           # Aviso, não falha: um PDF avulso fora do ar não deve bloquear os CSVs nem os demais documentos.
           echo "::warning title=Documento da ANM não baixado::Algum documento de documentos.json falhou mesmo com novas tentativas; veja o passo 'Arquivar documentos avulsos (PDF)'."
+
+  coletar-cfem:
+    needs: arquivar
+    if: needs.arquivar.outputs.arrecadacao_mudou == 'true'
+    permissions:
+      contents: write # Release do pacote parcial e do pacote montado
+      issues: write # issue de falha
+    uses: ./.github/workflows/coletar-cfem.yml

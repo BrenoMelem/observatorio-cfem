@@ -13,7 +13,7 @@ ANM (CSV) → Release anm-* → fontes/ → modelo/ → validacao/ → publicaca
 
 | Etapa | O que faz | Onde está | O que produz |
 | --- | --- | --- | --- |
-| 1. Arquivamento | A cada 4 horas guarda o CSV da ANM numa Release, com o relatório de diferenças entre edições | `.github/workflows/arquivar-anm.yml`, [arquivo-anm.md](arquivo-anm.md) | Release `anm-AAAA-MM-DD-HHMM` com `arrecadacao.csv.gz` |
+| 1. Arquivamento | A cada 4 horas guarda o CSV da ANM numa Release, com o relatório de diferenças entre edições | `backend/src/observatorio/fontes/arquivo_anm.py`, `.github/workflows/arquivar-anm.yml`, [arquivo-anm.md](arquivo-anm.md) | Release `anm-AAAA-MM-DD-HHMM` com `arrecadacao.csv.gz` |
 | 2. Fonte | Lê o CSV (latin-1, vírgula decimal), confere as colunas, recorta os 12 municípios e converte cada linha em observação do modelo comum, com URL, data e SHA-256 do bruto | `backend/src/observatorio/fontes/cfem_arrecadacao.py` | `Lote` de observações |
 | 3. Modelo | Os 14 campos da observação (RN-MOD-03), dinheiro em `Decimal`, ausente nunca vira zero | `backend/src/observatorio/modelo/` | contrato entre as etapas |
 | 4. Validação | Soma as repetições integrais e as registra (RN-VPU-11), compara cada município/mês com a tabela oficial da ANM com tolerância zero (RN-CFE-12) e o total nacional com limite de 1% (RN-CFE-12); no ano aberto, marca os meses como provisórios (RN-CFE-06) | `backend/src/observatorio/validacao/cfem.py` | relatório de qualidade JSON e `aprovado` ou `reprovado` |
@@ -21,7 +21,7 @@ ANM (CSV) → Release anm-* → fontes/ → modelo/ → validacao/ → publicaca
 | 6. API | Lê só o pacote publicado (RN-ENT-01), confere os hashes e serve JSON, CSV e status | `backend/src/observatorio/api/` | rotas `/api/v1/...`, Swagger em `/docs` |
 
 As etapas 2 a 5 rodam juntas pela linha de comando `observatorio.coleta`. No GitHub Actions, a etapa 1
-roda a cada 4 horas (`arquivar-anm.yml`) e as etapas 2 a 5 uma vez por dia (`coletar-cfem.yml`, abaixo).
+roda a cada 4 horas (`arquivar-anm.yml`) e, quando a arrecadação mudou, chama as etapas 2 a 5 (`coletar-cfem.yml`, abaixo).
 
 ## Rodar
 
@@ -164,10 +164,11 @@ registros por mês dos anos anteriores, exceção de 08/11/2026 da RN-CFE-06), o
 
 A demo desenha os meses provisórios com linha pontilhada.
 
-## Coleta agendada no GitHub Actions
+## Coleta no GitHub Actions
 
-`.github/workflows/coletar-cfem.yml` (ADR-011) roda todo dia às 05:30 UTC, depois do arquivamento das
-04:00, e também pode ser disparado à mão (`workflow_dispatch`, com a opção `forcar`):
+`.github/workflows/coletar-cfem.yml` (ADR-011) não tem agendamento próprio desde 05/12/2026: `arquivar-anm.yml`
+o chama (`workflow_call`) logo depois de arquivar uma edição em que a arrecadação mudou. Também pode ser
+disparado à mão (`workflow_dispatch`, com a opção `forcar`):
 
 1. Escolhe a Release `anm-*` mais recente. Se o último pacote parcial da CFEM (`fonte-cfem-*`; na falta dele, `pacote-cfem-*`) já cita essa edição, termina sem fazer nada.
 2. Baixa `arrecadacao.csv.gz` dessa Release e o pacote parcial anterior da CFEM (`publicado.tar.gz` da última
@@ -189,10 +190,11 @@ gh release download <tag pacote-AAAA-MM-DD-HHMM> --pattern publicado.tar.gz --di
 mkdir -p output/observatorio/publicado && tar -xzf tmp/publicado.tar.gz -C output/observatorio/publicado
 ```
 
-O agendamento só vale depois que o arquivo chega à branch padrão do repositório (`main`): o GitHub
-roda `schedule` e lista `workflow_dispatch` só a partir dela. Uma Release criada por um workflow com o
-`GITHUB_TOKEN` não dispara outro workflow; por isso a coleta é agendada, e não ligada à Release do
-arquivamento.
+O agendamento do arquivamento só vale depois que o arquivo chega à branch padrão do repositório (`main`): o
+GitHub roda `schedule` e lista `workflow_dispatch` só a partir dela. Uma Release criada por um workflow com o
+`GITHUB_TOKEN` não dispara outro workflow; por isso o arquivamento chama a coleta por `workflow_call`, em vez
+de a coleta esperar o evento da Release. Até 05/12/2026 a coleta era agendada todo dia às 05:30 UTC e
+conferia se havia edição nova, o que atrasava a publicação em até um dia.
 
 ## Variáveis de ambiente
 

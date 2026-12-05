@@ -4,13 +4,14 @@ Guarda cada versão dos arquivos de CFEM da ANM (arrecadação, distribuição e
 
 ## Como funciona
 
-O fluxo `.github/workflows/arquivar-anm.yml` roda a cada 4 horas (às 00, 04, 08, 12, 16 e 20 UTC), e sob demanda (Actions > Arquivar arquivos da ANM > Run workflow). Agendamentos só rodam a partir da branch padrão do repositório.
+O fluxo `.github/workflows/arquivar-anm.yml` roda a cada 4 horas (às 00, 04, 08, 12, 16 e 20 UTC), e sob demanda (Actions > Arquivar arquivos da ANM > Run workflow). Agendamentos só rodam a partir da branch padrão do repositório. Desde 05/12/2026 o arquivamento dos CSV roda no produto (`python -m observatorio.arquivamento`, `backend/src/observatorio/fontes/arquivo_anm.py`), portado do laboratório com o mesmo formato de manifesto; os documentos avulsos (passo 5) continuam no laboratório.
 
 1. Baixa a Release mais recente (`anm-AAAA-MM-DD-HHMM`; só a primeira, `anm-2026-11-09`, não tem hora), se houver, como versão anterior.
 2. Baixa os 3 arquivos da ANM e calcula tamanho, SHA-256, linhas e o total do recorte dos 12 municípios por ano.
 3. Se nenhuma impressão digital mudou desde a última entrada do manifesto, termina sem fazer nada.
 4. Se algo mudou, cria a Release com os arquivos brutos (`.csv.gz`) e o relatório `diferencas.md`, e grava a nova entrada no manifesto.
 5. Arquiva os documentos avulsos listados em `scripts/cfem/documentos.json` (Releases `doc-AAAA-MM-DD`). O endereço dos PDFs mensais não é previsível, então a inclusão de um documento novo é manual (`nome`, `url`, `descricao`).
+6. Se a arrecadação mudou, chama a coleta da CFEM (`coletar-cfem.yml`, por `workflow_call`), que valida e publica a edição nova logo em seguida ([pipeline-cfem.md](pipeline-cfem.md)). Mudança só na distribuição ou na autuação não dispara a coleta, que lê só a arrecadação.
 
 ## Como ler o relatório de diferenças
 
@@ -24,13 +25,14 @@ O `diferencas.md` conta, por arquivo, as linhas adicionadas, removidas e modific
 
 - **Arquivos brutos:** nas Releases deste repositório, não no Git.
 - **Manifestos** (`manifesto.json` e `manifesto-documentos.json`): na branch de dados `arquivo-anm`, sem relação com a `main` nem com a `develop`. O fluxo grava nela; assim não há commit automático nas branches de trabalho.
-- **Certificado:** a ANM não envia o certificado intermediário (Sectigo). `scripts/cfem/certificados/` o traz e a verificação TLS fica sempre ligada (ver o README da pasta).
+- **Certificado:** a ANM não envia o certificado intermediário (Sectigo). `scripts/cfem/certificados/` o traz e a verificação TLS fica sempre ligada (ver o README da pasta); o produto o recebe pela variável `OBS_ANM_CA`.
 
 ## Rodar à mão
 
 ```bash
-uv run python -m scripts.cfem.arquivar_anm --pasta ~/anm/novo --anterior ~/anm/anterior --manifesto ~/anm/manifesto.json
-uv run python -m scripts.cfem.comparar_versoes_anm arrecadacao ANTIGO.csv NOVO.csv
+OBS_ANM_CA=scripts/cfem/certificados/sectigo-ov-r36.pem uv run --project backend python -m observatorio.arquivamento \
+  --pasta ~/anm/novo --anterior ~/anm/anterior --manifesto ~/anm/manifesto.json
+uv run python -m scripts.cfem.comparar_versoes_anm arrecadacao ANTIGO.csv NOVO.csv  # comparação avulsa, no laboratório
 ```
 
 ## O que não é arquivado
