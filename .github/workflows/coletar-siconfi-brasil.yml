@@ -83,10 +83,10 @@ jobs:
             echo "com a URL e o SHA-256 de cada resposta usada; as respostas inteiras não são guardadas, por tamanho."
           } > notas.md
           if [ "$EXISTE" = "true" ]; then
-            gh release upload "$TAG" estado.tar.gz progresso.json --clobber
-            gh release edit "$TAG" --notes-file notas.md
+            gh release upload "$TAG" estado.tar.gz progresso.json --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file notas.md --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" estado.tar.gz progresso.json --target "$GITHUB_SHA" --latest=false \
+            gh release create "$TAG" estado.tar.gz progresso.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
               --title "Coleta do Brasil (SICONFI), ciclo $TAG" --notes-file notas.md
           fi
 
