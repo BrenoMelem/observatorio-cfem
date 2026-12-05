@@ -1,0 +1,96 @@
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none !important}
+body{margin:0;background:#eceeec;color:#1c1e21;font-family:'Public Sans',system-ui,sans-serif;font-size:15px;line-height:1.5}
+a{color:#237a5a}a:hover{color:#1c6549}
+:focus-visible{outline:2px solid #1c1e21;outline-offset:2px}
+.aba-eixo:hover{background:#f5f6f4}
+@media (max-width:900px){.nav-lista{display:none !important}}
+main.pagina{max-width:1280px;margin:0 auto;padding:24px 32px 64px}
+@media (max-width:700px){main.pagina{padding:16px 16px 48px}}
+/* filtros */
+.filtros{display:flex;gap:12px 28px;flex-wrap:wrap;align-items:center;background:#fff;border:1px solid #d6d9d5;border-radius:10px;padding:12px 16px;margin-bottom:20px;font-size:13px}
+.filtros b{color:#464b52}
+.grupo{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;border:1.5px solid #1c1e21;background:#fff;color:#1c1e21;font-weight:600}
+.chip[aria-pressed="false"]{border:1px solid #d6d9d5;background:#f5f6f4;color:#69707a;font-weight:400;text-decoration:line-through}
+.chip .traco{display:inline-block;width:16px}
+.periodo{display:flex;gap:8px;align-items:center;color:#464b52;flex-wrap:wrap}
+.periodo label{display:flex;align-items:center;gap:6px}
+.periodo select{font:inherit;font-size:14px;min-height:36px;padding:0 8px;border:1px solid #d6d9d5;border-radius:6px;background:#f5f6f4}
+.acoes-filtro{margin-left:auto;display:flex;gap:16px;align-items:center}
+.botao-texto{min-height:36px;padding:0 4px;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:#237a5a;text-decoration:underline;cursor:pointer}
+.botao-discreto{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border:1px solid #d6d9d5;border-radius:6px;background:#fff;font:inherit;font-size:13px;font-weight:600;color:#464b52;cursor:pointer}
+.botao-discreto:hover{background:#f5f6f4;color:#1c1e21}
+.botao-discreto:disabled{cursor:progress;opacity:.75}
+.aviso{margin:0 0 12px;padding:10px 14px;border-radius:8px;background:#fde8e8;border:1px solid #f3c2c2;color:#8a1f1f;font-size:13px}
+/* abas */
+.abas{display:flex;flex-wrap:wrap;gap:4px;align-items:flex-end;position:relative;z-index:2}
+.aba{flex:none;min-height:46px;padding:0 20px;border-radius:10px 10px 0 0;font:inherit;font-size:14.5px;cursor:pointer;white-space:nowrap;background:#dfe2de;border:1px solid transparent;color:#464b52;font-weight:600}
+.aba:hover{background:#e8eae6;color:#1c1e21}
+.aba[aria-selected="true"]{background:#f5f6f4;border:1px solid #d6d9d5;border-bottom-color:#f5f6f4;color:#1c1e21;font-weight:700;margin-bottom:-1px;box-shadow:inset 0 3px 0 #237a5a}
+.painel{background:#f5f6f4;border:1px solid #d6d9d5;border-radius:0 12px 12px 12px;padding:24px;margin-top:-1px;position:relative;z-index:1}
+@media (max-width:700px){.painel{padding:14px}.aba{padding:0 12px;font-size:13.5px;min-height:42px}}
+.cabeca-tema{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid #d6d9d5;padding-bottom:10px}
+.cabeca-tema h2{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em}
+.cabeca-tema p{margin:4px 0 0;color:#464b52;max-width:80ch}
+.selo-cruzamento{font-size:12px;font-weight:700;color:#0b5f66;background:#e2f4f5;padding:4px 10px;border-radius:999px;white-space:nowrap}
+/* cartões dos gráficos */
+.grade{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px}
+.cartao{grid-column:span 6}
+.largo{grid-column:1 / -1}
+.s3{grid-column:span 3}
+.s6{grid-column:span 6}
+@media (max-width:1180px){.s3{grid-column:span 6}.s6{grid-column:1 / -1}}
+@media (max-width:1000px){.cartao,.s3,.s6{grid-column:1 / -1}}
+.cartao{background:#fff;border:1px solid #d6d9d5;border-radius:10px;padding:18px 18px 12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.cartao h3{margin:0;font-size:15px;font-weight:700;line-height:1.3}
+.cartao .sub{margin:-4px 0 0;font-size:12.5px;color:#69707a;line-height:1.4}
+.grafico{width:100%;min-height:200px}
+.descricao{margin:4px 0 0;font-size:13px;color:#2e3236;line-height:1.5}
+.nota{margin:0;font-size:12px;color:#69707a;line-height:1.45}
+.vazio{padding:40px 12px;text-align:center;color:#69707a;font-size:13px;margin:0}
+.rodape-cartao{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:11.5px;color:#69707a;border-top:1px solid #e8eae6;padding-top:8px}
+.rodape-cartao .acoes{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.selo{font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.selo.real{color:#1c6549;background:#e3f1ec}
+.selo.ficticio{color:#7a5400;background:#fbf0d9}
+.baixar{min-height:28px;padding:0 10px;border:1px solid #d6d9d5;border-radius:6px;background:#fff;font:inherit;font-size:11.5px;font-weight:700;color:#464b52;cursor:pointer}
+.baixar:hover{background:#f5f6f4;color:#1c1e21}
+
+/* explorador da despesa */
+.exp-controles{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;font-size:13px;color:#464b52;margin:4px 0 6px}
+.exp-controles label{display:flex;align-items:center;gap:6px;font-weight:600}
+.exp-controles select,.exp-controles input{font:inherit;font-size:13.5px;min-height:36px;padding:0 8px;border:1px solid #d6d9d5;border-radius:6px;background:#f5f6f4;color:#1c1e21}
+.exp-controles input[type=search]{flex:1;min-width:220px;background:#fff}
+.exp-segmentado{display:inline-flex;border:1px solid #d6d9d5;border-radius:6px;overflow:hidden}
+.exp-segmentado button{min-height:36px;padding:0 14px;border:0;background:#fff;font:inherit;font-size:13px;font-weight:600;color:#464b52;cursor:pointer}
+.exp-segmentado button+button{border-left:1px solid #d6d9d5}
+.exp-segmentado button[aria-checked="true"]{background:#237a5a;color:#fff}
+.exp-rolagem{overflow-x:auto;border:1px solid #e8eae6;border-radius:8px}
+.exp-tabela{width:100%;border-collapse:collapse;font-size:12.5px;min-width:760px}
+.exp-legenda{caption-side:top;text-align:left;font-size:11.5px;color:#69707a;padding:8px 10px 0}
+.exp-tabela th,.exp-tabela td{padding:5px 10px;border-bottom:1px solid #eef0ec;text-align:right;white-space:nowrap}
+.exp-tabela th[scope=row],.exp-tabela thead th:first-child{text-align:left;position:sticky;left:0;background:#fff;z-index:1;min-width:250px;white-space:normal}
+.exp-tabela thead th{background:#f5f6f4;font-weight:600;color:#464b52;border-bottom:1px solid #d6d9d5;vertical-align:bottom}
+.exp-tabela thead th:first-child{background:#f5f6f4}
+.exp-tabela thead button{border:0;background:none;font:inherit;font-weight:600;color:inherit;cursor:pointer;padding:4px 0;display:inline-flex;align-items:center;gap:6px;text-align:right}
+.exp-tabela thead .traco{display:inline-block;width:14px}
+.exp-tabela td{min-width:120px}
+.exp-valor{display:block;font-variant-numeric:tabular-nums;color:#1c1e21}
+.exp-barra{display:block;height:5px;background:#f1f2f0;border-radius:3px;margin-top:3px;overflow:hidden}
+.exp-barra i{display:block;height:100%;border-radius:3px}
+.exp-f th{font-weight:600}
+.exp-s th{font-weight:400;padding-left:44px !important}
+.exp-s td .exp-valor{color:#464b52}
+.exp-tabela tr.sel th,.exp-tabela tr.sel td{background:#e3f1ec}
+.exp-nome{display:flex;align-items:center;gap:0}
+.exp-abrir{flex:none;width:26px;height:26px;border:1px solid #d6d9d5;border-radius:5px;background:#fff;cursor:pointer;font-size:12px;color:#464b52;margin-right:6px;vertical-align:middle}
+.exp-item{border:0;background:none;font:inherit;color:#1c1e21;cursor:pointer;text-align:left;padding:4px 0;font-weight:inherit}
+.exp-item:hover{color:#237a5a;text-decoration:underline}
+.exp-item .cod{color:#69707a;font-variant-numeric:tabular-nums;margin-right:2px}
+.exp-mais{min-height:4px}
+.exp-detalhe{border-top:1px solid #e8eae6;padding-top:12px;margin-top:4px}
+.exp-detalhe-cab{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}
+.exp-detalhe h4{margin:0;font-size:14px;font-weight:700}
+.exp-atalho{font-size:13px;font-weight:600}
+@media (max-width:700px){.exp-tabela{min-width:620px;font-size:12px}.exp-tabela th[scope=row],.exp-tabela thead th:first-child{min-width:150px}.exp-s th{padding-left:30px !important}.exp-tabela td{min-width:96px}.exp-controles input[type=search]{min-width:100%}}

@@ -1,0 +1,8 @@
+# Dependências e build do frontend
+node_modules/
+dist/
+*.tsbuildinfo
+*.local
+.env
+.env.*
+!.env.example
