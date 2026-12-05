@@ -11,6 +11,7 @@ As fontes divergiam sobre a forma da entrega: DECISÕES e PLANO descrevem uma ca
 - **Exemplo:** O gráfico de população lê a camada publicada e não a API do IBGE; o gráfico de CFEM não lê os CSVs nacionais da ANM.
 - **Fonte:** DECISÕES §Arquitetura e padrões de dados; VAL-15/10 §Resposta ao orientador (item 3); PLANO §Arquitetura e fluxo geral; CONSUMO §Contrato de dados para o front-end.
 - **Relacionadas:** RN-ENT-02, RN-ENT-06, RN-VPU-03, RN-VPU-10
+- **Evidência:** leitura do front-end do PR #70 em 04/12/2026; ver as notas de evidência no fim do arquivo.
 
 ### RN-ENT-02: Forma de entrega da camada publicada
 - **Status:** DECIDIDA
@@ -46,6 +47,7 @@ As fontes divergiam sobre a forma da entrega: DECISÕES e PLANO descrevem uma ca
 - **Exceções:** Os CSVs da `obcefem_api` (`/api/v1/exportar.csv` e `/api/v1/distribuicao/exportar.csv`) trazem só as colunas de dados, sem fonte, edição nem limitações (conferido em `app/main.py` em 19/11/2026); ao portar, vale esta regra. Ver [divergências entre repositórios](divergencias-entre-repositorios.md), D14.
 - **Fonte:** DECISÃO-MANTENEDOR de 19/11/2026; CONSUMO §Contrato de dados para o front-end.
 - **Relacionadas:** RN-ENT-03, RN-MOD-02, RN-MOD-25
+- **Evidência:** leitura do front-end do PR #70 em 04/12/2026; ver as notas de evidência no fim do arquivo.
 
 ### RN-ENT-06: Arquivos integrais da ANM não vão ao consumidor
 - **Status:** DECIDIDA
@@ -98,6 +100,7 @@ As fontes divergiam sobre a forma da entrega: DECISÕES e PLANO descrevem uma ca
 - **Exceções:** Não flexibiliza RN-VPU-10: dado fictício não é dado homologado e não entra na camada publicada.
 - **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026; `obcefem`, páginas `dimensao-*.html`.
 - **Relacionadas:** RN-VPU-10, RN-ENT-04
+- **Evidência:** leitura do front-end do PR #70 em 04/12/2026; ver as notas de evidência no fim do arquivo.
 
 ### RN-ENT-12: A dimensão econômica é a primeira
 - **Status:** DECIDIDA
@@ -107,3 +110,19 @@ As fontes divergiam sobre a forma da entrega: DECISÕES e PLANO descrevem uma ca
 - **Exceções:** (1) Emprego e renda ficam na dimensão social, como no `obcefem`, por decisão do mantenedor de 13/11/2026; isso contraria BLOCOS §Bloco 2, que junta economia e mercado de trabalho (04/10/2026, última edição 20/10/2026). BLOCOS não foi alterado. (2) A ordem não flexibiliza RN-VPU-10: só dado homologado alimenta os gráficos, e RN-ENT-11 continua valendo para dado fictício. (3) A ordem das outras três dimensões foi decidida em 15/11/2026 (social, ambiental, institucional). A composição delas segue o `obcefem` (decisão de 15/11/2026), exceto a despesa por função, que o `obcefem` divide e esta regra deixa inteira na economia. A relação receita per capita × IDSC fica na dimensão institucional, como no `obcefem` (decisão de 15/11/2026). A receita corrente, a cota-parte do ICMS repassado e o investimento público vêm do SICONFI (Anexos I-C e I-D) de 2013 em diante (decisão de 15/11/2026, estendida em 20/11/2026), pelos códigos de cada período: receita corrente 1.0.0.0.00.00.00 (até 2017) e 1.0.0.0.00.0.0 (desde 2018); cota-parte do ICMS 1.7.2.2.01.01.00 (até 2017), 1.7.2.8.01.1.0 (2018 a 2021) e 1.7.2.1.50.0.0 (desde 2022); investimento, despesa paga 4.4.00.00.00, em todo o período. Cada valor guarda o código usado no ano, a série leva marca visível em 2018 e 2022 ("mudança na classificação contábil do Tesouro") e os anos sem DCA ficam ausentes (RN-MOD-10). A fonte, o declarante e o nome da conta são os mesmos nos três períodos; a conferência foi feita em 20/11/2026 com `uv run python -m scripts.financas.codigos_dca output/financas/dca_anexos.csv` (os 12 municípios têm de 9 a 13 anos com os três indicadores). (4) A primeira versão, no ar até maio de 2027, reúne os itens PB-01 a PB-14 do [backlog](../produto/backlog.md) com as quatro dimensões completas, nesta ordem de trabalho; o PB-04 (perfis de acesso e login) fica fora dela e entra quando houver conteúdo a moderar e o conflito B1 estiver decidido (decisão de 19/11/2026). Ver [pendencias.md](pendencias.md), seção 4.
 - **Fonte:** DECISÃO-MANTENEDOR de 13/11/2026 (dimensão econômica), de 15/11/2026 (ordem e composição das demais, fonte da receita, do ICMS e do investimento), de 19/11/2026 (itens da primeira versão) e de 20/11/2026 (série da receita, do ICMS e do investimento desde 2013); `obcefem`, páginas `index.html` e `dimensao-economica.html`; `obcefem_api`. A composição corresponde a BLOCOS §Bloco 3 (Mineração e CFEM), §Bloco 6 (Finanças Públicas) e à parte de PIB e preços do §Bloco 2.
 - **Relacionadas:** RN-ENT-09, RN-ENT-11, RN-VPU-10, RN-CFE-02, RN-CFE-25, RN-CFE-26, RN-FNT-02, RN-FNT-04, RN-FNT-05, RN-IND-09, RN-IND-10
+
+## Notas de evidência
+
+Evidência datada que sustenta ou qualifica as regras acima; nenhuma delas muda o status da regra. Ordem: a das regras.
+
+#### RN-ENT-01: Camada tratada entre as fontes e o consumo
+
+- **Evidência de 04/12/2026 (leitura do código do front-end do PR #70, commit `5e1f719`, incorporado à `develop` na mesma data):** nenhuma página chama a API do produto. O cliente `frontend/src/Services/api.ts` existe, mas não é importado; os gráficos das quatro dimensões vêm de arquivos copiados do protótipo `obcefem` (`frontend/src/Data/dados*.js`), e a página inicial tem valores da CFEM escritos no código (R$ 10,87 bi arrecadado por Parauapebas e Canaã de 2022 a 2026; R$ 1,25 bi e R$ 1,10 bi em 2025). O front-end ainda não cumpre a regra; as pendências F1, F2, F4 e F6 de [pendencias-implementacao-adr-019.md](../adr/pendencias-implementacao-adr-019.md) tratam disso.
+
+#### RN-ENT-05: Exportações levam os metadados junto dos valores
+
+- **Evidência de 04/12/2026 (mesma leitura):** o CSV de cada gráfico do front-end é montado no navegador, com uma coluna de fonte e outra com "dados reais" ou "dados ficticios (prototipo)"; faltam a edição da fonte, a data de coleta, a versão do tratamento, a natureza do valor e o estado de validação. A rota CSV da API já traz esses campos (pendência F5).
+
+#### RN-ENT-11: Dado fictício aparece só rotulado
+
+- **Evidência de 04/12/2026 (mesma leitura):** cada gráfico do front-end traz o selo "Dados reais" ou "Dados fictícios", e o PDF e o CSV repetem o rótulo, como no `obcefem`. Os gráficos com selo "Dados reais" usam números da "palestra do LAGEM/UFPA (Curso Canaã, set/2026)", escritos no código e não homologados, e não dados da camada publicada. Se esses números podem levar o selo "Dados reais" ficou em aberto ([pendencias.md](pendencias.md), seção 2).
