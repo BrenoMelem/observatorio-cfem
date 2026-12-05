@@ -92,15 +92,20 @@ def test_soma_subcentavos_antes_de_arredondar() -> None:
     msc = siconfi_cfem.reduzir_msc(itens, "teste")
     assert msc.receita["valor"][0] == Decimal("0.0100000000")
     dca = [
-        {"coluna": "Receitas Brutas Realizadas", "cod_conta": "RO1.7.1.2.51.0.0", "valor": "0.005"}
+        {
+            "coluna": "Receitas Brutas Realizadas",
+            "cod_conta": "RO1.7.1.2.51.0.0",
+            "conta": "Cota-parte da Compensação Financeira pela Exploração de Recursos Minerais - CFEM",
+            "valor": "0.005",
+        }
         for _ in range(2)
     ]
     receita = siconfi_cfem.receita_dca(dca, "teste")
     assert receita is not None and receita.valor == Decimal("0.01")
 
 
-def test_receita_fora_da_tolerancia_tira_o_municipio_e_ano(tmp_path: Path) -> None:
-    """RN-CFE-24, item 5: receita da MSC longe da DCA I-C tira a CFEM daquele ano, sem reprovar o lote."""
+def test_receita_fora_da_tolerancia_continua_publicada_como_divergente(tmp_path: Path) -> None:
+    """RN-CFE-24 (05/12/2026), exceção às RN-VPU-01/07/10: a conferência com a DCA I-C só informa."""
 
     def receita_dca_maior(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if rota != "dca":
@@ -109,13 +114,17 @@ def test_receita_fora_da_tolerancia_tira_o_municipio_e_ano(tmp_path: Path) -> No
 
     resultado = validacao.validar(coletar(tmp_path, receita_dca_maior))
     assert resultado.aprovado
-    indicadores = {o.indicador for o in resultado.observacoes}
-    assert indicadores.isdisjoint(siconfi_cfem.INDICADORES) and "despesa_funcao_paga" in indicadores
+    municipais = [
+        o for o in resultado.observacoes if o.municipio_id == ENTE and o.indicador in siconfi_cfem.INDICADORES
+    ]
+    assert municipais and {o.conferencia for o in municipais} == {"divergente"}
+    receita = next(o for o in municipais if o.indicador == "receita_cfem_declarada")
+    assert receita.valor == Decimal("10027214.86") and receita.estado_validacao == "validado"
     cfem = resultado.relatorio["cfem"]
-    assert isinstance(cfem, dict)
-    fora = cfem["fora_da_publicacao"]
-    assert isinstance(fora, list) and fora[0]["chave"] == f"{ENTE}:{ANO}"
-    assert fora[0]["diferencas"][0].startswith("receita: 10027214.86 na MSC, 10127214.86 na DCA")
+    assert isinstance(cfem, dict) and cfem["conferidos"] == [] and cfem["fora_da_publicacao"] == []
+    nao_conferidos = cfem["nao_conferidos"]
+    assert isinstance(nao_conferidos, list) and nao_conferidos[0]["chave"] == f"{ENTE}:{ANO}"
+    assert nao_conferidos[0]["diferencas"][0].startswith("receita: 10027214.86 na MSC, 10127214.86 na DCA")
 
 
 def test_tolerancia_de_um_real_ou_meio_por_cento() -> None:
@@ -158,15 +167,41 @@ def test_fonte_de_outro_ano_gasta_saldo() -> None:
 
 
 def test_fonte_base_e_contas_minimas_da_dca() -> None:
-    """RN-CFE-24: o dígito do exercício sai da fonte; conta e subconta da DCA não somam duas vezes."""
+    """RN-CFE-24 (05/12/2026): o dígito do exercício sai da fonte; a CFEM da DCA é achada pela descrição, e conta
+    e subconta não somam duas vezes."""
     assert siconfi_cfem.fonte_base("2708") == "708" == siconfi_cfem.fonte_base("1708")
     assert siconfi_cfem.fonte_base("19400000") == "9400000"
     itens = [
-        {"coluna": "Receitas Brutas Realizadas", "cod_conta": "RO1.7.1.2.51.0.0", "valor": 100.0},
-        {"coluna": "Receitas Brutas Realizadas", "cod_conta": "RO1.7.1.2.51.0.1", "valor": 100.0},
-        {"coluna": "Receitas Brutas Realizadas", "cod_conta": "RO1.7.2.2.51.0.0", "valor": 5.5},
-        {"coluna": "Deduções - FUNDEB", "cod_conta": "RO1.7.1.2.51.0.0", "valor": -20.0},
-        {"coluna": "Receitas Brutas Realizadas", "cod_conta": "RO1.7.1.9.63.0.0", "valor": 999.0},
+        {
+            "coluna": "Receitas Brutas Realizadas",
+            "cod_conta": "RO1.7.1.2.51.0.0",
+            "conta": "Cota-parte da Compensação Financeira pela Exploração de Recursos Minerais - CFEM",
+            "valor": 100.0,
+        },
+        {
+            "coluna": "Receitas Brutas Realizadas",
+            "cod_conta": "RO1.7.1.2.51.0.1",
+            "conta": "Cota-parte da Compensação Financeira pela Exploração de Recursos Minerais - CFEM",
+            "valor": 100.0,
+        },
+        {
+            "coluna": "Receitas Brutas Realizadas",
+            "cod_conta": "RO1.7.2.2.51.0.0",
+            "conta": "Cota-parte da Compensação Financeira pela Exploração de Recursos Minerais - CFEM",
+            "valor": 5.5,
+        },
+        {
+            "coluna": "Deduções - FUNDEB",
+            "cod_conta": "RO1.7.1.2.51.0.0",
+            "conta": "Cota-parte da Compensação Financeira pela Exploração de Recursos Minerais - CFEM",
+            "valor": -20.0,
+        },
+        {
+            "coluna": "Receitas Brutas Realizadas",
+            "cod_conta": "RO1.7.1.9.63.0.0",
+            "conta": "Compensação de perdas de ICMS (recursos minerais)",
+            "valor": 999.0,
+        },
     ]
     receita = siconfi_cfem.receita_dca(itens, "teste")
     assert receita is not None and receita.valor == Decimal("105.50")
@@ -175,7 +210,7 @@ def test_fonte_base_e_contas_minimas_da_dca() -> None:
 
 
 def test_camara_fora_da_msc_aponta_a_legislativa(tmp_path: Path) -> None:
-    """RN-CFE-24, item 5 (decisão de 28/11/2026): fica fora, e o relatório aponta a função da diferença."""
+    """RN-CFE-24 (28/11 e 05/12/2026): sai como divergente, e o relatório aponta a função da diferença."""
 
     def sem_camara(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [i for i in itens if i.get("funcao") != "01"] if rota == "msc_orcamentaria" else itens
@@ -183,14 +218,18 @@ def test_camara_fora_da_msc_aponta_a_legislativa(tmp_path: Path) -> None:
     resultado = validacao.validar(coletar(tmp_path, sem_camara))
     cfem = resultado.relatorio["cfem"]
     assert isinstance(cfem, dict)
-    fora = cfem["fora_da_publicacao"]
-    assert isinstance(fora, list) and fora[0]["chave"] == f"{ENTE}:{ANO}"
+    fora = cfem["nao_conferidos"]
+    assert (
+        isinstance(fora, list)
+        and fora[0]["chave"] == f"{ENTE}:{ANO}"
+        and fora[0]["conferencia"] == "divergente"
+    )
     assert "a maior é a Legislativa" in fora[0]["diferencas"][0]
     assert fora[0]["diferencas"][0].split("por função: ")[1].startswith("01 (+")
 
 
 def test_codigo_e_descricao_que_discordam_viram_alerta() -> None:
-    """Decisão de 28/11/2026: a CFEM é reconhecida pelo código; a descrição divergente só gera alerta."""
+    """RN-CFE-24 (05/12/2026): a CFEM é reconhecida pela descrição; o código fora da referência só gera alerta."""
     itens = [
         {
             "coluna": "Receitas Brutas Realizadas",
@@ -283,7 +322,7 @@ def test_medias_dos_grupos_sem_foco_com_zero_e_por_habitante(tmp_path: Path) -> 
     assert isinstance(grupos, dict) and grupos["mineradores_pa"]["2024"]["lista"] == ["1500107", "1505635"]
     fora = relatorio["fora_das_medias"]
     assert isinstance(fora, dict) and fora["Parauapebas e Canaã ficam fora das médias"] == 1
-    assert fora["CFEM fora de fonte própria (nao_identificavel)"] == 1
+    assert fora["CFEM fora de fonte própria ou sem despesa (nao_identificavel)"] == 1
 
 
 def test_media_por_habitante_exclui_so_membro_sem_populacao(tmp_path: Path) -> None:

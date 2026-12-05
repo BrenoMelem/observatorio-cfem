@@ -224,9 +224,10 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
         *(
             f"despesa_{p}_{e}{h}"
             for e in ("empenhada", "liquidada", "paga")
-            for p in ("cfem", "nao_cfem")
+            for p in ("cfem", "nao_cfem", "total")
             for h in ("", "_por_habitante")
         ),
+        *(f"percentual_cfem_na_area_{e}" for e in ("empenhada", "liquidada", "paga")),
     }
     assert all(d["categoria_nome"] == "Educação" and isinstance(d["valor"], str) for d in corpo["dados"])
     todos = cliente.get("/api/v1/dimensoes/economica").json()["dados"]
@@ -381,4 +382,26 @@ def test_http_429_espera_e_tenta_de_novo(monkeypatch: pytest.MonkeyPatch) -> Non
 
     monkeypatch.setattr(siconfi, "urlopen", sempre_429)
     with pytest.raises(ValueError, match="HTTP 429"):
+        siconfi.buscar_http("https://siconfi")
+
+    # Conexão fechada sem resposta (RemoteDisconnected) e resposta incompleta também são repetidas.
+    from http.client import IncompleteRead, RemoteDisconnected
+
+    quedas: list[Exception] = [RemoteDisconnected("fechou"), IncompleteRead(b"")]
+    esperas.clear()
+
+    def cai_duas_vezes(requisicao: object, timeout: float) -> Resposta:
+        if quedas:
+            raise quedas.pop(0)
+        return Resposta()
+
+    monkeypatch.setattr(siconfi, "urlopen", cai_duas_vezes)
+    assert siconfi.buscar_http("https://siconfi") == b'{"items": [], "hasMore": false}'
+    assert esperas == [5, 10]
+
+    def sempre_cai(requisicao: object, timeout: float) -> Resposta:
+        raise RemoteDisconnected("fechou")
+
+    monkeypatch.setattr(siconfi, "urlopen", sempre_cai)
+    with pytest.raises(ValueError, match="inacessível"):
         siconfi.buscar_http("https://siconfi")

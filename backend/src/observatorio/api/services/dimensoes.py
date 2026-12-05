@@ -54,6 +54,22 @@ DIMENSOES = {
         "despesa_nao_cfem_empenhada_por_habitante",
         "despesa_nao_cfem_liquidada_por_habitante",
         "despesa_nao_cfem_paga_por_habitante",
+        "receita_total_declarada",
+        "despesa_total_empenhada",
+        "despesa_total_liquidada",
+        "despesa_total_paga",
+        "despesa_total_empenhada_por_habitante",
+        "despesa_total_liquidada_por_habitante",
+        "despesa_total_paga_por_habitante",
+        "percentual_cfem_na_area_empenhada",
+        "percentual_cfem_na_area_liquidada",
+        "percentual_cfem_na_area_paga",
+        "percentual_despesa_com_cfem_empenhada",
+        "percentual_despesa_com_cfem_liquidada",
+        "percentual_despesa_com_cfem_paga",
+        "percentual_cfem_executada_empenhada",
+        "percentual_cfem_executada_liquidada",
+        "percentual_cfem_executada_paga",
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -80,6 +96,22 @@ MOTIVOS = {
             "despesa_nao_cfem_empenhada_por_habitante",
             "despesa_nao_cfem_liquidada_por_habitante",
             "despesa_nao_cfem_paga_por_habitante",
+            "receita_total_declarada",
+            "despesa_total_empenhada",
+            "despesa_total_liquidada",
+            "despesa_total_paga",
+            "despesa_total_empenhada_por_habitante",
+            "despesa_total_liquidada_por_habitante",
+            "despesa_total_paga_por_habitante",
+            "percentual_cfem_na_area_empenhada",
+            "percentual_cfem_na_area_liquidada",
+            "percentual_cfem_na_area_paga",
+            "percentual_despesa_com_cfem_empenhada",
+            "percentual_despesa_com_cfem_liquidada",
+            "percentual_despesa_com_cfem_paga",
+            "percentual_cfem_executada_empenhada",
+            "percentual_cfem_executada_liquidada",
+            "percentual_cfem_executada_paga",
         )
     },
     **{
@@ -100,10 +132,13 @@ LACUNAS = {
         "Censo, emprego, educação, saúde, pobreza, segurança, moradia e saneamento: sem publicação homologada nesta camada."
     ],
     "economica": [
-        "Receitas (exceto a de CFEM declarada), investimentos e distribuição recebida: sem publicação homologada nesta camada.",
         (
-            "Despesa com fonte CFEM: município e ano com a CFEM em fonte misturada ficam fora (RN-CFE-24); o motivo está no "
-            "relatório de qualidade do SICONFI."
+            "Receita corrente, cota-parte do ICMS, investimentos e distribuição recebida: sem publicação homologada "
+            "nesta camada."
+        ),
+        (
+            "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
+            "(RN-CFE-24); o motivo está no relatório de qualidade do SICONFI."
         ),
     ],
     "ambiental": ["Uso do solo, emissões e saneamento domiciliar: sem publicação homologada nesta camada."],
@@ -241,13 +276,22 @@ def consultar(
             "(empenhada e liquidada) ou com a MSC (paga), declarações do próprio município (RN-FNT-04). "
             "Funções, subfunções e o total estão na mesma série: filtre por `categoria` antes de somar."
         )
-    if any(o.indicador.startswith(("despesa_cfem_", "despesa_nao_cfem_", "receita_cfem_")) for o in todas):
+    if any(
+        o.indicador.startswith(
+            ("despesa_cfem_", "despesa_nao_cfem_", "despesa_total_", "receita_cfem_", "percentual_")
+        )
+        for o in todas
+    ):
         notas.append(
-            "CFEM declarada pelo município (SICONFI, MSC): receita e despesa com e sem fonte CFEM, conferidas "
-            "com a DCA até R$ 1 ou 0,5%; a despesa só sai onde a CFEM está numa fonte própria, sem estimativa "
-            "por proporção (RN-CFE-24). Declarado pelo município, não comprovado. As linhas com "
-            "`nivel_territorial` = `grupo` são médias (mineradores do Pará e demais municípios da RI, sem "
-            "Parauapebas e Canaã); o filtro de município não as esconde."
+            "CFEM declarada pelo município (SICONFI, MSC): receita, despesa com e sem fonte CFEM, total da área "
+            "e percentuais, como o notebook do laboratório (RN-CFE-24, 05/12/2026). A conferência com a DCA "
+            "(até R$ 1 ou 0,5%) só informa: veja o campo `conferencia` (`conferido`, `divergente`, "
+            "`sem referência`). A despesa com fonte CFEM só sai onde a CFEM está numa fonte própria, sem "
+            "estimativa por proporção. Declarado pelo município, não comprovado. No ano corrente o valor é "
+            "acumulado até `mes_referencia` e provisório. As linhas com `nivel_territorial` = `grupo` são "
+            "médias (mineradores, produtores e não produtores do Pará e, com a coleta do Brasil completa, do "
+            "Brasil, grupos `_br`; demais municípios da RI; sempre sem Parauapebas e Canaã), com "
+            "`municipios_na_media` e `aviso` abaixo de 5 municípios; o filtro de município não as esconde."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

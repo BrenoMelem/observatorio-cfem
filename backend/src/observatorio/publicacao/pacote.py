@@ -206,7 +206,14 @@ def _montar(
         esquema = {nome: pl.String for nome in linhas[0]}
         tabela = pl.DataFrame(
             linhas,
-            schema_overrides={**esquema, "ano": pl.Int64, "mes": pl.Int64, "valor": pl.Decimal(38, 2)},
+            schema_overrides={
+                **esquema,
+                "ano": pl.Int64,
+                "mes": pl.Int64,
+                "valor": pl.Decimal(38, 2),
+                "municipios_na_media": pl.Int64,
+                "mes_referencia": pl.Int64,
+            },
         )
         buffer = io.BytesIO()
         tabela.write_parquet(buffer, compression="zstd")

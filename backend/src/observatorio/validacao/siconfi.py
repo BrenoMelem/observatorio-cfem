@@ -6,17 +6,32 @@ exercício e o estágio: só é homologado o que coincide no total e em todas as
 "Demais Subfunções"). O que não coincide, ou não tem referência, fica fora da publicação com o motivo, sem
 reprovar o lote. O fechamento da DCA (soma das funções igual ao total) reprova o lote (RN-FNT-04).
 
-CFEM declarada pelo município (RN-CFE-24, revisão de 28/11/2026): um município e ano só sai se a receita de
-CFEM da MSC bater com a DCA, Anexo I-C, e o total de cada estágio da MSC com a DCA, Anexo I-E, até R$ 1 ou
-0,5% do valor da DCA, o maior dos dois. A despesa com e sem fonte CFEM só sai quando a CFEM está numa fonte
-própria (`identificado` ou `receita_sem_despesa`); o resto fica fora com o motivo, sem reprovar o lote.
+CFEM declarada pelo município (RN-CFE-24, revisões de 28/11/2026 e 05/12/2026): a receita de CFEM da MSC
+é conferida com a DCA, Anexo I-C, e o total de cada estágio da MSC com a DCA, Anexo I-E, até R$ 1 ou 0,5% do
+valor da DCA, o maior dos dois. Desde 05/12/2026, como no notebook, a conferência só informa (exceção da CFEM
+declarada em RN-VPU-01, RN-VPU-07 e RN-VPU-10): tudo sai, com o campo `conferencia` (`conferido`,
+`divergente` ou `sem referência`). A despesa com e sem fonte CFEM e os percentuais só saem quando a CFEM está
+numa fonte própria (`identificado` ou `receita_sem_despesa`). O ano corrente sai como `provisório`.
 """
 
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from decimal import Decimal
+from typing import Literal
 
+from observatorio.fontes.siconfi_cfem import (
+    COM_POR_HABITANTE,
+    DEPENDEM_DA_FONTE,
+    INDICADOR_RECEITA,
+    INDICADOR_RECEITA_TOTAL,
+    INDICADORES_DESPESA,
+    PERCENTUAL_AREA,
+    PERCENTUAL_DESPESA,
+    PERCENTUAL_EXECUTADA,
+    UNIDADE_PERCENTUAL,
+    percentual,
+)
 from observatorio.modelo.lote import (
     Entrega,
     IdentificacaoCfem,
@@ -32,9 +47,23 @@ from observatorio.modelo.territorios import MUNICIPIOS
 ESTAGIOS = ("empenhada", "liquidada", "paga")
 ZERO = Decimal(0)
 TOLERANCIA_CFEM = (Decimal(1), Decimal("0.005"))  # RN-CFE-24, revisão de 28/11/2026
-SITUACOES_PUBLICADAS = frozenset({"identificado", "receita_sem_despesa"})
+SITUACOES_PUBLICADAS = frozenset({"identificado", "receita_sem_despesa"})  # despesa no próprio município
+SITUACOES_MEDIA = frozenset({"identificado"})  # RN-CFE-24, 05/12/2026: como o notebook
+SITUACOES_MEDIA_RI = frozenset({"identificado", "sem_cfem"})  # demais da RI: sem CFEM entra com zero
 FOCO = frozenset({"1505536", "1502152"})  # Parauapebas e Canaã dos Carajás (RN-TER-13), fora das médias
-GRUPOS = ("mineradores_pa", "demais_ri")
+GRUPOS = (
+    "mineradores_pa",
+    "demais_ri",
+    "produtores_pa",
+    "nao_produtores_pa",
+    "mineradores_br",
+    "produtores_br",
+    "nao_produtores_br",
+)
+GRUPOS_ANM = {"produtor": "produtores_pa", "nao_produtor": "nao_produtores_pa"}
+GRUPOS_ANM_BR = {"produtor": "produtores_br", "nao_produtor": "nao_produtores_br"}
+MINIMO_REPRESENTATIVO = 5  # RN-CFE-24, 30/11/2026: média com menos de 5 municípios leva aviso
+RECEITA_MINIMA = Decimal(1)
 POR_HABITANTE = "_por_habitante"
 UNIDADE_POR_HABITANTE = "BRL nominal por habitante"
 CENTAVO = Decimal("0.01")
@@ -212,8 +241,20 @@ def _dinheiro(valor: Decimal) -> Decimal:
     return valor.quantize(CENTAVO)
 
 
+def _estado(ano: int, lote: LoteDespesa) -> Literal["validado", "provisório"]:
+    """RN-CFE-06 e RN-CFE-24 (05/12/2026): o ano corrente, acumulado até o último mês, é provisório."""
+    return "provisório" if lote.ano_corrente is not None and ano >= lote.ano_corrente else "validado"
+
+
+def _conferencia(diferencas: list[str] | str) -> str:
+    """O resultado da conferência informativa com a DCA (RN-CFE-24, 05/12/2026)."""
+    if isinstance(diferencas, str):
+        return "sem referência"
+    return "divergente" if diferencas else "conferido"
+
+
 def _por_habitante(o: Observacao, populacao: int) -> Observacao:
-    """O mesmo valor dividido pela população do cadastro do SICONFI (RN-IND-12, exceção de 28/11/2026)."""
+    """O mesmo valor dividido pela população (RN-IND-12, exceções de 28/11 e 05/12/2026)."""
     valor = _dinheiro(Decimal(str(o.valor)) / populacao)
     return o.model_copy(
         update={
@@ -221,140 +262,260 @@ def _por_habitante(o: Observacao, populacao: int) -> Observacao:
             "valor": valor,
             "unidade": UNIDADE_POR_HABITANTE,
             "natureza_valor": "zero real" if valor == 0 else "informado",
-            "estado_validacao": "validado",
         }
     )
 
 
-def _media(
-    indicador: str,
-    grupo: str,
-    ano: int,
-    valores: list[Decimal],
-    unidade: str,
-    lote: LoteDespesa,
-    categoria: str | None = None,
-    nome: str | None = None,
-) -> Observacao:
-    """Média simples entre os municípios do grupo, ao centavo (RN-CFE-24, decisão de 28/11/2026)."""
-    valor = _dinheiro(sum(valores, ZERO) / len(valores))
-    return Observacao(
-        indicador=indicador,
-        municipio_id=None,
-        municipio_nome=None,
-        nivel_territorial="grupo",
-        grupo=grupo,
-        ano=ano,
-        mes=None,
-        valor=valor,
-        unidade=unidade,
-        natureza_valor="zero real" if valor == 0 else "informado",
-        estado_validacao="validado",
-        fonte="SICONFI, MSC e DCA dos municípios do grupo (média; conferência: DCA Anexos I-C e I-E)",
-        edicao_fonte=f"média de {len(valores)} município(s)",
-        atualizado_em=lote.coletado_em,
-        versao_tratamento="1.0.0",
-        categoria=categoria,
-        categoria_nome=nome,
-    )
+class _Media:
+    """Os campos comuns das médias de um grupo e ano (RN-CFE-24, 28/11, 30/11 e 05/12/2026)."""
+
+    def __init__(self, grupo: str, ano: int, membros: list[MunicipioComparacao], lote: LoteDespesa) -> None:
+        self.grupo, self.ano, self.lote = grupo, ano, lote
+        self.n = len(membros)
+        conferencias = [
+            _conferencia(_conferir(m.identificacao, m.receita_dca, m.totais_dca, m.funcoes_dca))
+            for m in membros
+        ]
+        self.sem_conferencia = sum(1 for c in conferencias if c != "conferido")
+        meses = Counter(m.identificacao.mes_referencia for m in membros)
+        self.mes = meses.most_common(1)[0][0] if meses else 12
+
+    def aviso(self) -> str | None:
+        if self.n < MINIMO_REPRESENTATIVO:
+            return f"média de {self.n} município(s): pouco representativa (menos de {MINIMO_REPRESENTATIVO})"
+        return None
+
+    def observacao(
+        self,
+        indicador: str,
+        valor: Decimal | None,
+        unidade: str,
+        categoria: str | None = None,
+        nome: str | None = None,
+    ) -> Observacao:
+        valor = None if valor is None else valor.quantize(CENTAVO)
+        return Observacao(
+            indicador=indicador,
+            municipio_id=None,
+            municipio_nome=None,
+            nivel_territorial="grupo",
+            grupo=self.grupo,
+            ano=self.ano,
+            mes=None,
+            valor=valor,
+            unidade=unidade,
+            natureza_valor="ausente" if valor is None else "zero real" if valor == 0 else "informado",
+            estado_validacao=_estado(self.ano, self.lote),
+            fonte="SICONFI, MSC e DCA dos municípios do grupo (média; conferência informativa: DCA Anexos I-C e I-E)",
+            edicao_fonte=f"média de {self.n} município(s)",
+            atualizado_em=self.lote.coletado_em,
+            versao_tratamento="1.1.0",
+            categoria=categoria,
+            categoria_nome=nome,
+            conferencia=(
+                "conferido"
+                if not self.sem_conferencia
+                else f"{self.sem_conferencia} de {self.n} município(s) sem conferência com a DCA"
+            ),
+            municipios_na_media=self.n,
+            aviso=self.aviso(),
+            mes_referencia=self.mes,
+        )
 
 
-def _membro(m: MunicipioComparacao) -> str | None:
-    """Motivo para o município e ano ficar fora das médias; `None` se entra (RN-CFE-24, 28/11/2026)."""
+def _media_simples(valores: list[Decimal]) -> Decimal:
+    return sum(valores, ZERO) / len(valores)
+
+
+def _grupos_do_membro(m: MunicipioComparacao, classe: str | None, brasil: bool = False) -> list[str] | str:
+    """Os grupos em que o município e ano entram, ou o motivo de ficar fora (RN-CFE-24, 05/12/2026).
+
+    Como o notebook: nas médias só entra a situação `identificado`; nos demais da RI também `sem_cfem`, com
+    zero; mineradores, produtores e não produtores exigem receita de CFEM de pelo menos R$ 1. A conferência
+    com a DCA não tira ninguém. Com `brasil` (um ciclo completo da coleta do Brasil), os mesmos critérios valem
+    para os grupos `_br`, de qualquer UF, Pará incluído.
+    """
     if m.municipio_id in FOCO:
         return "Parauapebas e Canaã ficam fora das médias"
-    if m.identificacao.receita_cfem < 1:
-        return "sem receita de CFEM declarada"
-    if m.identificacao.situacao not in SITUACOES_PUBLICADAS:
-        return f"CFEM fora de fonte própria ({m.identificacao.situacao})"
-    diferencas = _conferir(m.identificacao, m.receita_dca, m.totais_dca, m.funcoes_dca)
-    if isinstance(diferencas, str):
-        return diferencas
-    return "diverge da DCA além da tolerância" if diferencas else None
+    situacao, receita = m.identificacao.situacao, m.identificacao.receita_cfem
+    grupos: list[str] = []
+    if m.municipio_id in MUNICIPIOS and situacao in SITUACOES_MEDIA_RI:
+        grupos.append("demais_ri")
+    if situacao in SITUACOES_MEDIA and receita >= RECEITA_MINIMA:
+        if m.uf == "PA":
+            grupos.append("mineradores_pa")
+            if classe in GRUPOS_ANM:
+                grupos.append(GRUPOS_ANM[classe])
+        if brasil:
+            grupos.append("mineradores_br")
+            if classe in GRUPOS_ANM_BR:
+                grupos.append(GRUPOS_ANM_BR[classe])
+    if grupos:
+        return grupos
+    if situacao not in SITUACOES_MEDIA_RI:
+        return f"CFEM fora de fonte própria ou sem despesa ({situacao})"
+    return "sem receita de CFEM declarada"
 
 
 def medias_dos_grupos(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object]]:
-    """RN-CFE-24 (decisão de 28/11/2026): médias dos mineradores do Pará e dos demais municípios da RI.
+    """RN-CFE-24: médias dos mineradores do Pará, dos demais da RI e, com a ANM, de produtores e não produtores.
 
-    Entram os municípios com receita de CFEM declarada, a CFEM em fonte própria e a conferência com a DCA
-    aprovada, sem Parauapebas e Canaã. A média é simples, com zero para quem não tem a categoria; o valor por
-    habitante é a média das razões municipais de quem tem população no cadastro do SICONFI.
+    Revisão de 05/12/2026 (notebook): quem entra segue `_grupos_do_membro`; a média é simples, com zero para
+    quem não tem a categoria; o valor por habitante é a média das razões municipais; os percentuais são a razão
+    das médias. Cada média leva o número de municípios e o aviso abaixo de 5 (30/11/2026). Grupo de produtores
+    ou não produtores sem municípios no ano sai como ausente, com o motivo.
     """
     membros: dict[tuple[str, int], list[MunicipioComparacao]] = defaultdict(list)
     motivos: dict[str, int] = defaultdict(int)
-    for (codigo, ano), m in sorted(lote.comparacao.items()):
-        motivo = _membro(m)
-        if motivo is not None:
-            motivos[motivo] += 1
+    anos: set[int] = set()
+    brasil = bool(lote.comparacao_brasil)
+    todos = {**lote.comparacao_brasil, **lote.comparacao}
+    for (codigo, ano), m in sorted(todos.items()):
+        anos.add(ano)
+        resultado = _grupos_do_membro(m, lote.classes_anm.get((codigo, ano)), brasil)
+        if isinstance(resultado, str):
+            motivos[resultado] += 1
             continue
-        membros[("mineradores_pa", ano)].append(m)
-        if codigo in MUNICIPIOS:
-            membros[("demais_ri", ano)].append(m)
+        for grupo in resultado:
+            membros[(grupo, ano)].append(m)
     saida: list[Observacao] = []
     relatorio: dict[str, dict[str, object]] = {g: {} for g in GRUPOS}
     for (grupo, ano), lista in sorted(membros.items()):
+        media = _Media(grupo, ano, lista, lote)
         com_populacao = [m for m in lista if m.populacao]
         relatorio[grupo][str(ano)] = {
             "municipios": len(lista),
             "com_populacao": len(com_populacao),
             "lista": [m.municipio_id for m in lista],
             "sem_populacao": [m.municipio_id for m in lista if not m.populacao],
+            "sem_conferencia_com_a_dca": media.sem_conferencia,
+            "aviso": media.aviso(),
         }
-        receita = "receita_cfem_declarada"
-        saida.append(
-            _media(receita, grupo, ano, [m.identificacao.receita_cfem for m in lista], "BRL nominal", lote)
-        )
+        receita = _media_simples([m.identificacao.receita_cfem for m in lista])
+        saida.append(media.observacao(INDICADOR_RECEITA, receita, "BRL nominal"))
+        receita_total = _media_simples([m.identificacao.receita_total for m in lista])
+        saida.append(media.observacao(INDICADOR_RECEITA_TOTAL, receita_total, "BRL nominal"))
         if com_populacao:
             razoes = [m.identificacao.receita_cfem / (m.populacao or 1) for m in com_populacao]
-            saida.append(_media(receita + POR_HABITANTE, grupo, ano, razoes, UNIDADE_POR_HABITANTE, lote))
-        chaves = sorted({c for m in lista for c in m.categorias})
-        for estagio, categoria in chaves:
+            saida.append(
+                media.observacao(
+                    INDICADOR_RECEITA + POR_HABITANTE, _media_simples(razoes), UNIDADE_POR_HABITANTE
+                )
+            )
+        for estagio, categoria in sorted({c for m in lista for c in m.categorias}):
             nome = next(
                 m.categorias[(estagio, categoria)][0] for m in lista if (estagio, categoria) in m.categorias
             )
-            for parte in ("cfem", "nao_cfem"):
-                indicador = f"despesa_{parte}_{estagio}"
+            medias_partes: dict[str, Decimal] = {}
+            for parte in ("cfem", "nao_cfem", "total"):
+                indicador = INDICADORES_DESPESA[(estagio, parte)]
                 valores = []
                 for m in lista:
                     _, total, cfem = m.categorias.get((estagio, categoria), (nome, ZERO, ZERO))
-                    valores.append(cfem if parte == "cfem" else total - cfem)
-                saida.append(_media(indicador, grupo, ano, valores, "BRL nominal", lote, categoria, nome))
-                if com_populacao:
+                    valores.append({"cfem": cfem, "nao_cfem": total - cfem, "total": total}[parte])
+                medias_partes[parte] = _media_simples(valores)
+                saida.append(
+                    media.observacao(indicador, medias_partes[parte], "BRL nominal", categoria, nome)
+                )
+                if com_populacao and indicador in COM_POR_HABITANTE:
                     razoes = [
                         v / (m.populacao or 1) for v, m in zip(valores, lista, strict=True) if m.populacao
                     ]
                     saida.append(
-                        _media(
+                        media.observacao(
                             indicador + POR_HABITANTE,
-                            grupo,
-                            ano,
-                            razoes,
+                            _media_simples(razoes),
                             UNIDADE_POR_HABITANTE,
-                            lote,
                             categoria,
                             nome,
                         )
                     )
+            area = percentual(medias_partes["cfem"], medias_partes["total"])
+            if area is not None:
+                saida.append(
+                    media.observacao(PERCENTUAL_AREA[estagio], area, UNIDADE_PERCENTUAL, categoria, nome)
+                )
+            if categoria != "total":
+                continue
+            if area is not None:
+                saida.append(media.observacao(PERCENTUAL_DESPESA[estagio], area, UNIDADE_PERCENTUAL))
+            if (executada := percentual(medias_partes["cfem"], receita)) is not None:
+                saida.append(media.observacao(PERCENTUAL_EXECUTADA[estagio], executada, UNIDADE_PERCENTUAL))
+    if lote.classes_anm:
+        for grupo in (*GRUPOS_ANM.values(), *(GRUPOS_ANM_BR.values() if brasil else ())):
+            for ano in sorted(anos):
+                if (grupo, ano) in membros:
+                    continue
+                vazia = _Media(grupo, ano, [], lote)
+                motivo = "nenhum município do grupo no ano"
+                if ano >= 2023:
+                    motivo += "; desde 2023 a distribuição da ANM só traz a modalidade Produtor (RN-CFE-10)"
+                ausente = vazia.observacao(INDICADOR_RECEITA, None, "BRL nominal")
+                saida.append(ausente.model_copy(update={"aviso": motivo, "conferencia": None}))
+                relatorio[grupo][str(ano)] = {"municipios": 0, "lista": [], "aviso": motivo}
     resumo: dict[str, object] = {
         "municipios_da_uf": len({c for c, _ in lote.comparacao}),
+        "municipios_fora_da_uf": len({c for c, _ in lote.comparacao_brasil}),
+        "medias_do_brasil": "informadas (ciclo completo da coleta do Brasil)"
+        if brasil
+        else "não informadas: sem ciclo completo da coleta do Brasil",
         "grupos": relatorio,
         "fora_das_medias": dict(sorted(motivos.items())),
+        "classificacao_anm": "informada"
+        if lote.classes_anm
+        else "não informada: sem produtores e não produtores",
         "regra": (
             "média simples entre municípios, zero para quem não tem a categoria; por habitante, média das razões "
-            "com a população do cadastro do SICONFI; sem Parauapebas e Canaã (RN-CFE-24, 28/11/2026)"
+            "com a população da DCA (ou do ano mais próximo, ou do cadastro de entes); percentuais como razão das "
+            "médias; só a situação identificado (e sem_cfem nos demais da RI); conferência com a DCA informativa; "
+            "sem Parauapebas e Canaã (RN-CFE-24, 28/11/2026 e 05/12/2026)"
         ),
     }
     return saida, resumo
 
 
+def alertas_fonte_tipica(lote: LoteDespesa) -> list[dict[str, object]]:
+    """Fonte típica da CFEM no ano recebendo receita de outra natureza, como o notebook (05/12/2026).
+
+    A fonte típica é a mais usada como da CFEM entre os municípios do ano; o alerta aponta quem recebe nela mais
+    de R$ 1.000 com menos de 95% de CFEM (pode ser erro de classificação da prefeitura; o valor não conta como
+    CFEM). Só informa.
+    """
+    identificacoes = {
+        **{chave: m.identificacao for chave, m in lote.comparacao.items()},
+        **lote.identificacao_cfem,
+    }
+    saida: list[dict[str, object]] = []
+    for ano in sorted({a for _, a in identificacoes}):
+        do_ano = {c: i for (c, a), i in identificacoes.items() if a == ano}
+        contagem = Counter(f for i in do_ano.values() for f in i.fontes)
+        if not contagem:
+            continue
+        tipica = contagem.most_common(1)[0][0]
+        for codigo, ident in sorted(do_ano.items()):
+            total, cfem = ident.receitas_por_fonte.get(tipica, (ZERO, ZERO))
+            if total > 1000 and cfem < Decimal("0.95") * total:
+                saida.append(
+                    {
+                        "municipio_id": codigo,
+                        "ano": ano,
+                        "fonte_tipica_cfem": tipica,
+                        "receita_na_fonte": str(total),
+                        "dessa_receita_cfem": str(cfem),
+                    }
+                )
+    return saida
+
+
 def conferir_cfem(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object]]:
-    """RN-CFE-24 (revisão de 28/11/2026): o que sai da CFEM declarada e a parte dela no relatório."""
+    """RN-CFE-24 (revisões de 28/11 e 05/12/2026): o que sai da CFEM declarada e a parte dela no relatório."""
     por_chave: dict[tuple[str, int], list[Observacao]] = defaultdict(list)
     for o in lote.cfem:
         assert o.municipio_id is not None
         por_chave[(o.municipio_id, o.ano)].append(o)
     aprovadas: list[Observacao] = []
     conferidos: list[str] = []
+    nao_conferidos: list[dict[str, object]] = []
     so_receita: list[str] = []
     fora: list[dict[str, object]] = []
     identificacao: dict[str, dict[str, object]] = {}
@@ -368,36 +529,46 @@ def conferir_cfem(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object
             "receita_dca": None if receita_dca is None else str(receita_dca.valor),
             "contas_dca": [] if receita_dca is None else list(receita_dca.contas),
             "cobertura": None if ident.cobertura is None else str(ident.cobertura),
+            "mes_referencia": ident.mes_referencia,
         }
         diferencas = _diferencas_cfem(lote, ident)
-        if isinstance(diferencas, str) or diferencas:
-            fora.append(
-                {"chave": rotulo, "motivo": diferencas}
+        conferencia = _conferencia(diferencas)
+        if conferencia == "conferido":
+            conferidos.append(rotulo)
+        else:
+            nao_conferidos.append(
+                {"chave": rotulo, "conferencia": conferencia, "motivo": diferencas}
                 if isinstance(diferencas, str)
                 else {
                     "chave": rotulo,
+                    "conferencia": conferencia,
                     "motivo": f"diverge da DCA em {len(diferencas)} valor(es) além da tolerância",
                     "diferencas": diferencas,
                 }
             )
-            continue
         observacoes = por_chave.get(chave, [])
-        publicadas = [o for o in observacoes if o.indicador == "receita_cfem_declarada"]
-        if ident.situacao in SITUACOES_PUBLICADAS:
-            publicadas = observacoes
-            conferidos.append(rotulo)
-        else:
+        publicadas = observacoes
+        if ident.situacao not in SITUACOES_PUBLICADAS:
+            publicadas = [o for o in observacoes if o.indicador not in DEPENDEM_DA_FONTE]
             so_receita.append(rotulo)
             fora.append(
                 {
                     "chave": rotulo,
-                    "motivo": f"despesa com fonte CFEM não publicada: situação {ident.situacao}",
+                    "motivo": f"despesa com fonte CFEM e percentuais não publicados: situação {ident.situacao}",
                 }
             )
-        aprovadas.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in publicadas)
-        dados = lote.comparacao.get(chave)
-        if dados is not None and dados.populacao:
-            aprovadas.extend(_por_habitante(o, dados.populacao) for o in publicadas)
+        marcadas = [
+            o.model_copy(update={"estado_validacao": _estado(chave[1], lote), "conferencia": conferencia})
+            for o in publicadas
+        ]
+        aprovadas.extend(marcadas)
+        populacao = lote.populacao_cfem.get(chave)
+        if populacao is None and (dados := lote.comparacao.get(chave)) is not None:
+            populacao = dados.populacao
+        if populacao:
+            aprovadas.extend(
+                _por_habitante(o, populacao) for o in marcadas if o.indicador in COM_POR_HABITANTE
+            )
     medias, relatorio_comparacao = medias_dos_grupos(lote)
     aprovadas.extend(medias)
     situacoes: dict[str, int] = defaultdict(int)
@@ -407,14 +578,18 @@ def conferir_cfem(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object
         "municipio_anos": len(lote.identificacao_cfem),
         "situacoes": dict(sorted(situacoes.items())),
         "conferidos": conferidos,
+        "nao_conferidos": nao_conferidos,
         "so_receita": so_receita,
         "fora_da_publicacao": fora,
         "identificacao": identificacao,
         "comparacao": relatorio_comparacao,
+        "dicionario_cfem": lote.dicionario_cfem,
         "alertas_natureza": {
             f"{c}:{a}": list(alertas) for (c, a), alertas in sorted(lote.alertas_natureza.items())
         },
+        "alertas_fonte_tipica": alertas_fonte_tipica(lote),
         "tolerancia": "até R$ 1 ou 0,5% do valor da DCA, o maior dos dois (RN-CFE-24, revisão de 28/11/2026)",
+        "conferencia": "informativa: não tira valor da publicação (RN-CFE-24, 05/12/2026)",
     }
     return aprovadas, relatorio
 
