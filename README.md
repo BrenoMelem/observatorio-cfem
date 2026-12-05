@@ -16,6 +16,7 @@ O produto começa em `backend/`, com a estrutura do ADR-013 e uma API de leitura
 - `docs/regras-de-negocio/fontes/pesquisa-observatorio-cfem/`: relatório de viabilidade, fontes, bibliografia e pacote LaTeX.
 - `scripts/`: o laboratório, em Python com [uv](https://docs.astral.sh/uv/): coletas e sondas de teste, protótipo local da API, notebook e testes. Não é o produto. Veja o [mapa em scripts/README.md](scripts/README.md).
 - `backend/`: o produto, pacote `observatorio` (modelo, fontes, validação, publicação e API), separado do laboratório. Veja [estrutura e como executar](backend/README.md).
+- `frontend/`: o portal (React, TypeScript e Vite; ADR-019, proposto), incorporado em 04/12/2026. Ainda usa os dados do protótipo e não lê a API; o que falta está em [pendencias-implementacao-adr-019.md](docs/adr/pendencias-implementacao-adr-019.md). Veja [como executar](frontend/README.md).
 - `docker-compose.yml`: ambiente provisório com a API e o PostgreSQL (ADR-015, ADR-016).
 - `data/`: referências versionadas (população do IBGE por ano; arrecadação da CFEM por município e mês e totais nacionais da ANM, com as capturas em `evidencias-anm/`) e o manifesto de indicadores.
 - `docs/guias/` e `docs/registros/`: como rodar as coletas (do produto e do laboratório) e o que cada execução encontrou, por data.
@@ -34,7 +35,7 @@ As fontes públicas, seus formatos, limitações e referências estão documenta
 
 ## Situação
 
-Em 26/11/2026, o produto (`backend/`) publica a arrecadação da CFEM e a despesa por função do SICONFI, com coletas no GitHub Actions; a API ainda não tem hospedagem pública. A definição final de requisitos e o plano de produção ainda precisam ser aprovados.
+Em 26/11/2026, o produto (`backend/`) publica a arrecadação da CFEM e a despesa por função do SICONFI, com coletas no GitHub Actions; a API ainda não tem hospedagem pública. Desde 04/12/2026 o front-end está em `frontend/`, ainda sem integração com a API. A definição final de requisitos e o plano de produção ainda precisam ser aprovados.
 
 ## Protótipo local e pendências
 

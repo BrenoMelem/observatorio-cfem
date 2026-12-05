@@ -1,6 +1,6 @@
 # Documentação
 
-A documentação, em especial as regras de negócio, é a parte central do repositório; o produto está em `backend/`. Esta página diz o que há em cada pasta e por onde começar.
+A documentação, em especial as regras de negócio, é a parte central do repositório; o produto está em `backend/` e, o front-end, em `frontend/`. Esta página diz o que há em cada pasta e por onde começar.
 
 ## Por onde começar
 
@@ -21,6 +21,7 @@ A documentação, em especial as regras de negócio, é a parte central do repos
 | Rodar o pipeline dos preços de ferro e cobre (Pink Sheet) | [guias/pipeline-pinksheet.md](guias/pipeline-pinksheet.md) |
 | Rodar o pipeline do PIB municipal (IBGE SIDRA) | [guias/pipeline-pib.md](guias/pipeline-pib.md) |
 | Ver o contrato da API do produto (para o front) | [api/openapi-producao.yaml](api/openapi-producao.yaml) |
+| Rodar o front-end e ver o que falta nele | [../frontend/README.md](../frontend/README.md) e [adr/pendencias-implementacao-adr-019.md](adr/pendencias-implementacao-adr-019.md) |
 | Ver as rotas do protótipo do laboratório | [api/openapi.yaml](api/openapi.yaml) |
 
 ## Pastas
