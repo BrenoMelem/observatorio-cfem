@@ -15,6 +15,10 @@ Decisões do mantenedor de 15/11, 20/11 e 05/12/2026 (RN-ENT-12, exceção 3):
   a bruta e o ICMS; Anexo 1, até o bimestre, para a líquida e o investimento pago) e, sem RREO, de 2019 em
   diante, a MSC de dezembro.
 
+Decisão de 06/12/2026 (RN-ENT-12): o investimento como proporção da despesa total é o investimento pago
+dividido pela despesa paga total exceto intraorçamentárias (despesas correntes mais de capital), as duas da DCA,
+Anexo I-D. `investimento_e_despesa` extrai o par; o percentual e as médias são da validação.
+
 Este módulo só extrai os valores e as referências; a marca da conferência é da validação.
 """
 
@@ -42,6 +46,8 @@ FONTES = {
     INDICADOR_INVESTIMENTO: "SICONFI, DCA Anexo I-D (conferência informativa: RREO Anexo 1 ou MSC)",
 }
 AVISO_TROCA = "mudança na classificação contábil do Tesouro"
+INDICADOR_PERCENTUAL_INVESTIMENTO = "percentual_investimento_na_despesa"  # RN-ENT-12, 06/12/2026
+DESPESAS_TOTAIS = ("DO3.0.00.00.00.00", "DO4.0.00.00.00.00")  # correntes e de capital, sem intraorçamentárias
 
 COLUNAS_BRUTA = ("Receitas Brutas Realizadas", "Receitas Realizadas")  # a segunda só em 2013
 COLUNA_FUNDEB = "Deduções - FUNDEB"
@@ -186,6 +192,20 @@ def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -
         "sem DCA Anexo I-D na API" if not id_ else f"sem a linha {CODIGO_INVESTIMENTO[2:]} na DCA Anexo I-D",
     )
     return ValoresDca(valores, ausentes)
+
+
+def investimento_e_despesa(id_: list[dict[str, Any]]) -> tuple[Decimal, Decimal] | None:
+    """RN-ENT-12 (06/12/2026): investimento pago e despesa paga total sem intraorçamentárias da DCA, Anexo I-D.
+
+    A despesa total é a soma das despesas correntes (3.0) e de capital (4.0); em Piçarra 2024 e em Parauapebas
+    2013, 2017 e 2024 ela é igual ao "Total Geral da Despesa" do anexo. Sem uma das três linhas, ou com linhas
+    repetidas de valores diferentes, não há par (ausente, nunca zero; RN-MOD-10).
+    """
+    investimento = _unico(id_, CODIGO_INVESTIMENTO, (COLUNA_PAGA,))
+    partes = [_unico(id_, codigo, (COLUNA_PAGA,)) for codigo in DESPESAS_TOTAIS]
+    if not isinstance(investimento, Decimal) or not all(isinstance(p, Decimal) for p in partes):
+        return None
+    return investimento, sum((p for p in partes if isinstance(p, Decimal)), Decimal(0))
 
 
 def _linha_rreo(itens: list[dict[str, Any]], contas: frozenset[str], coluna: str) -> Decimal | None:

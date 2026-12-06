@@ -1,7 +1,7 @@
 # Coleta em partes os municípios de fora do Pará para as médias do Brasil da CFEM declarada (RN-CFE-24,
 # decisões de 30/11 e 05/12/2026): mineradores, produtores e não produtores do Brasil (grupos _br).
 # Um ciclo por mês, na Release cache-siconfi-brasil-AAAA-MM (escolha de implementação de 05/12/2026): cada
-# execução diária baixa o estado do ciclo, avança até 4 h (triagem pela DCA I-C de todos os municípios, depois a
+# execução diária baixa o estado do ciclo, avança até 4 h (triagem pela DCA I-C e I-D de todos os municípios, depois a
 # MSC e a DCA I-E de quem declarou CFEM) e regrava o estado na mesma Release. Ciclo completo do mês não é
 # refeito; ao completar, dispara coletar-siconfi.yml, que passa a publicar as médias _br com esse ciclo.
 # Falha abre uma issue, ou comenta na aberta. Guia: docs/guias/pipeline-siconfi.md.

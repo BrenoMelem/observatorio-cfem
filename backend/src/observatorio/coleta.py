@@ -52,6 +52,7 @@ INDICADORES_SICONFI = (
     frozenset(siconfi.INDICADORES.values())
     | siconfi_cfem.INDICADORES
     | frozenset(siconfi_receitas.INDICADORES)
+    | {siconfi_receitas.INDICADOR_PERCENTUAL_INVESTIMENTO}
 )
 
 
@@ -205,8 +206,10 @@ def executar_siconfi(
     try:
         anterior = _relatorio_publicado(configuracao.publicado_dir, "qualidade-siconfi.json")
         brasil, resumo_brasil = siconfi_brasil.carregar(cache_brasil) if cache_brasil else ({}, None)
+        investimento_brasil = siconfi_brasil.carregar_investimento(cache_brasil) if cache_brasil else {}
         filtro_brasil = (
-            f"ciclo {resumo_brasil['ciclo']}, {len(brasil)} município-anos, SHA-256 {resumo_brasil['sha256']}"
+            f"ciclo {resumo_brasil['ciclo']}, {len(brasil)} município-anos, SHA-256 {resumo_brasil['sha256']}; "
+            f"investimento de {len(investimento_brasil)} município-anos"
             if resumo_brasil
             else "não informado: sem médias do Brasil"
         )
@@ -233,7 +236,10 @@ def executar_siconfi(
                 pasta_bruta, buscar, anos, entregas=entregas, distribuicao_anm=distribuicao_anm
             )
             lote = replace(
-                lote, comparacao_brasil=brasil, filtros={**lote.filtros, "cache_brasil": filtro_brasil}
+                lote,
+                comparacao_brasil=brasil,
+                investimento_brasil=investimento_brasil,
+                filtros={**lote.filtros, "cache_brasil": filtro_brasil},
             )
             resultado = validacao_siconfi.validar(lote, anterior)
             relatorio.update(resultado.relatorio)

@@ -39,6 +39,8 @@ def _api(falha_ic: bool = False) -> siconfi.Buscar:
         ):
             if rota == "msc_orcamentaria":
                 nome = "msc.json"
+            elif consulta.get("no_anexo") == "DCA-Anexo I-D":
+                nome = "dca-id.json"
             elif consulta.get("no_anexo") == "DCA-Anexo I-C":
                 if falha_ic:
                     raise ValueError("SICONFI inacessível (teste)")
@@ -122,3 +124,17 @@ def test_linha_de_comando_do_brasil(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         coleta.main()
     resumo = coleta.executar_siconfi_brasil(tmp_path / "brasil", 0, _api())
     assert resumo["situacao"] == "em_andamento"
+
+
+def test_triagem_guarda_o_investimento_e_ciclo_antigo_recomeca(tmp_path: Path) -> None:
+    """RN-ENT-12 (06/12/2026): a triagem guarda o investimento pago e a despesa paga total da DCA I-D; um
+    ciclo gravado antes disso (versão 1) recomeça, porque não tem o Anexo I-D."""
+    estado = tmp_path / "brasil"
+    assert siconfi_brasil.avancar(estado, _api(), prazo=600, agora=AGORA, ritmo=0)["situacao"] == "completo"
+    investimento = siconfi_brasil.carregar_investimento(estado)
+    assert investimento == {(MG, 2024): (Decimal("19713458.43"), Decimal("114701495.15"))}
+    progresso = json.loads((estado / siconfi_brasil.ESTADO).read_text(encoding="utf-8"))
+    progresso["versao"] = 1
+    (estado / siconfi_brasil.ESTADO).write_text(json.dumps(progresso), encoding="utf-8")
+    novo = siconfi_brasil.avancar(estado, _api(), prazo=0, agora=AGORA, ritmo=0)
+    assert novo["situacao"] == "em_andamento" and novo["triados"] == 0

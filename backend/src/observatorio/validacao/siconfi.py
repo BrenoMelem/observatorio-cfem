@@ -20,7 +20,7 @@ da referência, o maior dos dois, mas a conferência só informa: tudo sai, com 
 
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from typing import Literal
 
@@ -36,6 +36,7 @@ from observatorio.fontes.siconfi_cfem import (
     UNIDADE_PERCENTUAL,
     percentual,
 )
+from observatorio.fontes.siconfi_receitas import INDICADOR_INVESTIMENTO, INDICADOR_PERCENTUAL_INVESTIMENTO
 from observatorio.modelo.lote import (
     Entrega,
     IdentificacaoCfem,
@@ -671,6 +672,125 @@ def conferir_receitas(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, ob
     return saida, relatorio
 
 
+GRUPOS_TODOS = {"municipios_pa": "PA", "municipios_br": None}  # RN-ENT-12, 06/12/2026: todos com DCA I-D
+FONTE_PERCENTUAL = "SICONFI, DCA Anexo I-D (investimento pago ÷ despesa paga total sem intraorçamentárias)"
+PRIMEIRO_ANO_MEDIAS_INVESTIMENTO = 2019  # RN-ENT-12, 06/12/2026: médias do Pará e do Brasil desde 2019
+
+
+def _observacao_percentual(
+    lote: LoteDespesa,
+    ano: int,
+    valor: Decimal,
+    nivel: Literal["município", "RI", "grupo"],
+    codigo: str | None = None,
+    grupo: str | None = None,
+    n: int | None = None,
+    conferencia: str | None = None,
+) -> Observacao:
+    aviso = None
+    if nivel == "grupo" and n is not None and n < MINIMO_REPRESENTATIVO:
+        aviso = f"média de {n} município(s): pouco representativa (menos de {MINIMO_REPRESENTATIVO})"
+    return Observacao(
+        indicador=INDICADOR_PERCENTUAL_INVESTIMENTO,
+        municipio_id=codigo,
+        municipio_nome=MUNICIPIOS[codigo] if codigo else None,
+        nivel_territorial=nivel,
+        grupo=grupo,
+        ano=ano,
+        mes=None,
+        valor=valor,
+        unidade=UNIDADE_PERCENTUAL,
+        natureza_valor="zero real" if valor == 0 else "informado",
+        estado_validacao="validado",
+        fonte=FONTE_PERCENTUAL if nivel == "município" else f"{FONTE_PERCENTUAL}; razão das médias",
+        edicao_fonte=None if n is None else f"média de {n} município(s)",
+        atualizado_em=lote.coletado_em,
+        versao_tratamento="1.0.0",
+        conferencia=conferencia,
+        municipios_na_media=n if nivel == "grupo" else None,
+        aviso=aviso,
+    )
+
+
+def percentual_investimento(
+    lote: LoteDespesa, receitas: list[Observacao], grupos: Mapping[str, object]
+) -> tuple[list[Observacao], dict[str, object]]:
+    """RN-ENT-12 (06/12/2026): investimento pago ÷ despesa paga total sem intraorçamentárias, em %.
+
+    Para os 12, desde 2013, com a marca de conferência do investimento pago. Para a RI, a razão regional
+    (soma sobre soma, RN-MOD-18), só no ano em que os 12 têm o par. Para os grupos (desde 2019): os da
+    comparação da CFEM, com os mesmos membros (`grupos`, do relatório das médias), e todos os municípios do
+    Pará e do Brasil com a DCA I-D; o percentual do grupo é a média do investimento sobre a média da despesa
+    (razão das médias), com o número de municípios e o aviso abaixo de 5.
+    """
+    pares = {**lote.investimento_brasil, **lote.investimento_despesa}
+    marcas = {
+        (o.municipio_id, o.ano): o.conferencia for o in receitas if o.indicador == INDICADOR_INVESTIMENTO
+    }
+    saida: list[Observacao] = []
+    ri_incompleta: list[int] = []
+    for (codigo, ano), (investimento, despesa) in sorted(lote.investimento_despesa.items()):
+        if codigo in MUNICIPIOS and (valor := percentual(investimento, despesa)) is not None:
+            saida.append(
+                _observacao_percentual(
+                    lote, ano, valor, "município", codigo, conferencia=marcas.get((codigo, ano))
+                )
+            )
+    for ano in sorted({a for c, a in lote.investimento_despesa if c in MUNICIPIOS}):
+        da_ri = [lote.investimento_despesa.get((c, ano)) for c in MUNICIPIOS]
+        if any(par is None for par in da_ri):
+            ri_incompleta.append(ano)
+            continue
+        soma_inv = sum((par[0] for par in da_ri if par), ZERO)
+        soma_desp = sum((par[1] for par in da_ri if par), ZERO)
+        if (valor := percentual(soma_inv, soma_desp)) is not None:
+            saida.append(_observacao_percentual(lote, ano, valor, "RI"))
+    membros: dict[tuple[str, int], list[str]] = {}
+    for grupo, por_ano in grupos.items():
+        if not isinstance(por_ano, dict):
+            continue
+        for ano, dados in por_ano.items():
+            if isinstance(dados, dict) and isinstance(lista := dados.get("lista"), list) and lista:
+                membros[(grupo, int(ano))] = [str(c) for c in lista]
+    anos_medias = {a for _, a in pares if a >= PRIMEIRO_ANO_MEDIAS_INVESTIMENTO}
+    uf = {c: "PA" for c, _ in lote.investimento_despesa}
+    for grupo, so_uf in GRUPOS_TODOS.items():
+        if so_uf is None and not lote.investimento_brasil:
+            continue  # sem ciclo completo da coleta do Brasil
+        for ano in anos_medias:
+            membros[(grupo, ano)] = sorted(
+                c for c, a in pares if a == ano and (so_uf is None or uf.get(c) == so_uf)
+            )
+    relatorio: dict[str, dict[str, object]] = defaultdict(dict)
+    for (grupo, ano), lista in sorted(membros.items()):
+        if ano < PRIMEIRO_ANO_MEDIAS_INVESTIMENTO:
+            continue
+        com_par = [pares[(c, ano)] for c in lista if (c, ano) in pares]
+        relatorio[grupo][str(ano)] = {
+            "municipios": len(com_par),
+            "sem_dca_anexo_id": sorted(c for c in lista if (c, ano) not in pares),
+        }
+        if not com_par:
+            continue
+        media_inv = _media_simples([p[0] for p in com_par])
+        media_desp = _media_simples([p[1] for p in com_par])
+        if (valor := percentual(media_inv, media_desp)) is not None:
+            saida.append(_observacao_percentual(lote, ano, valor, "grupo", grupo=grupo, n=len(com_par)))
+    resumo: dict[str, object] = {
+        "regra": (
+            "RN-ENT-12 (06/12/2026): investimento pago ÷ despesa paga total sem intraorçamentárias (DCA Anexo "
+            "I-D); RI pela soma sobre soma (RN-MOD-18); grupos pela razão das médias, desde 2019"
+        ),
+        "municipios": sum(1 for o in saida if o.nivel_territorial == "município"),
+        "ri_incompleta": ri_incompleta,
+        "medias_do_brasil": "informadas"
+        if lote.investimento_brasil
+        else "não informadas: sem ciclo completo",
+        "grupos": dict(relatorio),
+    }
+    return saida, resumo
+
+
 def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Resultado:
     """RN-FNT-04, RN-VPU-07/12: só sai o município-exercício-estágio que coincide com a referência."""
     erros: list[str] = []
@@ -730,6 +850,13 @@ def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Res
     aprovadas.extend(aprovadas_cfem)
     aprovadas_receitas, relatorio_receitas = conferir_receitas(lote)
     aprovadas.extend(aprovadas_receitas)
+    comparacao = relatorio_cfem.get("comparacao")
+    grupos_cfem = comparacao.get("grupos") if isinstance(comparacao, dict) else None
+    aprovadas_percentual, relatorio_percentual = percentual_investimento(
+        lote, aprovadas_receitas, grupos_cfem if isinstance(grupos_cfem, dict) else {}
+    )
+    aprovadas.extend(aprovadas_percentual)
+    relatorio_receitas["percentual_investimento"] = relatorio_percentual
     presentes = {(o.municipio_id, o.ano) for o in lote.observacoes}
     anos_com_dado = sorted({ano for _, ano in presentes})
     resumo: dict[str, dict[str, int]] = {}

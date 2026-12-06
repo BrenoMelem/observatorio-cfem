@@ -5,6 +5,7 @@ bimestre, Anexos 1 e 3, e a MSC de dezembro, que em 05/12/2026 coincidiram ao ce
 """
 
 import json
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from fastapi.testclient import TestClient
 from test_siconfi import ANO, COLUNAS_ESPERADAS, ENTE, FIXTURES, coletar
 
 from observatorio.fontes import siconfi_receitas as receitas
+from observatorio.modelo.territorios import MUNICIPIOS
 from observatorio.validacao import siconfi as validacao
 
 ESPERADOS = {
@@ -174,3 +176,51 @@ def test_api_serve_conta_contabil_e_conferencia(
     cabecalho = csv.splitlines()[0].split(";")
     linha = next(c.split(";") for c in csv.splitlines() if c.startswith(receitas.INDICADOR_ICMS + ";"))
     assert linha[cabecalho.index("conta_contabil")] == "1.7.2.1.50.0.0"
+
+
+PERCENTUAL = receitas.INDICADOR_PERCENTUAL_INVESTIMENTO
+
+
+def test_investimento_como_proporcao_da_despesa_amostra_real(tmp_path: Path) -> None:
+    """RN-ENT-12 (06/12/2026): investimento pago ÷ despesa paga total sem intra (DCA I-D), Piçarra 2024."""
+    id_ = json.loads((FIXTURES / "dca-id.json").read_text(encoding="utf-8"))["items"]
+    assert receitas.investimento_e_despesa(id_) == (Decimal("19713458.43"), Decimal("114701495.15"))
+    assert receitas.investimento_e_despesa([i for i in id_ if i["cod_conta"] != "DO3.0.00.00.00.00"]) is None
+    resultado = validacao.validar(coletar(tmp_path))
+    percentuais = [o for o in resultado.observacoes if o.indicador == PERCENTUAL]
+    municipio = next(o for o in percentuais if o.nivel_territorial == "município")
+    assert (municipio.municipio_id, municipio.ano, municipio.valor) == (ENTE, ANO, Decimal("17.19"))
+    assert municipio.unidade == "%" and municipio.conferencia == "conferido"
+    # Só Piçarra tem a DCA I-D na API falsa: a RI fica de fora no ano, e as médias têm 1 município, com aviso.
+    relatorio = resultado.relatorio["receitas"]
+    assert isinstance(relatorio, dict)
+    assert ANO in relatorio["percentual_investimento"]["ri_incompleta"]
+    grupos = {o.grupo: o for o in percentuais if o.nivel_territorial == "grupo"}
+    assert {"municipios_pa", "mineradores_pa"} <= grupos.keys() and "municipios_br" not in grupos
+    assert grupos["municipios_pa"].municipios_na_media == 1 and grupos["municipios_pa"].aviso
+
+
+def test_ri_soma_sobre_soma_e_grupos_pela_razao_das_medias(tmp_path: Path) -> None:
+    """RN-ENT-12 (06/12/2026) e RN-MOD-18: a RI é soma sobre soma; o grupo, média do investimento sobre média
+    da despesa (não a média dos percentuais); `municipios_br` inclui o Pará e só sai com a coleta do Brasil."""
+    lote = coletar(tmp_path)
+    doze = {(c, 2020): (Decimal(10), Decimal(100)) for c in MUNICIPIOS}
+    doze["1505536", 2020] = (Decimal(90), Decimal(100))  # Parauapebas: 90%
+    fora = {("1500107", 2020): (Decimal(1), Decimal(1000))}  # Abaetetuba (PA, fora da RI): 0,1%
+    brasil = {("3100104", 2020): (Decimal(500), Decimal(1000))}  # Minas Gerais: 50%
+    sem_brasil = replace(lote, investimento_despesa={**doze, **fora})
+    observacoes, _ = validacao.percentual_investimento(sem_brasil, [], {})
+    ri = next(o for o in observacoes if o.nivel_territorial == "RI" and o.ano == 2020)
+    assert ri.valor == Decimal("16.67")  # (11 × 10 + 90) ÷ 1.200
+    medias = {o.grupo: o for o in observacoes if o.nivel_territorial == "grupo" and o.ano == 2020}
+    assert (
+        medias["municipios_pa"].valor == Decimal("9.14") and medias["municipios_pa"].municipios_na_media == 13
+    )
+    assert "municipios_br" not in medias
+    com_brasil = replace(sem_brasil, investimento_brasil=brasil)
+    grupos_cfem = {"mineradores_br": {"2020": {"lista": ["1504208", "3100104"]}}}
+    observacoes, _ = validacao.percentual_investimento(com_brasil, [], grupos_cfem)
+    medias = {o.grupo: o for o in observacoes if o.nivel_territorial == "grupo" and o.ano == 2020}
+    assert medias["municipios_br"].municipios_na_media == 14
+    assert medias["mineradores_br"].valor == Decimal("46.36")  # (10 + 500) ÷ 2 sobre (100 + 1.000) ÷ 2
+    assert medias["mineradores_br"].aviso  # 2 municípios: menos de 5

@@ -144,7 +144,10 @@ class LoteDespesa:
 
     Receita corrente, cota-parte do ICMS e investimento (RN-ENT-12, 05/12/2026): `receitas` traz os valores
     da DCA, Anexos I-C e I-D, ainda `provisório`; `referencias_receitas`, o RREO ou a MSC de cada município,
-    ano e indicador; `ausencias_receitas`, o motivo de cada valor que a DCA não deu.
+    ano e indicador; `ausencias_receitas`, o motivo de cada valor que a DCA não deu. Para o investimento como
+    proporção da despesa (06/12/2026): `investimento_despesa`, o par (investimento pago, despesa paga total sem
+    intraorçamentárias) da DCA, Anexo I-D, dos 12 desde 2013 e dos demais municípios do Pará desde 2019; e
+    `investimento_brasil`, o mesmo par dos municípios de fora do Pará, de um ciclo completo da coleta do Brasil.
     """
 
     observacoes: tuple[Observacao, ...]
@@ -173,6 +176,8 @@ class LoteDespesa:
     receitas: tuple[Observacao, ...] = ()
     referencias_receitas: dict[tuple[str, int, str], ReferenciaReceita] = field(default_factory=dict)
     ausencias_receitas: dict[tuple[str, int, str], str] = field(default_factory=dict)
+    investimento_despesa: dict[tuple[str, int], tuple[Decimal, Decimal]] = field(default_factory=dict)
+    investimento_brasil: dict[tuple[str, int], tuple[Decimal, Decimal]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
