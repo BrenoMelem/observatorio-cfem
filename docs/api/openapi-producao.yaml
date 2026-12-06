@@ -109,8 +109,8 @@ paths:
               schema:
                 type: string
               example: |
-                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;metodo;limitacoes
-                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;…;…
+                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;metodo;limitacoes
+                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;…;…
         '404':
           description: Dimensão desconhecida.
           content:
@@ -479,7 +479,8 @@ components:
           - type: 'null'
           title: Aviso
           description: 'Aviso de leitura do valor: média com menos de 5 municípios, pouco representativa (RN-CFE-24,
-            30/11/2026), ou o motivo de uma média ausente.'
+            30/11/2026), o motivo de uma média ausente ou, no ano em que o código da conta muda, a mudança na classificação
+            contábil do Tesouro (RN-ENT-12).'
         mes_referencia:
           anyOf:
           - type: integer
@@ -489,6 +490,16 @@ components:
             num ano encerrado sem a MSC de dezembro, novembro ou outubro (RN-CFE-24, decisão de 05/12/2026).'
           examples:
           - 9
+        conta_contabil:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Conta Contabil
+          description: 'Código da conta da fonte usado no ano, quando o código muda ao longo da série (RN-ENT-12,
+            decisão de 20/11/2026): na receita corrente, na cota-parte do ICMS e no investimento, o código da DCA,
+            por exemplo `1.7.2.1.50.0.0`. O ano da troca leva o `aviso` da mudança na classificação contábil.'
+          examples:
+          - 1.7.2.1.50.0.0
       additionalProperties: false
       type: object
       required:

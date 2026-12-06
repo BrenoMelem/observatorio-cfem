@@ -112,7 +112,8 @@ class Observacao(BaseModel):
         default=None,
         description=(
             "Aviso de leitura do valor: média com menos de 5 municípios, pouco representativa (RN-CFE-24, "
-            "30/11/2026), ou o motivo de uma média ausente."
+            "30/11/2026), o motivo de uma média ausente ou, no ano em que o código da conta muda, a mudança na "
+            "classificação contábil do Tesouro (RN-ENT-12)."
         ),
     )
     mes_referencia: int | None = Field(
@@ -122,6 +123,15 @@ class Observacao(BaseModel):
             "encerrado sem a MSC de dezembro, novembro ou outubro (RN-CFE-24, decisão de 05/12/2026)."
         ),
         examples=[9],
+    )
+    conta_contabil: str | None = Field(
+        default=None,
+        description=(
+            "Código da conta da fonte usado no ano, quando o código muda ao longo da série (RN-ENT-12, decisão "
+            "de 20/11/2026): na receita corrente, na cota-parte do ICMS e no investimento, o código da DCA, por "
+            "exemplo `1.7.2.1.50.0.0`. O ano da troca leva o `aviso` da mudança na classificação contábil."
+        ),
+        examples=["1.7.2.1.50.0.0"],
     )
 
     @model_validator(mode="after")

@@ -70,6 +70,10 @@ DIMENSOES = {
         "percentual_cfem_executada_empenhada",
         "percentual_cfem_executada_liquidada",
         "percentual_cfem_executada_paga",
+        "receita_corrente_bruta",
+        "receita_corrente_liquida_fundeb",
+        "cota_parte_icms",
+        "investimento_pago",
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -115,6 +119,15 @@ MOTIVOS = {
         )
     },
     **{
+        indicador: "Receitas e investimento da DCA do SICONFI sem publicação homologada nesta camada (RN-ENT-12)."
+        for indicador in (
+            "receita_corrente_bruta",
+            "receita_corrente_liquida_fundeb",
+            "cota_parte_icms",
+            "investimento_pago",
+        )
+    },
+    **{
         indicador: "PIB dos Municípios do SIDRA sem publicação homologada nesta camada (RN-FNT-02)."
         for indicador in (
             "pib_municipal",
@@ -127,14 +140,17 @@ MOTIVOS = {
         )
     },
 }
+RECEITAS_DCA = frozenset(
+    {"receita_corrente_bruta", "receita_corrente_liquida_fundeb", "cota_parte_icms", "investimento_pago"}
+)
 LACUNAS = {
     "social": [
         "Censo, emprego, educação, saúde, pobreza, segurança, moradia e saneamento: sem publicação homologada nesta camada."
     ],
     "economica": [
         (
-            "Receita corrente, cota-parte do ICMS, investimentos e distribuição recebida: sem publicação homologada "
-            "nesta camada."
+            "Distribuição recebida: sem publicação homologada nesta camada. Receita corrente, cota-parte do ICMS e "
+            "investimento: o ano corrente fica ausente até a DCA (RN-ENT-12)."
         ),
         (
             "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
@@ -292,6 +308,14 @@ def consultar(
             "médias (mineradores, produtores e não produtores do Pará e, com a coleta do Brasil completa, do "
             "Brasil, grupos `_br`; demais municípios da RI; sempre sem Parauapebas e Canaã), com "
             "`municipios_na_media` e `aviso` abaixo de 5 municípios; o filtro de município não as esconde."
+        )
+    if any(o.indicador in RECEITAS_DCA for o in todas):
+        notas.append(
+            "Receita corrente (bruta e líquida do FUNDEB), cota-parte do ICMS e investimento pago: DCA do SICONFI, "
+            "Anexos I-C e I-D, desde 2013, só anos encerrados (RN-ENT-12). O campo `conta_contabil` traz o código "
+            "usado no ano e o `aviso` marca a mudança na classificação contábil do Tesouro (2018 e 2022). A "
+            "conferência com o RREO do 6º bimestre ou com a MSC (até R$ 1 ou 0,5%) só informa: veja o campo "
+            "`conferencia`. Valores nominais, declarados pelo município."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

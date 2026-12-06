@@ -554,5 +554,53 @@
     "unidade": "%",
     "metodo": "Despesa paga total com fonte CFEM dividida pela receita de CFEM declarada no mesmo ano, vezes 100 (RN-CFE-24, decisão de 05/12/2026). Ausente quando a receita é zero. Pode passar de 100%, quando o município gasta saldo de anos anteriores. Nas médias de grupo, é a razão entre as médias. A MSC é conferida com a DCA (receita de CFEM com o Anexo I-C e o total de cada estágio com o Anexo I-E, até R$ 1 ou 0,5% do valor da DCA, o maior dos dois), mas a conferência só informa: o resultado está no campo `conferencia` (`conferido`, `divergente` ou `sem referência`) e não tira o valor da publicação (exceção de 05/12/2026 às RN-VPU-01, 07 e 10). No ano corrente, o valor é o acumulado da MSC do último mês entregue (campo `mes_referencia`) e sai como provisório; ano encerrado sem a MSC de dezembro usa a de novembro ou de outubro, também com `mes_referencia`. As mesmas séries trazem, com `nivel_territorial` = `grupo`, médias simples (cada município pesa igual): mineradores do Pará (`mineradores_pa`), produtores e não produtores do Pará pela distribuição da ANM (`produtores_pa`, `nao_produtores_pa`: produtor é quem recebeu ao menos 50% da sua CFEM como produtor no ano) os demais municípios da RI (`demais_ri`) e, quando há um ciclo completo da coleta do Brasil, os mesmos três grupos no Brasil inteiro, Pará incluído (`mineradores_br`, `produtores_br`, `nao_produtores_br`), sempre sem Parauapebas e Canaã. Nas médias do Pará e do Brasil entram só os municípios com a CFEM numa fonte própria (`identificado`); na dos demais da RI, também os que não declararam CFEM, com zero. O campo `municipios_na_media` diz quantos entraram e `aviso` marca a média com menos de 5 (RN-CFE-24, decisões de 30/11 e 05/12/2026). Quem entrou em cada média está no relatório de qualidade.",
     "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com a DCA mostra consistência entre duas declarações dele, não auditoria, e um valor `divergente` ou `sem referência` continua publicado. Série de 2019 em diante (primeiro ano da MSC na API). Ausência é lacuna, nunca zero (RN-MOD-10). Só sai onde a CFEM está numa fonte própria (situação `identificado` ou `receita_sem_despesa`); onde ela está numa fonte misturada, nem a parte com fonte CFEM nem a parte sem ela são publicadas. Nenhum valor é estimado por proporção (RN-CFE-24). Gastar num ano diferente do recebimento é normal. Gastar num ano diferente do recebimento é normal; o percentual de um ano isolado não mede a execução da CFEM recebida. As médias com menos de 5 municípios (campo `aviso`) são pouco representativas; de 2019 a 2021 poucos municípios do Pará tinham a CFEM em fonte própria. Desde 2023 a ANM só registra a modalidade Produtor, e por isso não há não produtores nesses anos: o grupo sai ausente, com o motivo no relatório."
+  },
+  "receita_corrente_bruta": {
+    "nome": "Receita corrente bruta",
+    "bloco": "Finanças públicas",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "fonte": "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    "metodo": "Receitas correntes da DCA, Anexo I-C, coluna \"Receitas Brutas Realizadas\" (em 2013, \"Receitas Realizadas\"), por município e exercício, desde 2013: conta 1.0.0.0.00.00.00 até 2017 e 1.0.0.0.00.0.0 desde 2018. O campo `conta_contabil` traz o código usado no ano, e o ano em que o código muda leva o `aviso` \"mudança na classificação contábil do Tesouro\" (RN-ENT-12). Referência: total das receitas correntes dos últimos 12 meses do RREO Anexo 3 do 6º bimestre; sem RREO, de 2019 em diante, a receita realizada (6.2.1.2) nas naturezas de receita corrente da MSC de dezembro. A conferência só informa (exceção de 05/12/2026 às RN-VPU-01, 07 e 10): o valor sai mesmo divergente ou sem referência, com o resultado no campo `conferencia` (`conferido` quando difere da referência em até R$ 1 ou 0,5% do valor da referência, o maior dos dois; `divergente`; `sem referência`).",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração dele mostra consistência, não auditoria, e um valor `divergente` ou `sem referência` continua publicado. Só anos encerrados: o ano corrente fica ausente até a DCA, e ano sem DCA é lacuna, nunca zero (RN-MOD-10). Valores nominais. O RREO de alguns municípios e anos traz só parte dos meses no total dos últimos 12 meses, e boa parte dos anos de 2013 a 2017 não tem RREO na API: por isso há divergências e anos sem referência. Antes das deduções: inclui a parcela que o município entrega à formação do FUNDEB."
+  },
+  "receita_corrente_liquida_fundeb": {
+    "nome": "Receita corrente líquida do FUNDEB",
+    "bloco": "Finanças públicas",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "fonte": "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 1 ou MSC)",
+    "metodo": "Receita corrente bruta menos a coluna \"Deduções - FUNDEB\" da mesma linha da DCA, Anexo I-C, por município e exercício, desde 2014. O campo `conta_contabil` traz o código usado no ano, e o ano em que o código muda leva o `aviso` \"mudança na classificação contábil do Tesouro\" (RN-ENT-12). Referência: receitas correntes até o bimestre do RREO Anexo 1 do 6º bimestre; sem RREO, de 2019 em diante, a receita corrente da MSC de dezembro menos a dedução para o FUNDEB (6.2.1.3.1.01). A conferência só informa (exceção de 05/12/2026 às RN-VPU-01, 07 e 10): o valor sai mesmo divergente ou sem referência, com o resultado no campo `conferencia` (`conferido` quando difere da referência em até R$ 1 ou 0,5% do valor da referência, o maior dos dois; `divergente`; `sem referência`).",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração dele mostra consistência, não auditoria, e um valor `divergente` ou `sem referência` continua publicado. Só anos encerrados: o ano corrente fica ausente até a DCA, e ano sem DCA é lacuna, nunca zero (RN-MOD-10). Valores nominais. O RREO de alguns municípios e anos traz só parte dos meses no total dos últimos 12 meses, e boa parte dos anos de 2013 a 2017 não tem RREO na API: por isso há divergências e anos sem referência. Não é a Receita Corrente Líquida (RCL) da LRF, que tem outras deduções. Em 2013 a DCA não separa a dedução do FUNDEB (só \"Deduções da Receita\"), e por isso o ano fica ausente. O RREO Anexo 1 desconta também as outras deduções, o que explica diferenças pequenas."
+  },
+  "cota_parte_icms": {
+    "nome": "Cota-parte do ICMS",
+    "bloco": "Finanças públicas",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "fonte": "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    "metodo": "Cota-parte do ICMS repassada pelo Estado, DCA Anexo I-C, coluna \"Receitas Brutas Realizadas\" (em 2013, \"Receitas Realizadas\"), por município e exercício, desde 2013: conta 1.7.2.2.01.01.00 até 2017, 1.7.2.8.01.1.0 de 2018 a 2021 e 1.7.2.1.50.0.0 desde 2022. O campo `conta_contabil` traz o código usado no ano, e o ano em que o código muda leva o `aviso` \"mudança na classificação contábil do Tesouro\" (RN-ENT-12). Referência: cota-parte do ICMS dos últimos 12 meses do RREO Anexo 3 do 6º bimestre; sem RREO, de 2019 em diante, a receita realizada da MSC de dezembro na natureza do ICMS do ano. A conferência só informa (exceção de 05/12/2026 às RN-VPU-01, 07 e 10): o valor sai mesmo divergente ou sem referência, com o resultado no campo `conferencia` (`conferido` quando difere da referência em até R$ 1 ou 0,5% do valor da referência, o maior dos dois; `divergente`; `sem referência`).",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração dele mostra consistência, não auditoria, e um valor `divergente` ou `sem referência` continua publicado. Só anos encerrados: o ano corrente fica ausente até a DCA, e ano sem DCA é lacuna, nunca zero (RN-MOD-10). Valores nominais. O RREO de alguns municípios e anos traz só parte dos meses no total dos últimos 12 meses, e boa parte dos anos de 2013 a 2017 não tem RREO na API: por isso há divergências e anos sem referência. Valor bruto, antes da dedução para o FUNDEB."
+  },
+  "investimento_pago": {
+    "nome": "Investimento público pago",
+    "bloco": "Finanças públicas",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "fonte": "SICONFI, DCA Anexo I-D (conferência informativa: RREO Anexo 1 ou MSC)",
+    "metodo": "Despesa paga no grupo de natureza Investimentos (4.4.00.00.00) da DCA, Anexo I-D, exceto intraorçamentárias, por município e exercício, desde 2013. O campo `conta_contabil` traz o código da DCA. Referência: investimentos, despesas pagas até o bimestre, do RREO Anexo 1 do 6º bimestre; sem RREO, de 2019 em diante, a despesa paga (6.2.2.1.3.04) nas naturezas 4.4 da MSC de dezembro, sem a modalidade 91. A conferência só informa (exceção de 05/12/2026 às RN-VPU-01, 07 e 10): o valor sai mesmo divergente ou sem referência, com o resultado no campo `conferencia` (`conferido` quando difere da referência em até R$ 1 ou 0,5% do valor da referência, o maior dos dois; `divergente`; `sem referência`).",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração dele mostra consistência, não auditoria, e um valor `divergente` ou `sem referência` continua publicado. Só anos encerrados: o ano corrente fica ausente até a DCA, e ano sem DCA é lacuna, nunca zero (RN-MOD-10). Valores nominais. O RREO de alguns municípios e anos traz só parte dos meses no total dos últimos 12 meses, e boa parte dos anos de 2013 a 2017 não tem RREO na API: por isso há divergências e anos sem referência. Só a despesa paga no exercício: restos a pagar inscritos ficam fora. O denominador para comparar municípios (por habitante ou pela receita) ainda não foi decidido."
   }
 }
