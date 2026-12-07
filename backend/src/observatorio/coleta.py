@@ -4,7 +4,9 @@ Uso: python -m observatorio.coleta cfem --arquivo CSV --referencias referencias.
 O arquivo pode ser o `.csv.gz` de uma Release `anm-*`; nesse caso, `--origem` registra a URL dele.
 Sem referência independente, gera relatório de reprovação e preserva publicação.
 
-Uso: python -m observatorio.coleta siconfi [--somente-se-mudou]
+Uso: python -m observatorio.coleta siconfi [--somente-se-mudou] [--distribuicao-anm distribuicao.csv.gz]
+         [--cache-brasil pasta-do-ciclo]
+     python -m observatorio.coleta siconfi-brasil --cache-brasil pasta-do-ciclo [--prazo segundos]
 Baixa a despesa por função da DCA e as referências (RREO, MSC) da API do SICONFI e publica só o que
 coincide (RN-FNT-04), e a CFEM declarada pelo município (receita e despesa com e sem fonte CFEM, RN-CFE-24)
 conferida com a DCA. Com `--somente-se-mudou`, para antes da coleta se o extrato de entregas for igual
@@ -29,12 +31,13 @@ import gzip
 import hashlib
 import json
 import sys
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 from observatorio import config
-from observatorio.fontes import pib_ibge, pink_sheet, siconfi, siconfi_cfem
+from observatorio.fontes import pib_ibge, pink_sheet, siconfi, siconfi_brasil, siconfi_cfem
 from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.publicacao.montagem import montar
@@ -174,9 +177,18 @@ def _relatorio_publicado(publicado: Path, nome: str) -> dict[str, object] | None
 
 
 def executar_siconfi(
-    somente_se_mudou: bool = False, buscar: siconfi.Buscar = siconfi.buscar_http
+    somente_se_mudou: bool = False,
+    buscar: siconfi.Buscar = siconfi.buscar_http,
+    distribuicao_anm: Path | None = None,
+    cache_brasil: Path | None = None,
 ) -> dict[str, object]:
-    """RN-FNT-04, RN-VPU-02/06: coleta e publica, incluindo alertas de grupo no relatório."""
+    """RN-FNT-04, RN-VPU-02/06: coleta e publica, incluindo alertas de grupo no relatório.
+
+    `distribuicao_anm`: o `distribuicao.csv.gz` da Release `anm-*`, que classifica produtores e não produtores
+    nas médias da CFEM declarada (RN-CFE-24, 05/12/2026). Uma distribuição diferente da usada no pacote
+    publicado obriga a coletar mesmo sem entrega nova. `cache_brasil`: a pasta de um ciclo completo da coleta do
+    Brasil (`siconfi_brasil`), para as médias `_br`; um ciclo diferente do usado também obriga a coletar.
+    """
     configuracao = config.carregar()
     qualidade = configuracao.dados_dir / "qualidade"
     qualidade.mkdir(parents=True, exist_ok=True)
@@ -185,6 +197,12 @@ def executar_siconfi(
     pasta_bruta = configuracao.dados_dir / "bruto" / "siconfi" / execucao
     try:
         anterior = _relatorio_publicado(configuracao.publicado_dir, "qualidade-siconfi.json")
+        brasil, resumo_brasil = siconfi_brasil.carregar(cache_brasil) if cache_brasil else ({}, None)
+        filtro_brasil = (
+            f"ciclo {resumo_brasil['ciclo']}, {len(brasil)} município-anos, SHA-256 {resumo_brasil['sha256']}"
+            if resumo_brasil
+            else "não informado: sem médias do Brasil"
+        )
         anos = siconfi.anos_da_serie()
         arquivo_entregas = siconfi.Arquivo(pasta_bruta / "entregas", buscar)
         entregas = siconfi.consultar_entregas(arquivo_entregas, anos)
@@ -196,13 +214,20 @@ def executar_siconfi(
             # Indicador novo da fonte (a CFEM declarada, 28/11/2026) obriga a coletar mesmo sem entrega nova.
             and set(_lista(anterior.get("indicadores")))
             >= set(siconfi.INDICADORES.values()) | siconfi_cfem.INDICADORES
+            and _mesma_distribuicao(anterior, distribuicao_anm)
+            and _filtro(anterior, "cache_brasil") in (filtro_brasil, None if resumo_brasil else filtro_brasil)
         ):
             relatorio.update(
                 situacao="sem_mudanca",
                 motivo="Extrato de entregas igual ao do pacote publicado; nada a coletar (RN-TMP-04)",
             )
         else:
-            lote = siconfi.coletar(pasta_bruta, buscar, anos, entregas=entregas)
+            lote = siconfi.coletar(
+                pasta_bruta, buscar, anos, entregas=entregas, distribuicao_anm=distribuicao_anm
+            )
+            lote = replace(
+                lote, comparacao_brasil=brasil, filtros={**lote.filtros, "cache_brasil": filtro_brasil}
+            )
             resultado = validacao_siconfi.validar(lote, anterior)
             relatorio.update(resultado.relatorio)
             relatorio["bruto"] = str(pasta_bruta)
@@ -245,6 +270,34 @@ def executar_siconfi(
     }
 
 
+def _filtro(anterior: dict[str, object], nome: str) -> object:
+    """Um filtro registrado no relatório do pacote publicado (RN-FON-14); `None` se o pacote é anterior a ele."""
+    filtros = anterior.get("filtros")
+    return filtros.get(nome) if isinstance(filtros, dict) else None
+
+
+def executar_siconfi_brasil(
+    estado: Path, prazo: float, buscar: siconfi.Buscar = siconfi.buscar_http
+) -> dict[str, object]:
+    """RN-CFE-24 (30/11 e 05/12/2026): avança o ciclo da coleta do Brasil até o prazo, em segundos."""
+    try:
+        return siconfi_brasil.avancar(estado, buscar, prazo)
+    except (OSError, ValueError) as erro:
+        return {"situacao": "reprovado", "erros": [str(erro)], "estado": str(estado)}
+
+
+def _mesma_distribuicao(anterior: dict[str, object], distribuicao_anm: Path | None) -> bool:
+    """A distribuição da ANM é a mesma do pacote publicado (pelo SHA-256 registrado nos filtros, RN-FON-14)."""
+    filtros = anterior.get("filtros")
+    registrada = filtros.get("distribuicao_anm") if isinstance(filtros, dict) else None
+    if distribuicao_anm is None:
+        return registrada is None or (isinstance(registrada, str) and registrada.startswith("não informada"))
+    return (
+        isinstance(registrada, str)
+        and hashlib.sha256(distribuicao_anm.read_bytes()).hexdigest() in registrada
+    )
+
+
 def _lista(valor: object) -> list[str]:
     """Lista de textos de um relatório JSON; outro tipo vira lista vazia."""
     return [str(v) for v in valor] if isinstance(valor, list) else []
@@ -254,7 +307,7 @@ def _resumo_cfem(cfem: object) -> dict[str, object] | None:
     """Contagens da CFEM declarada para a saída da linha de comando (o detalhe fica no relatório)."""
     if not isinstance(cfem, dict):
         return None
-    listas = ("conferidos", "so_receita", "fora_da_publicacao")
+    listas = ("conferidos", "nao_conferidos", "so_receita", "fora_da_publicacao")
     return {
         "municipio_anos": cfem.get("municipio_anos"),
         "situacoes": cfem.get("situacoes"),
@@ -392,7 +445,7 @@ def executar_pib(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("fonte", choices=["cfem", "siconfi", "pinksheet", "pib", "montar"])
+    parser.add_argument("fonte", choices=["cfem", "siconfi", "siconfi-brasil", "pinksheet", "pib", "montar"])
     parser.add_argument("--arquivo", type=Path, help="CFEM: CSV ou .csv.gz local; omitido: GET na ANM")
     parser.add_argument(
         "--origem", help="CFEM: de onde veio o --arquivo, por exemplo a URL na Release anm-* (RN-FON-13)"
@@ -413,6 +466,20 @@ def main() -> int:
     parser.add_argument(
         "--parcial", type=Path, action="append", default=[], help="montar: pasta publicada de uma fonte"
     )
+    parser.add_argument(
+        "--cache-brasil",
+        type=Path,
+        help="SICONFI: pasta de um ciclo completo da coleta do Brasil, para as médias _br (RN-CFE-24); "
+        "siconfi-brasil: a pasta do ciclo a avançar",
+    )
+    parser.add_argument(
+        "--prazo", type=float, default=4 * 3600, help="siconfi-brasil: segundos de coleta nesta execução"
+    )
+    parser.add_argument(
+        "--distribuicao-anm",
+        type=Path,
+        help="SICONFI: distribuicao.csv.gz da Release anm-*, para as médias de produtores (RN-CFE-24)",
+    )
     args = parser.parse_args()
     if args.fonte == "montar":
         configuracao = config.carregar()
@@ -425,6 +492,16 @@ def main() -> int:
         return 0
     if args.parcial:
         parser.error("--parcial vale só para montar")
+    if args.distribuicao_anm is not None and args.fonte != "siconfi":
+        parser.error("--distribuicao-anm vale só para o SICONFI")
+    if args.cache_brasil is not None and args.fonte not in ("siconfi", "siconfi-brasil"):
+        parser.error("--cache-brasil vale só para o SICONFI")
+    if args.fonte == "siconfi-brasil":
+        if args.cache_brasil is None:
+            parser.error("siconfi-brasil exige --cache-brasil (a pasta do ciclo)")
+        resumo_brasil = executar_siconfi_brasil(args.cache_brasil, args.prazo)
+        print(json.dumps(resumo_brasil, ensure_ascii=False))
+        return 0 if resumo_brasil["situacao"] in ("completo", "em_andamento", "sem_mudanca") else 1
     if args.fonte in ("siconfi", "pinksheet", "pib"):
         if any(
             v is not None
@@ -438,8 +515,13 @@ def main() -> int:
             )
         ):
             parser.error("as opções da CFEM não valem para esta fonte")
-        executores = {"siconfi": executar_siconfi, "pinksheet": executar_pinksheet, "pib": executar_pib}
-        resumo = executores[args.fonte](args.somente_se_mudou)
+        if args.fonte == "siconfi":
+            resumo = executar_siconfi(
+                args.somente_se_mudou, distribuicao_anm=args.distribuicao_anm, cache_brasil=args.cache_brasil
+            )
+        else:
+            executores = {"pinksheet": executar_pinksheet, "pib": executar_pib}
+            resumo = executores[args.fonte](args.somente_se_mudou)
     else:
         if args.somente_se_mudou:
             parser.error("--somente-se-mudou vale só para o SICONFI, o Pink Sheet e o PIB")

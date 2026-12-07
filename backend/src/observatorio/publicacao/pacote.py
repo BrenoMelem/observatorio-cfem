@@ -68,9 +68,14 @@ def _chaves(tabela: pl.DataFrame) -> set[tuple[object, ...]]:
 
 
 def _chaves_medias(tabela: pl.DataFrame) -> set[tuple[object, ...]]:
-    """RN-VPU-02: médias de grupo publicadas antes, para avisar quando alguma desaparecer."""
-    if "categoria" not in tabela.columns:
-        tabela = tabela.with_columns(pl.lit(None, dtype=pl.String).alias("categoria"))
+    """RN-VPU-02: médias de grupo publicadas antes, para avisar quando alguma desaparecer.
+
+    Pacote anterior à coluna de categoria (25/11/2026) ou de grupo (28/11/2026) não tem médias: as colunas
+    entram nulas, como em `_chaves`.
+    """
+    for coluna in ("categoria", "grupo"):
+        if coluna not in tabela.columns:
+            tabela = tabela.with_columns(pl.lit(None, dtype=pl.String).alias(coluna))
     return set(
         tabela.filter(pl.col("nivel_territorial") == "grupo")
         .select("grupo", "ano", "mes", "categoria")
@@ -206,7 +211,14 @@ def _montar(
         esquema = {nome: pl.String for nome in linhas[0]}
         tabela = pl.DataFrame(
             linhas,
-            schema_overrides={**esquema, "ano": pl.Int64, "mes": pl.Int64, "valor": pl.Decimal(38, 2)},
+            schema_overrides={
+                **esquema,
+                "ano": pl.Int64,
+                "mes": pl.Int64,
+                "valor": pl.Decimal(38, 2),
+                "municipios_na_media": pl.Int64,
+                "mes_referencia": pl.Int64,
+            },
         )
         buffer = io.BytesIO()
         tabela.write_parquet(buffer, compression="zstd")

@@ -1,9 +1,11 @@
 # Coleta, confere e publica a despesa por função do SICONFI (RN-FNT-04) e a CFEM declarada pelo município
-# (RN-CFE-24, revisão de 28/11/2026), com as médias dos mineradores do Pará e dos demais da RI (decisão de
-# 28/11/2026); ADR-011; pacote como Release, ADR-015.
-# Agenda mensal (RN-TMP-02, exceção de 25/11/2026): consulta o extrato de entregas e só coleta quando uma
-# entrega da DCA, do RREO do 6º bimestre ou da MSC de dezembro aparece ou muda (retificação, RN-TMP-04), salvo
-# com "forcar". Parte do pacote parcial anterior do próprio SICONFI (fonte-siconfi-*).
+# (RN-CFE-24, revisões de 28/11 e 05/12/2026), com as médias dos mineradores, dos produtores e dos não
+# produtores do Pará e dos demais da RI; produtor e não produtor vêm do distribuicao.csv.gz da Release anm-*
+# mais recente. As médias do Brasil (grupos _br) usam o ciclo completo mais recente da Release
+# cache-siconfi-brasil-*, gravado por coletar-siconfi-brasil.yml. ADR-011; pacote como Release, ADR-015.
+# Agenda mensal (RN-TMP-02, exceções de 25/11 e 05/12/2026): consulta o extrato de entregas e só coleta quando
+# uma entrega da DCA, do RREO do 6º bimestre ou da MSC (de dezembro, ou de qualquer mês no ano corrente) aparece
+# ou muda (retificação, RN-TMP-04), ou quando a distribuição da ANM muda, salvo com "forcar". Parte do pacote parcial anterior do próprio SICONFI (fonte-siconfi-*).
 # Lote aprovado: Release fonte-siconfi-* com o pacote parcial, o relatório de qualidade e o bruto da API
 # (RN-TMP-18, exceção de 25/11/2026); depois chama publicar-pacote.yml (workflow_call), que monta o pacote. Falha abre uma issue, ou comenta na aberta. Guia: docs/guias/pipeline-siconfi.md.
 name: Coletar SICONFI
@@ -60,6 +62,29 @@ jobs:
               "$RUNNER_TEMP/publicado.tar.gz" "$RUNNER_TEMP/dados/publicado"
           fi
 
+      - name: Baixar a distribuição da CFEM da ANM
+        run: |
+          ANM=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("anm-"))][0].tagName // empty')
+          if [ -z "$ANM" ]; then echo "::error::Nenhuma Release anm-* encontrada"; exit 1; fi
+          echo "Distribuição da ANM: $ANM"
+          gh release download "$ANM" --pattern distribuicao.csv.gz --dir "$RUNNER_TEMP/anm"
+
+      - name: Baixar o ciclo completo mais recente da coleta do Brasil
+        run: |
+          for TAG in $(gh release list --limit 100 --json tagName --jq '.[] | select(.tagName | startswith("cache-siconfi-brasil-")) | .tagName'); do
+            rm -f "$RUNNER_TEMP/progresso.json"
+            gh release download "$TAG" --pattern progresso.json --dir "$RUNNER_TEMP" || continue
+            if [ "$(jq -r .etapa "$RUNNER_TEMP/progresso.json")" = "completo" ]; then
+              echo "Médias do Brasil com o ciclo $TAG"
+              gh release download "$TAG" --pattern estado.tar.gz --dir "$RUNNER_TEMP"
+              mkdir -p "$RUNNER_TEMP/brasil"
+              tar -xzf "$RUNNER_TEMP/estado.tar.gz" -C "$RUNNER_TEMP/brasil"
+              echo "CACHE_BRASIL=--cache-brasil $RUNNER_TEMP/brasil" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "Sem ciclo completo da coleta do Brasil: as médias _br não saem nesta execução"
+
       - name: Coletar, conferir e publicar
         id: coleta
         run: |
@@ -67,7 +92,8 @@ jobs:
           OPCAO="--somente-se-mudou"
           if [ "$FORCAR" = "true" ]; then OPCAO=""; fi
           set +e
-          uv run --project backend --no-dev python -m observatorio.coleta siconfi $OPCAO > "$RUNNER_TEMP/resumo.json"
+          uv run --project backend --no-dev python -m observatorio.coleta siconfi $OPCAO \
+            --distribuicao-anm "$RUNNER_TEMP/anm/distribuicao.csv.gz" $CACHE_BRASIL > "$RUNNER_TEMP/resumo.json"
           SAIDA=$?
           set -e
           cat "$RUNNER_TEMP/resumo.json"

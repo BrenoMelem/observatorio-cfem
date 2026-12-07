@@ -87,10 +87,41 @@ class Observacao(BaseModel):
         default=None,
         description=(
             "Grupo de municípios da média, no nível `grupo` (RN-MOD-03, exceção de 28/11/2026; RN-CFE-24): "
-            "`mineradores_pa` (mineradores do Pará) ou `demais_ri` (demais municípios da RI), os dois sem "
-            "Parauapebas e Canaã dos Carajás. Nulo nos outros níveis."
+            "`mineradores_pa` (mineradores do Pará), `demais_ri` (demais municípios da RI), `produtores_pa` e "
+            "`nao_produtores_pa` (pela distribuição da ANM, 05/12/2026) e os mesmos grupos do Brasil (`_br`), "
+            "todos sem Parauapebas e Canaã dos Carajás. Nulo nos outros níveis."
         ),
         examples=["mineradores_pa"],
+    )
+    conferencia: str | None = Field(
+        default=None,
+        description=(
+            "Conferência com uma segunda declaração, quando ela só informa (RN-CFE-24, decisão de 05/12/2026): na "
+            "CFEM declarada pelo município, `conferido` (MSC igual à DCA na tolerância), `divergente` ou "
+            "`sem referência`; nas médias, quantos membros não conferiam. Nulo nos indicadores em que a "
+            "conferência é trava de publicação (RN-VPU-07)."
+        ),
+        examples=["conferido"],
+    )
+    municipios_na_media: int | None = Field(
+        default=None,
+        description="Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026).",
+        examples=[12],
+    )
+    aviso: str | None = Field(
+        default=None,
+        description=(
+            "Aviso de leitura do valor: média com menos de 5 municípios, pouco representativa (RN-CFE-24, "
+            "30/11/2026), ou o motivo de uma média ausente."
+        ),
+    )
+    mes_referencia: int | None = Field(
+        default=None,
+        description=(
+            "Mês da declaração usada num valor anual acumulado: no ano corrente, o último mês da MSC; num ano "
+            "encerrado sem a MSC de dezembro, novembro ou outubro (RN-CFE-24, decisão de 05/12/2026)."
+        ),
+        examples=[9],
     )
 
     @model_validator(mode="after")
@@ -107,6 +138,10 @@ class Observacao(BaseModel):
             raise ValueError("Valor indisponível deve ser nulo")
         if self.mes is not None and not 1 <= self.mes <= 12:
             raise ValueError("Mês inválido")
+        if self.mes_referencia is not None and not 1 <= self.mes_referencia <= 12:
+            raise ValueError("Mês de referência inválido")
+        if self.municipios_na_media is not None and self.nivel_territorial != "grupo":
+            raise ValueError("Número de municípios só vale para média de grupo")
         if self.nivel_territorial == "global" and (self.municipio_id or self.municipio_nome):
             raise ValueError("Série global não leva município (RN-MOD-19)")
         if (self.nivel_territorial == "grupo") != (self.grupo is not None):

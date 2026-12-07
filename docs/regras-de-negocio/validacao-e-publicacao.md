@@ -7,7 +7,8 @@ Regras sobre o que um lote precisa cumprir para ser publicado e sobre o que faze
 - **Regra:** Somente lotes que passaram por todas as validações devem ser publicados, e uma execução cujo lote falhar não deve publicar nenhum dado novo desse indicador.
 - **Motivo:** Publicar dado não validado transmite como certo um número que pode estar errado.
 - **Exemplo:** O arquivo agregado da distribuição da CFEM de 2025 registra "pronto para publicar: não" e serve só a testes mensais, não a um total anual (transcrito do relatório VAL-15/10; reproduzido em 25/10/2026: arquivos da ANM).
-- **Fonte:** DECISÕES §Arquitetura e padrões de dados (Validação antes de publicar); VAL-15/10 §Marco 4, §Rodada adicional.
+- **Exceção da CFEM declarada pelo município (DECISÃO-MANTENEDOR de 05/12/2026):** na receita e na despesa com e sem fonte CFEM declaradas pelo município (RN-CFE-24), a conferência entre a MSC e a DCA é informativa: o valor é publicado e alimenta os gráficos mesmo quando diverge da DCA ou não tem DCA, marcado como "não conferido com a DCA" e com o motivo no relatório de qualidade. A exceção segue o notebook `scripts/financas/cfem_siconfi_municipios.ipynb` e não vale para os demais indicadores do SICONFI nem para as outras fontes.
+- **Fonte:** DECISÕES §Arquitetura e padrões de dados (Validação antes de publicar); VAL-15/10 §Marco 4, §Rodada adicional; DECISÃO-MANTENEDOR de 05/12/2026 (exceção da CFEM declarada).
 - **Relacionadas:** RN-VPU-03, RN-VPU-08, RN-VPU-10
 
 ### RN-VPU-02: Checagens mínimas antes de publicar
@@ -58,8 +59,9 @@ Regras sobre o que um lote precisa cumprir para ser publicado e sobre o que faze
 - **Motivo:** O arquivo oficial pode ter lacunas que só aparecem na comparação com outra publicação.
 - **Exemplo:** A distribuição de maio de 2025, do tipo `Produtor`, bateu com o PDF da remessa 696 da ANM (emitida em 07/05/2025): Canaã R$ 60.776.801,44, Parauapebas R$ 42.951.670,43 e Marabá R$ 17.289.067,88 (transcrito do relatório VAL-15/10; reproduzido em 25/10/2026: arquivos da ANM).
 - **Exceções:** A tolerância da diferença aceita é a da regra de cada fonte (RN-VPU-12, que a fixava em zero centavos para todas, ficou obsoleta em 28/11/2026): RN-CFE-12, RN-FNT-02, RN-FNT-04, RN-FNT-05 e RN-CFE-24.
-- **Exceção da fonte oficial única (DECISÃO-MANTENEDOR de 27/11/2026):** quando a fonte oficial é a única publicadora do dado e não há segunda publicação independente, ela pode ser homologada sem referência externa, condicionada às conferências internas do lote (identificação dos municípios, valores numéricos e identidades contábeis, quando houver). O relatório de qualidade registra que o lote não teve referência externa. A primeira aplicação é o PIB municipal do SIDRA 5938, publicado como o SIDRA devolve (mil reais inteiros); o arquivo de base do IBGE traz o mesmo dado com três casas e não é referência independente. CFEM, SICONFI e Pink Sheet têm referência e continuam obrigados a usá-la.
-- **Fonte:** VAL-15/10 §Marco 2, §Rodada adicional; CONSUMO §Ordem recomendada para prova de consumo; DECISÃO-MANTENEDOR de 27/11/2026 (exceção).
+- **Exceção da fonte oficial única (DECISÃO-MANTENEDOR de 27/11/2026):** quando a fonte oficial é a única publicadora do dado e não há segunda publicação independente, ela pode ser homologada sem referência externa, condicionada às conferências internas do lote (identificação dos municípios, valores numéricos e identidades contábeis, quando houver). O relatório de qualidade registra que o lote não teve referência externa. A primeira aplicação é o PIB municipal do SIDRA 5938, publicado como o SIDRA devolve (mil reais inteiros); o arquivo de base do IBGE traz o mesmo dado com três casas e não é referência independente. CFEM, SICONFI e Pink Sheet têm referência e continuam obrigados a usá-la, salvo a CFEM declarada pelo município (exceção seguinte).
+- **Exceção da CFEM declarada pelo município (DECISÃO-MANTENEDOR de 05/12/2026):** na receita e na despesa com e sem fonte CFEM declaradas pelo município (RN-CFE-24), a conferência entre a MSC e a DCA é informativa: o valor é publicado e alimenta os gráficos mesmo quando diverge da DCA ou não tem DCA, marcado como "não conferido com a DCA" e com o motivo no relatório de qualidade. A exceção segue o notebook `scripts/financas/cfem_siconfi_municipios.ipynb` e não vale para os demais indicadores do SICONFI nem para as outras fontes.
+- **Fonte:** VAL-15/10 §Marco 2, §Rodada adicional; CONSUMO §Ordem recomendada para prova de consumo; DECISÃO-MANTENEDOR de 27/11/2026 (exceção) e de 05/12/2026 (exceção da CFEM declarada).
 - **Relacionadas:** RN-VPU-08, RN-VPU-12, RN-CFE-10
 
 ### RN-VPU-08: Somas brutas são provisórias
@@ -83,7 +85,8 @@ Regras sobre o que um lote precisa cumprir para ser publicado e sobre o que faze
 - **Regra:** Os gráficos devem consumir apenas dados homologados da camada publicada, e não devem consumir os arquivos nacionais da ANM diretamente.
 - **Motivo:** O arquivo bruto pode ter lacunas e campos identificadores.
 - **Exemplo:** O CSV de distribuição de 2025 sem julho não pode alimentar um gráfico anual.
-- **Fonte:** VAL-15/10 §Resposta ao orientador (item 3).
+- **Exceção da CFEM declarada pelo município (DECISÃO-MANTENEDOR de 05/12/2026):** na receita e na despesa com e sem fonte CFEM declaradas pelo município (RN-CFE-24), a conferência entre a MSC e a DCA é informativa: o valor é publicado e alimenta os gráficos mesmo quando diverge da DCA ou não tem DCA, marcado como "não conferido com a DCA" e com o motivo no relatório de qualidade. A exceção segue o notebook `scripts/financas/cfem_siconfi_municipios.ipynb` e não vale para os demais indicadores do SICONFI nem para as outras fontes.
+- **Fonte:** VAL-15/10 §Resposta ao orientador (item 3); DECISÃO-MANTENEDOR de 05/12/2026 (exceção da CFEM declarada).
 - **Relacionadas:** RN-ENT-06, RN-VPU-01
 
 ### RN-VPU-11: Tratamento de duplicidades

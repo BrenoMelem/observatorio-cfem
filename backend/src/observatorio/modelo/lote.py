@@ -61,10 +61,13 @@ class Entrega:
 class IdentificacaoCfem:
     """Como a CFEM aparece na MSC de um município e ano (RN-CFE-24, revisão de 28/11/2026).
 
-    `situacao`: `identificado` (fonte própria cobre ao menos 95% da receita de CFEM, ou gasta saldo de CFEM
-    de outro ano), `receita_sem_despesa` (fonte própria, mas quase nada saiu dela), `parcial` (parte da
+    `situacao`: `identificado` (fontes próprias e de saldo cobrem ao menos 95% da receita de CFEM, ou gasta
+    saldo de CFEM de outro ano), `receita_sem_despesa` (fonte própria, mas quase nada saiu dela), `parcial` (parte da
     receita numa fonte misturada), `nao_identificavel` (só em fonte misturada) ou `sem_cfem`. `fontes` são
     as fontes de recursos tratadas como da CFEM, sem o dígito do exercício (`708`, `9400000`).
+    `receita_total` é toda a receita realizada da MSC; `mes_referencia`, o mês da MSC usada (RN-CFE-24,
+    05/12/2026); `receitas_por_fonte`, fonte → (receita sem rendimentos, parte de CFEM), para o alerta de
+    fonte típica da CFEM com receita de outra natureza.
     """
 
     municipio_id: str
@@ -76,6 +79,9 @@ class IdentificacaoCfem:
     despesa_liquidada_cfem: Decimal
     totais_msc: dict[str, Decimal]
     funcoes_msc: dict[tuple[str, str], Decimal] = field(default_factory=dict)
+    receita_total: Decimal = Decimal(0)
+    mes_referencia: int = 12
+    receitas_por_fonte: dict[str, tuple[Decimal, Decimal]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -92,7 +98,8 @@ class MunicipioComparacao:
 
     `categorias`: (estágio, categoria) → (nome, total da MSC, parte com fonte CFEM). `totais_dca` e
     `funcoes_dca` vêm da DCA, Anexo I-E, e `receita_dca` do Anexo I-C, para a mesma conferência dos 12.
-    `populacao` é a do cadastro do SICONFI que vem na DCA (exceção de 28/11/2026 à RN-IND-12).
+    `populacao` é a do cadastro do SICONFI que vem na DCA do ano; se faltar, a do ano mais próximo e depois
+    a do cadastro de entes (exceções de 28/11/2026 e 05/12/2026 à RN-IND-12).
     """
 
     municipio_id: str
@@ -104,6 +111,7 @@ class MunicipioComparacao:
     totais_dca: dict[str, Decimal]
     funcoes_dca: dict[tuple[str, str], Decimal]
     receita_dca: ReceitaDca | None
+    uf: str = "PA"
 
 
 @dataclass(frozen=True)
@@ -117,7 +125,11 @@ class LoteDespesa:
     A CFEM declarada pelo município (RN-CFE-24, revisão de 28/11/2026), de 2019 em diante: `cfem` traz a
     receita e a despesa com e sem fonte CFEM, ainda `provisório`; `identificacao_cfem` diz como a CFEM foi
     achada em cada município e ano, com os totais da MSC por estágio; `receita_dca_cfem` é a referência da
-    receita (DCA, Anexo I-C).
+    receita (DCA, Anexo I-C). Desde 05/12/2026: `populacao_cfem` (população de cada município e ano, com os
+    substitutos da RN-IND-12), `classes_anm` (`produtor`, `nao_produtor` ou `sem_registro_anm`, pela
+    distribuição da ANM), `dicionario_cfem` (as contas reconhecidas como CFEM pela descrição, por ano) e
+    `ano_corrente` (o ano ainda aberto, publicado como provisório); `comparacao_brasil`, os municípios de fora
+    do Pará de um ciclo completo da coleta do Brasil, para as médias `_br`.
     """
 
     observacoes: tuple[Observacao, ...]
@@ -138,6 +150,11 @@ class LoteDespesa:
     receita_dca_cfem: dict[tuple[str, int], ReceitaDca] = field(default_factory=dict)
     alertas_natureza: dict[tuple[str, int], tuple[str, ...]] = field(default_factory=dict)
     comparacao: dict[tuple[str, int], MunicipioComparacao] = field(default_factory=dict)
+    populacao_cfem: dict[tuple[str, int], int] = field(default_factory=dict)
+    classes_anm: dict[tuple[str, int], str] = field(default_factory=dict)
+    dicionario_cfem: dict[str, object] = field(default_factory=dict)
+    ano_corrente: int | None = None
+    comparacao_brasil: dict[tuple[str, int], MunicipioComparacao] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -109,8 +109,8 @@ paths:
               schema:
                 type: string
               example: |
-                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;metodo;limitacoes
-                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;…;…
+                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;metodo;limitacoes
+                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;…;…
         '404':
           description: Dimensão desconhecida.
           content:
@@ -449,10 +449,46 @@ components:
           - type: 'null'
           title: Grupo
           description: 'Grupo de municípios da média, no nível `grupo` (RN-MOD-03, exceção de 28/11/2026; RN-CFE-24):
-            `mineradores_pa` (mineradores do Pará) ou `demais_ri` (demais municípios da RI), os dois sem Parauapebas
-            e Canaã dos Carajás. Nulo nos outros níveis.'
+            `mineradores_pa` (mineradores do Pará), `demais_ri` (demais municípios da RI), `produtores_pa` e `nao_produtores_pa`
+            (pela distribuição da ANM, 05/12/2026) e os mesmos grupos do Brasil (`_br`), todos sem Parauapebas e
+            Canaã dos Carajás. Nulo nos outros níveis.'
           examples:
           - mineradores_pa
+        conferencia:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Conferencia
+          description: 'Conferência com uma segunda declaração, quando ela só informa (RN-CFE-24, decisão de 05/12/2026):
+            na CFEM declarada pelo município, `conferido` (MSC igual à DCA na tolerância), `divergente` ou `sem
+            referência`; nas médias, quantos membros não conferiam. Nulo nos indicadores em que a conferência é
+            trava de publicação (RN-VPU-07).'
+          examples:
+          - conferido
+        municipios_na_media:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Municipios Na Media
+          description: Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026).
+          examples:
+          - 12
+        aviso:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Aviso
+          description: 'Aviso de leitura do valor: média com menos de 5 municípios, pouco representativa (RN-CFE-24,
+            30/11/2026), ou o motivo de uma média ausente.'
+        mes_referencia:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Mes Referencia
+          description: 'Mês da declaração usada num valor anual acumulado: no ano corrente, o último mês da MSC;
+            num ano encerrado sem a MSC de dezembro, novembro ou outubro (RN-CFE-24, decisão de 05/12/2026).'
+          examples:
+          - 9
       additionalProperties: false
       type: object
       required:

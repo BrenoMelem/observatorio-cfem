@@ -172,3 +172,20 @@ def test_provisorio_so_no_ano_aberto_e_sem_total_anual(
     anual = cliente.get("/api/v1/dimensoes/economica?periodicidade=anual").json()
     assert anual["dados"] == []
     assert any("2025" in nota for nota in anual["notas"])
+
+
+def test_pacote_anterior_sem_colunas_de_categoria_e_grupo() -> None:
+    """RN-VPU-02, RN-MOD-03: um parcial anterior às colunas `categoria` e `grupo` não derruba a publicação.
+
+    Em 05/12/2026 a coleta do SICONFI caiu ao publicar sobre o parcial de 26/11/2026, anterior à coluna `grupo`.
+    """
+    import polars as pl
+
+    from observatorio.publicacao.pacote import _chaves, _chaves_medias
+
+    antigo = pl.DataFrame(
+        {"municipio_id": ["1505635"], "nivel_territorial": ["município"], "ano": [2024], "mes": [None]},
+        schema={"municipio_id": pl.String, "nivel_territorial": pl.String, "ano": pl.Int64, "mes": pl.Int64},
+    )
+    assert _chaves_medias(antigo) == set()
+    assert _chaves(antigo) == {("1505635", None, 2024, None, None)}
