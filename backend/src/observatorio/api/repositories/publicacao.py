@@ -22,6 +22,7 @@ CAMPOS_OPCIONAIS = {
     "municipios_na_media",
     "aviso",
     "mes_referencia",
+    "conta_contabil",
 }
 CAMPOS_INTEIROS = {"municipios_na_media", "mes_referencia"}
 
@@ -63,7 +64,7 @@ def indicadores_publicados(pasta: Path, descricao: DescricaoPacote) -> list[Obse
             if faltam and faltam <= CAMPOS_OPCIONAIS:
                 # Pacotes anteriores a 25/11/2026 não têm as colunas de categoria, os anteriores a 28/11/2026
                 # não têm a de grupo e os anteriores a 05/12/2026 não têm conferência, número de municípios,
-                # aviso nem mês de referência (RN-MOD-03, RN-CFE-24).
+                # aviso nem mês de referência (RN-MOD-03, RN-CFE-24), nem a conta contábil (RN-ENT-12).
                 tabela = tabela.with_columns(
                     pl.lit(None, dtype=pl.Int64 if c in CAMPOS_INTEIROS else pl.String).alias(c)
                     for c in sorted(faltam)

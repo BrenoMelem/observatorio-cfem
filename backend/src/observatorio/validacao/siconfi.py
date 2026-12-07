@@ -12,6 +12,10 @@ valor da DCA, o maior dos dois. Desde 05/12/2026, como no notebook, a conferênc
 declarada em RN-VPU-01, RN-VPU-07 e RN-VPU-10): tudo sai, com o campo `conferencia` (`conferido`,
 `divergente` ou `sem referência`). A despesa com e sem fonte CFEM e os percentuais só saem quando a CFEM está
 numa fonte própria (`identificado` ou `receita_sem_despesa`). O ano corrente sai como `provisório`.
+
+Receita corrente, cota-parte do ICMS e investimento (RN-ENT-12, decisões de 05/12/2026; exceção às RN-VPU-01,
+07 e 10): a DCA é conferida com o RREO do 6º bimestre ou, sem ele, com a MSC de dezembro, até R$ 1 ou 0,5%
+da referência, o maior dos dois, mas a conferência só informa: tudo sai, com o campo `conferencia`.
 """
 
 import unicodedata
@@ -616,6 +620,57 @@ def entregas_alteradas(entregas: Iterable[Entrega], anterior: dict[str, object] 
     )
 
 
+def conferir_receitas(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, object]]:
+    """RN-ENT-12 (05/12/2026): marca cada valor da DCA como `conferido`, `divergente` ou `sem referência`.
+
+    A tolerância é a da CFEM declarada (até R$ 1 ou 0,5% da referência, o maior dos dois); nada fica fora
+    da publicação por causa da conferência (exceção às RN-VPU-01, 07 e 10).
+    """
+    saida: list[Observacao] = []
+    contagem: dict[str, Counter[str]] = defaultdict(Counter)
+    divergentes: list[dict[str, object]] = []
+    sem_referencia: list[str] = []
+    for o in lote.receitas:
+        assert o.municipio_id is not None and o.valor is not None
+        rotulo = f"{o.municipio_id}:{o.ano}:{o.indicador}"
+        referencia = lote.referencias_receitas.get((o.municipio_id, o.ano, o.indicador))
+        valor = Decimal(str(o.valor))
+        if referencia is None:
+            marca = "sem referência"
+            sem_referencia.append(rotulo)
+        elif dentro_da_tolerancia(valor, referencia.valor):
+            marca = "conferido"
+        else:
+            marca = "divergente"
+            divergentes.append(
+                {
+                    "chave": rotulo,
+                    "dca": str(valor),
+                    "referencia": str(referencia.valor),
+                    "origem": referencia.origem,
+                    "diferenca": str(valor - referencia.valor),
+                }
+            )
+        contagem[o.indicador][marca] += 1
+        if referencia is not None:
+            contagem[o.indicador][referencia.origem] += 1
+        saida.append(o.model_copy(update={"estado_validacao": "validado", "conferencia": marca}))
+    relatorio: dict[str, object] = {
+        "regra": (
+            "RN-ENT-12 (05/12/2026): DCA Anexos I-C e I-D; conferência informativa com o RREO do 6º bimestre "
+            "ou, sem ele, a MSC de dezembro, até R$ 1 ou 0,5% da referência"
+        ),
+        "conferencia": {indicador: dict(sorted(c.items())) for indicador, c in sorted(contagem.items())},
+        "divergentes": divergentes,
+        "sem_referencia": sem_referencia,
+        "ausentes": [
+            {"chave": f"{codigo}:{ano}:{indicador}", "motivo": motivo}
+            for (codigo, ano, indicador), motivo in sorted(lote.ausencias_receitas.items())
+        ],
+    }
+    return saida, relatorio
+
+
 def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Resultado:
     """RN-FNT-04, RN-VPU-07/12: só sai o município-exercício-estágio que coincide com a referência."""
     erros: list[str] = []
@@ -673,6 +728,8 @@ def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Res
         aprovadas.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in observacoes)
     aprovadas_cfem, relatorio_cfem = conferir_cfem(lote)
     aprovadas.extend(aprovadas_cfem)
+    aprovadas_receitas, relatorio_receitas = conferir_receitas(lote)
+    aprovadas.extend(aprovadas_receitas)
     presentes = {(o.municipio_id, o.ano) for o in lote.observacoes}
     anos_com_dado = sorted({ano for _, ano in presentes})
     resumo: dict[str, dict[str, int]] = {}
@@ -690,7 +747,9 @@ def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Res
     valores = [Decimal(str(o.valor)) for o in aprovadas if o.valor is not None]
     relatorio: dict[str, object] = {
         "situacao": "reprovado" if erros or not aprovadas else "aprovado",
-        "indicadores": sorted({o.indicador for o in (*lote.observacoes, *lote.cfem, *aprovadas)}),
+        "indicadores": sorted(
+            {o.indicador for o in (*lote.observacoes, *lote.cfem, *lote.receitas, *aprovadas)}
+        ),
         "sha256_bruto": lote.sha256,
         "origem": lote.origem,
         "coletado_em": lote.coletado_em,
@@ -714,6 +773,7 @@ def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Res
         "conferidos": conferidos,
         "fora_da_publicacao": fora,
         "cfem": relatorio_cfem,
+        "receitas": relatorio_receitas,
         "entregas": resumo_entregas(lote.entregas),
         "entregas_alteradas": entregas_alteradas(lote.entregas, anterior),
         "faixa_valores": {

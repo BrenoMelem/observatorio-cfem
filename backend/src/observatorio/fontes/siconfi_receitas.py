@@ -1,0 +1,284 @@
+"""Receita corrente, cota-parte do ICMS e investimento dos 12 municípios pela DCA (RN-ENT-12).
+
+Decisões do mantenedor de 15/11, 20/11 e 05/12/2026 (RN-ENT-12, exceção 3):
+
+- os valores vêm da DCA, Anexo I-C (receita) e Anexo I-D (despesa por natureza), de 2013 em diante, pelos
+  códigos de cada período: receita corrente 1.0.0.0.00.00.00 (até 2017) e 1.0.0.0.00.0.0 (desde 2018);
+  cota-parte do ICMS 1.7.2.2.01.01.00 (até 2017), 1.7.2.8.01.1.0 (2018 a 2021) e 1.7.2.1.50.0.0 (desde
+  2022); investimento, despesa paga 4.4.00.00.00, em todo o período;
+- a receita corrente sai em dois indicadores: a bruta (coluna "Receitas Brutas Realizadas"; em 2013,
+  "Receitas Realizadas") e a líquida do FUNDEB (a bruta menos a coluna "Deduções - FUNDEB");
+- cada valor guarda o código usado no ano (campo `conta_contabil`), e o ano em que o código muda leva o aviso
+  "mudança na classificação contábil do Tesouro";
+- ano sem DCA fica ausente (RN-MOD-10): o ano corrente, que ainda não tem DCA, não sai;
+- a referência da conferência informativa é o RREO do 6º bimestre (Anexo 3, total dos últimos 12 meses, para
+  a bruta e o ICMS; Anexo 1, até o bimestre, para a líquida e o investimento pago) e, sem RREO, de 2019 em
+  diante, a MSC de dezembro.
+
+Este módulo só extrai os valores e as referências; a marca da conferência é da validação.
+"""
+
+import unicodedata
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from observatorio.modelo.lote import Entrega
+from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.territorios import MUNICIPIOS
+
+VERSAO_TRATAMENTO = "1.0.0"
+PRIMEIRO_ANO_MSC = 2019  # RN-ENT-12 (05/12/2026): sem RREO, a MSC é a referência de 2019 em diante
+INDICADOR_BRUTA = "receita_corrente_bruta"
+INDICADOR_LIQUIDA = "receita_corrente_liquida_fundeb"
+INDICADOR_ICMS = "cota_parte_icms"
+INDICADOR_INVESTIMENTO = "investimento_pago"
+INDICADORES = (INDICADOR_BRUTA, INDICADOR_LIQUIDA, INDICADOR_ICMS, INDICADOR_INVESTIMENTO)
+FONTES = {
+    INDICADOR_BRUTA: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    INDICADOR_LIQUIDA: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 1 ou MSC)",
+    INDICADOR_ICMS: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    INDICADOR_INVESTIMENTO: "SICONFI, DCA Anexo I-D (conferência informativa: RREO Anexo 1 ou MSC)",
+}
+AVISO_TROCA = "mudança na classificação contábil do Tesouro"
+
+COLUNAS_BRUTA = ("Receitas Brutas Realizadas", "Receitas Realizadas")  # a segunda só em 2013
+COLUNA_FUNDEB = "Deduções - FUNDEB"
+COLUNA_PAGA = "Despesas Pagas"
+CODIGO_INVESTIMENTO = "DO4.4.00.00.00.00"
+
+# Linhas do RREO usadas como referência (conferidas nas respostas de 2015 a 2025 em 05/12/2026). O nome da
+# conta tem de ser exato: `ReceitasCorrentes` não pode casar `ReceitasCorrentesIntra`.
+RREO_BRUTA = ("RREO-Anexo 03", frozenset({"ReceitasCorrentesLiquidasExcetoTransferenciasEFUNDEB"}), "TOTAL")
+RREO_ICMS = ("RREO-Anexo 03", frozenset({"RREO3CotaParteDoICMS", "CotaParteDoICMS"}), "TOTAL")
+RREO_LIQUIDA = ("RREO-Anexo 01", frozenset({"ReceitasCorrentes"}), "ATE O BIMESTRE")
+RREO_INVESTIMENTO = ("RREO-Anexo 01", frozenset({"Investimentos"}), "DESPESAS PAGAS ATE O BIMESTRE")
+REFERENCIAS_RREO = {
+    INDICADOR_BRUTA: RREO_BRUTA,
+    INDICADOR_ICMS: RREO_ICMS,
+    INDICADOR_LIQUIDA: RREO_LIQUIDA,
+    INDICADOR_INVESTIMENTO: RREO_INVESTIMENTO,
+}
+ANEXOS_RREO = ("RREO-Anexo 01", "RREO-Anexo 03")
+
+# MSC de dezembro (classe 6), conferida com a DCA de Piçarra 2024 ao centavo em 05/12/2026.
+MSC_RECEITA = "621200000"  # receita realizada
+MSC_DEDUCAO_FUNDEB = "621310100"  # dedução da receita para a formação do FUNDEB
+MSC_PAGA = "622130400"  # crédito empenhado liquidado pago
+MODALIDADE_INTRA = "91"
+
+
+def codigo_receita_corrente(ano: int) -> str:
+    """RN-ENT-12: 1.0.0.0.00.00.00 até 2017 e 1.0.0.0.00.0.0 desde 2018 (`cod_conta` da DCA)."""
+    return "RO1.0.0.0.00.00.00" if ano <= 2017 else "RO1.0.0.0.00.0.0"
+
+
+def codigo_icms(ano: int) -> str:
+    """RN-ENT-12: 1.7.2.2.01.01.00 até 2017, 1.7.2.8.01.1.0 de 2018 a 2021 e 1.7.2.1.50.0.0 desde 2022."""
+    if ano <= 2017:
+        return "RO1.7.2.2.01.01.00"
+    return "RO1.7.2.8.01.1.0" if ano <= 2021 else "RO1.7.2.1.50.0.0"
+
+
+def natureza_icms_msc(ano: int) -> str:
+    """O código do ICMS do ano como prefixo da natureza da receita da MSC: os dígitos sem o último (o tipo).
+
+    Não se podem cortar os zeros finais: `17215` casaria também a cota-parte do IPVA (1.7.2.1.51, `17215101`).
+    """
+    return codigo_icms(ano).removeprefix("RO").replace(".", "")[:-1]
+
+
+def codigo_do_ano(indicador: str, ano: int) -> str:
+    """O código da DCA de cada indicador no ano, sem o prefixo do anexo (o que vai no campo `conta_contabil`)."""
+    if indicador == INDICADOR_ICMS:
+        codigo = codigo_icms(ano)
+    elif indicador == INDICADOR_INVESTIMENTO:
+        codigo = CODIGO_INVESTIMENTO
+    else:
+        codigo = codigo_receita_corrente(ano)
+    return codigo[2:]
+
+
+def mudou_o_codigo(indicador: str, ano: int) -> bool:
+    """RN-ENT-12: o ano em que o código muda leva a marca da mudança na classificação contábil."""
+    return codigo_do_ano(indicador, ano) != codigo_do_ano(indicador, ano - 1)
+
+
+def anexo_dca(anexo: str, ano: int) -> str:
+    """Em 2013 os anexos se chamam `Anexo I-C` e `Anexo I-D`; de 2014 em diante, `DCA-Anexo I-C` e I-D."""
+    return f"Anexo {anexo}" if ano == 2013 else f"DCA-Anexo {anexo}"
+
+
+def _normalizar(texto: str) -> str:
+    sem_acento = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
+    return " ".join(sem_acento.upper().split())
+
+
+def _decimal(valor: object, onde: str) -> Decimal:
+    if isinstance(valor, bool) or valor is None:
+        raise ValueError(f"Valor inválido em {onde}: {valor!r} (RN-VPU-04)")
+    try:
+        return Decimal(str(valor))
+    except InvalidOperation as erro:
+        raise ValueError(f"Valor inválido em {onde}: {valor!r} (RN-VPU-04)") from erro
+
+
+def _unico(itens: Iterable[dict[str, Any]], cod_conta: str, colunas: Iterable[str]) -> Decimal | str | None:
+    """O valor da linha da DCA; None se ela não existe; o motivo se há linhas repetidas com valores diferentes."""
+    alvo = set(colunas)
+    valores = {
+        _decimal(i["valor"], f"DCA {cod_conta}")
+        for i in itens
+        if str(i["cod_conta"]) == cod_conta and str(i["coluna"]) in alvo
+    }
+    if len(valores) > 1:
+        return f"linhas repetidas com valores diferentes em {cod_conta} (RN-VPU-11)"
+    return valores.pop() if valores else None
+
+
+@dataclass(frozen=True)
+class ValoresDca:
+    """Os quatro valores de um município e ano, e o motivo de cada um que ficou ausente."""
+
+    valores: dict[str, Decimal]
+    ausentes: dict[str, str]
+
+
+def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -> ValoresDca:
+    """RN-ENT-12: valores da DCA, Anexos I-C e I-D, pelos códigos do ano; linha ausente é ausência (RN-MOD-10).
+
+    A líquida do FUNDEB exige a coluna "Deduções - FUNDEB", que não existe em 2013 (a DCA de 2013 só traz
+    "Deduções da Receita", com todas as deduções juntas): nesse ano ela fica ausente, com o motivo.
+    """
+    valores: dict[str, Decimal] = {}
+    ausentes: dict[str, str] = {}
+
+    def guardar(indicador: str, achado: Decimal | str | None, motivo_ausente: str) -> None:
+        if isinstance(achado, Decimal):
+            valores[indicador] = achado
+        else:
+            ausentes[indicador] = achado or motivo_ausente
+
+    sem_ic = "sem DCA Anexo I-C na API" if not ic else None
+    receita = codigo_receita_corrente(ano)
+    bruta = _unico(ic, receita, COLUNAS_BRUTA)
+    guardar(INDICADOR_BRUTA, bruta, sem_ic or f"sem a linha {receita[2:]} na DCA Anexo I-C")
+    guardar(
+        INDICADOR_ICMS,
+        _unico(ic, codigo_icms(ano), COLUNAS_BRUTA),
+        sem_ic or f"sem a linha {codigo_icms(ano)[2:]} na DCA Anexo I-C",
+    )
+    fundeb = _unico(ic, receita, (COLUNA_FUNDEB,))
+    if isinstance(bruta, Decimal) and isinstance(fundeb, Decimal):
+        valores[INDICADOR_LIQUIDA] = bruta - fundeb
+    elif isinstance(fundeb, str):
+        ausentes[INDICADOR_LIQUIDA] = fundeb
+    elif not isinstance(bruta, Decimal):
+        ausentes[INDICADOR_LIQUIDA] = ausentes[INDICADOR_BRUTA]
+    else:
+        ausentes[INDICADOR_LIQUIDA] = (
+            f'sem a coluna "{COLUNA_FUNDEB}" na linha {receita[2:]} da DCA Anexo I-C'
+        )
+    guardar(
+        INDICADOR_INVESTIMENTO,
+        _unico(id_, CODIGO_INVESTIMENTO, (COLUNA_PAGA,)),
+        "sem DCA Anexo I-D na API" if not id_ else f"sem a linha {CODIGO_INVESTIMENTO[2:]} na DCA Anexo I-D",
+    )
+    return ValoresDca(valores, ausentes)
+
+
+def _linha_rreo(itens: list[dict[str, Any]], contas: frozenset[str], coluna: str) -> Decimal | None:
+    """A linha do RREO com o nome exato da conta e a coluna pelo começo do nome.
+
+    De 2015 a 2017 o RREO Anexo 1 repete as linhas com o rótulo vazio e `Padrão`: vale a `Padrão`.
+    """
+    achados = [
+        i for i in itens if str(i["cod_conta"]) in contas and _normalizar(str(i["coluna"])).startswith(coluna)
+    ]
+    if not achados:
+        return None
+    padrao = [i for i in achados if str(i.get("rotulo") or "") == "Padrão"]
+    return _decimal((padrao or achados)[0]["valor"], "RREO")
+
+
+def referencias_rreo(rreo: Mapping[str, list[dict[str, Any]]]) -> dict[str, Decimal]:
+    """RN-ENT-12 (05/12/2026): referência de cada indicador no RREO do 6º bimestre, quando a linha existe."""
+    saida: dict[str, Decimal] = {}
+    for indicador, (anexo, contas, coluna) in REFERENCIAS_RREO.items():
+        if (valor := _linha_rreo(rreo.get(anexo, []), contas, coluna)) is not None:
+            saida[indicador] = valor
+    return saida
+
+
+def referencias_msc(itens: list[dict[str, Any]], ano: int) -> dict[str, Decimal]:
+    """RN-ENT-12 (05/12/2026): sem RREO, de 2019 em diante, a referência é a MSC de dezembro.
+
+    Receita bruta: receita realizada (6.2.1.2) nas naturezas de receita corrente (começam por 1); dedução
+    do FUNDEB: conta 6.2.1.3.1.01; ICMS: receita realizada na natureza do ICMS do ano; investimento: despesa
+    paga (6.2.2.1.3.04) nas naturezas 4.4, sem a modalidade 91. Natureza C soma e D subtrai.
+    """
+    if ano < PRIMEIRO_ANO_MSC or not itens:
+        return {}
+    bruta = icms = deducao = investimento = Decimal(0)
+    natureza_icms = natureza_icms_msc(ano)
+    for item in itens:
+        if str(item["mes_referencia"]) != "12":
+            continue
+        conta = str(item["conta_contabil"])
+        sinal = 1 if item["natureza_conta"] == "C" else -1
+        valor = sinal * _decimal(item["valor"], "MSC")
+        receita = str(item.get("natureza_receita") or "")
+        despesa = str(item.get("natureza_despesa") or "")
+        if conta == MSC_RECEITA and receita.startswith("1"):
+            bruta += valor
+            if receita.startswith(natureza_icms):
+                icms += valor
+        elif conta == MSC_DEDUCAO_FUNDEB:
+            deducao -= valor  # saldo devedor: a dedução reduz a receita
+        elif conta == MSC_PAGA and despesa.startswith("44") and despesa[2:4] != MODALIDADE_INTRA:
+            investimento += valor
+    return {
+        INDICADOR_BRUTA: bruta,
+        INDICADOR_LIQUIDA: bruta - deducao,
+        INDICADOR_ICMS: icms,
+        INDICADOR_INVESTIMENTO: investimento,
+    }
+
+
+def converter(
+    dca: Mapping[tuple[str, int], ValoresDca], entregas: Iterable[Entrega], coletado_em: str
+) -> tuple[Observacao, ...]:
+    """Valores da DCA → observações ainda `provisório`, com o código do ano e a marca da troca (RN-ENT-12)."""
+    edicoes = {
+        (e.municipio_id, e.ano): f"DCA {e.status or 'sem status'} {e.data_status}"
+        for e in entregas
+        if e.entregavel == "Balanço Anual (DCA)"
+    }
+    observacoes: list[Observacao] = []
+    for (codigo, ano), extraido in sorted(dca.items()):
+        for indicador in INDICADORES:
+            valor = extraido.valores.get(indicador)
+            if valor is None:
+                continue
+            observacoes.append(
+                Observacao(
+                    indicador=indicador,
+                    municipio_id=codigo,
+                    municipio_nome=MUNICIPIOS[codigo],
+                    nivel_territorial="município",
+                    ano=ano,
+                    mes=None,
+                    valor=valor,
+                    unidade="BRL nominal",
+                    natureza_valor="zero real" if valor == 0 else "informado",
+                    estado_validacao="provisório",
+                    fonte=FONTES[indicador],
+                    edicao_fonte=edicoes.get((codigo, ano)),
+                    atualizado_em=coletado_em,
+                    versao_tratamento=VERSAO_TRATAMENTO,
+                    conta_contabil=codigo_do_ano(indicador, ano),
+                    aviso=AVISO_TROCA if mudou_o_codigo(indicador, ano) else None,
+                )
+            )
+    return tuple(observacoes)

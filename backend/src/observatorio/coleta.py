@@ -37,7 +37,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from observatorio import config
-from observatorio.fontes import pib_ibge, pink_sheet, siconfi, siconfi_brasil, siconfi_cfem
+from observatorio.fontes import pib_ibge, pink_sheet, siconfi, siconfi_brasil, siconfi_cfem, siconfi_receitas
 from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.publicacao.montagem import montar
@@ -46,6 +46,13 @@ from observatorio.validacao import pib_ibge as validacao_pib
 from observatorio.validacao import pink_sheet as validacao_pink_sheet
 from observatorio.validacao import siconfi as validacao_siconfi
 from observatorio.validacao.cfem import Referencia, ReferenciaNacional, validar
+
+# Os indicadores que a fonte SICONFI publica: despesa por função, CFEM declarada e receitas da DCA.
+INDICADORES_SICONFI = (
+    frozenset(siconfi.INDICADORES.values())
+    | siconfi_cfem.INDICADORES
+    | frozenset(siconfi_receitas.INDICADORES)
+)
 
 
 def _hash_captura(pasta: Path, base: str) -> str | None:
@@ -211,9 +218,9 @@ def executar_siconfi(
             somente_se_mudou
             and anterior is not None
             and anterior.get("entregas") == validacao_siconfi.resumo_entregas(entregas)
-            # Indicador novo da fonte (a CFEM declarada, 28/11/2026) obriga a coletar mesmo sem entrega nova.
-            and set(_lista(anterior.get("indicadores")))
-            >= set(siconfi.INDICADORES.values()) | siconfi_cfem.INDICADORES
+            # Indicador novo da fonte (a CFEM declarada, 28/11/2026; as receitas da DCA, 05/12/2026) obriga a
+            # coletar mesmo sem entrega nova.
+            and set(_lista(anterior.get("indicadores"))) >= INDICADORES_SICONFI
             and _mesma_distribuicao(anterior, distribuicao_anm)
             and _filtro(anterior, "cache_brasil") in (filtro_brasil, None if resumo_brasil else filtro_brasil)
         ):
@@ -242,7 +249,7 @@ def executar_siconfi(
                     configuracao.manifesto,
                     qualidade="qualidade-siconfi.json",
                     retificados=retificados,
-                    indicadores_da_fonte=frozenset(siconfi.INDICADORES.values()) | siconfi_cfem.INDICADORES,
+                    indicadores_da_fonte=INDICADORES_SICONFI,
                 )
                 relatorio.update(
                     _relatorio_publicado(configuracao.publicado_dir, "qualidade-siconfi.json") or {}

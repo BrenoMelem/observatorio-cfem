@@ -115,6 +115,17 @@ class MunicipioComparacao:
 
 
 @dataclass(frozen=True)
+class ReferenciaReceita:
+    """Referência da conferência informativa da receita corrente, do ICMS e do investimento (RN-ENT-12).
+
+    `origem` é `RREO Anexo 1`, `RREO Anexo 3` ou `MSC de dezembro`.
+    """
+
+    valor: Decimal
+    origem: str
+
+
+@dataclass(frozen=True)
 class LoteDespesa:
     """Despesa por função da DCA com as referências do mesmo município e exercício (RN-FNT-04).
 
@@ -130,6 +141,10 @@ class LoteDespesa:
     distribuição da ANM), `dicionario_cfem` (as contas reconhecidas como CFEM pela descrição, por ano) e
     `ano_corrente` (o ano ainda aberto, publicado como provisório); `comparacao_brasil`, os municípios de fora
     do Pará de um ciclo completo da coleta do Brasil, para as médias `_br`.
+
+    Receita corrente, cota-parte do ICMS e investimento (RN-ENT-12, 05/12/2026): `receitas` traz os valores
+    da DCA, Anexos I-C e I-D, ainda `provisório`; `referencias_receitas`, o RREO ou a MSC de cada município,
+    ano e indicador; `ausencias_receitas`, o motivo de cada valor que a DCA não deu.
     """
 
     observacoes: tuple[Observacao, ...]
@@ -155,6 +170,9 @@ class LoteDespesa:
     dicionario_cfem: dict[str, object] = field(default_factory=dict)
     ano_corrente: int | None = None
     comparacao_brasil: dict[tuple[str, int], MunicipioComparacao] = field(default_factory=dict)
+    receitas: tuple[Observacao, ...] = ()
+    referencias_receitas: dict[tuple[str, int, str], ReferenciaReceita] = field(default_factory=dict)
+    ausencias_receitas: dict[tuple[str, int, str], str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

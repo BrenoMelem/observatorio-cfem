@@ -29,6 +29,13 @@ ARQUIVOS = {
     "extrato_entregas": "extrato.json",
 }
 
+ANEXOS = {
+    "DCA-Anexo I-C": "dca-ic.json",
+    "DCA-Anexo I-D": "dca-id.json",
+    "RREO-Anexo 01": "rreo-anexo01.json",
+    "RREO-Anexo 03": "rreo-anexo03.json",
+}
+
 # RN-VPU-04: as colunas que a fonte exige de cada resposta.
 COLUNAS_ESPERADAS = {
     "dca": ("exercicio", "cod_ibge", "anexo", "coluna", "cod_conta", "conta", "valor"),
@@ -76,7 +83,7 @@ def buscador(alterar: Alterar | None = None) -> siconfi.Buscar:
         ano = int(consulta.get("an_exercicio") or consulta["an_referencia"])
         itens: list[dict[str, Any]] = []
         if consulta["id_ente"] == ENTE and ano == ANO:
-            nome = "dca-ic.json" if consulta.get("no_anexo") == "DCA-Anexo I-C" else ARQUIVOS[rota]
+            nome = ANEXOS.get(consulta.get("no_anexo", ""), ARQUIVOS[rota])
             itens = json.loads((FIXTURES / nome).read_text(encoding="utf-8"))["items"]
             if alterar:
                 itens = alterar(rota, itens)
@@ -158,8 +165,9 @@ def test_divergencia_de_um_centavo_tira_so_o_estagio(tmp_path: Path) -> None:
     def um_centavo(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if rota != "rreo":
             return itens
-        alvo = next(
-            i for i in itens if i["coluna"].startswith("DESPESAS EMPENHADAS") and i["conta"] == "Educação"
+        alvo = next(  # só o RREO Anexo 2 tem a linha; os Anexos 1 e 3 passam sem alteração
+            (i for i in itens if i["coluna"].startswith("DESPESAS EMPENHADAS") and i["conta"] == "Educação"),
+            None,
         )
         return [{**i, "valor": i["valor"] + 0.01} if i is alvo else i for i in itens]
 

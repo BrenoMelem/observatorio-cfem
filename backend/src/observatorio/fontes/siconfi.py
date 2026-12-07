@@ -5,6 +5,10 @@ De 2019 em diante, a mesma MSC e a DCA, Anexo I-C, alimentam também a CFEM decl
 disponível; num ano encerrado sem a MSC de dezembro, a de novembro ou outubro; a distribuição da ANM, quando
 informada, classifica produtores e não produtores (`anm_distribuicao`).
 
+Nos anos encerrados, a DCA, Anexos I-C e I-D, e o RREO do 6º bimestre, Anexos 1 e 3, dão também a receita
+corrente (bruta e líquida do FUNDEB), a cota-parte do ICMS e o investimento pago (`siconfi_receitas`,
+RN-ENT-12, decisões de 15/11, 20/11 e 05/12/2026).
+
 Baixa da API pública do Tesouro (sem chave) a DCA Anexo I-E, o RREO Anexo 2 do 6º bimestre, a MSC de
 dezembro e o extrato de entregas dos 12 municípios (RN-TER-01), do exercício de 2013 até o ano corrente,
 sem fixar o último ano (RN-TMP-01). Cada resposta é guardada comprimida, com o SHA-256 do corpo HTTP, num
@@ -32,8 +36,15 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from observatorio.fontes import anm_distribuicao, siconfi_cfem
-from observatorio.modelo.lote import Entrega, LinhaReferencia, LoteDespesa, MunicipioComparacao, ReceitaDca
+from observatorio.fontes import anm_distribuicao, siconfi_cfem, siconfi_receitas
+from observatorio.modelo.lote import (
+    Entrega,
+    LinhaReferencia,
+    LoteDespesa,
+    MunicipioComparacao,
+    ReceitaDca,
+    ReferenciaReceita,
+)
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
 
@@ -420,6 +431,8 @@ def coletar(
     dezembro: dict[tuple[str, int], list[dict[str, Any]]] = {}
     dca_ic: dict[tuple[str, int], list[dict[str, Any]]] = {}
     alertas_natureza: dict[tuple[str, int], tuple[str, ...]] = {}
+    valores_receitas: dict[tuple[str, int], siconfi_receitas.ValoresDca] = {}
+    referencias_receitas: dict[tuple[str, int, str], ReferenciaReceita] = {}
     linhas_lidas = 0
     anos_cfem = tuple(a for a in lista_anos if siconfi_cfem.PRIMEIRO_ANO_MSC <= a <= corrente)
     mes_corrente = ultimo_mes_msc(arquivo, corrente) if corrente in anos_cfem else None
@@ -457,15 +470,53 @@ def coletar(
             pagas = somar_msc(itens_msc)
             if pagas:
                 msc[(codigo, ano)] = pagas
+            itens_ic: list[dict[str, Any]] = []
+            if ano < corrente or ano in anos_cfem:
+                itens_ic = arquivo.consultar(
+                    "dca",
+                    {
+                        "an_exercicio": ano,
+                        "id_ente": codigo,
+                        "no_anexo": siconfi_receitas.anexo_dca("I-C", ano),
+                    },
+                )
+                linhas_lidas += len(itens_ic)
+            if ano < corrente:
+                # Receita corrente, ICMS e investimento (RN-ENT-12): DCA, Anexos I-C e I-D, e o RREO do 6º
+                # bimestre (Anexos 1 e 3) ou, sem ele, a MSC de dezembro como referência informativa.
+                itens_id = arquivo.consultar(
+                    "dca",
+                    {
+                        "an_exercicio": ano,
+                        "id_ente": codigo,
+                        "no_anexo": siconfi_receitas.anexo_dca("I-D", ano),
+                    },
+                )
+                rreo_receitas = {
+                    anexo: arquivo.consultar("rreo", {**parametros_rreo, "no_anexo": anexo})
+                    for anexo in siconfi_receitas.ANEXOS_RREO
+                }
+                linhas_lidas += len(itens_id) + sum(len(v) for v in rreo_receitas.values())
+                if itens_ic or itens_id:
+                    valores_receitas[(codigo, ano)] = siconfi_receitas.extrair_dca(itens_ic, itens_id, ano)
+                do_rreo = siconfi_receitas.referencias_rreo(rreo_receitas)
+                da_msc = siconfi_receitas.referencias_msc(itens_msc, ano)
+                for indicador in siconfi_receitas.INDICADORES:
+                    if indicador in do_rreo:
+                        anexo = siconfi_receitas.REFERENCIAS_RREO[indicador][0]
+                        referencia = ReferenciaReceita(
+                            do_rreo[indicador], anexo.replace("-Anexo 0", " Anexo ")
+                        )
+                    elif indicador in da_msc:
+                        referencia = ReferenciaReceita(da_msc[indicador], "MSC de dezembro")
+                    else:
+                        continue
+                    referencias_receitas[(codigo, ano, indicador)] = referencia
             if ano not in anos_cfem:
                 continue
             # CFEM declarada (RN-CFE-24): a MSC por fonte de recursos e a DCA, Anexo I-C, que é a referência
             # da receita e a base do dicionário de naturezas (05/12/2026).
             dezembro[(codigo, ano)] = itens_msc
-            itens_ic = arquivo.consultar(
-                "dca", {"an_exercicio": ano, "id_ente": codigo, "no_anexo": "DCA-Anexo I-C"}
-            )
-            linhas_lidas += len(itens_ic)
             dca_ic[(codigo, ano)] = itens_ic
             if alertas := siconfi_cfem.alertas_natureza(itens_ic):
                 alertas_natureza[(codigo, ano)] = alertas
@@ -475,6 +526,12 @@ def coletar(
         if mes is not None and (tabela := msc_com_recuo(arquivo, codigo, ano, mes, itens_dezembro)):
             msc_cfem[(codigo, ano)] = tabela
     observacoes, intra = converter_dca(dca_por_chave, entregas, coletado_em)
+    receitas = siconfi_receitas.converter(valores_receitas, entregas, coletado_em)
+    ausencias_receitas = {
+        (codigo, ano, indicador): motivo
+        for (codigo, ano), extraido in valores_receitas.items()
+        for indicador, motivo in extraido.ausentes.items()
+    }
     entes: dict[str, tuple[str, str]] = {}
     cadastro: dict[str, int] = {}
     msc_outros: dict[tuple[str, int], siconfi_cfem.MscReduzida] = {}
@@ -557,6 +614,9 @@ def coletar(
         receita_dca_cfem=receita_12,
         alertas_natureza=alertas_natureza,
         comparacao=comparacao,
+        receitas=receitas,
+        referencias_receitas=referencias_receitas,
+        ausencias_receitas=ausencias_receitas,
         populacao_cfem=populacao,
         classes_anm=classes,
         dicionario_cfem=dicionario.relatorio(),
@@ -576,6 +636,12 @@ def coletar(
             ),
             "mes_corrente": mes_corrente,
             "distribuicao_anm": filtro_anm,
+            "receitas": (
+                "Anos encerrados: DCA Anexo I-C (receita corrente, bruta e líquida do FUNDEB, e cota-parte do ICMS, "
+                "pelos códigos de cada período) e Anexo I-D (investimento, Despesas Pagas, 4.4.00.00.00); "
+                "referência informativa: RREO do 6º bimestre, Anexo 3 (total dos últimos 12 meses) e Anexo 1 "
+                "(até o bimestre), ou a MSC de dezembro de 2019 em diante"
+            ),
         },
     )
 
