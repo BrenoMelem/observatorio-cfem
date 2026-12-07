@@ -23,7 +23,7 @@ MG = "3100104"
 AGORA = datetime(2025, 1, 15, tzinfo=UTC)  # anos 2019 a 2025; triagem de 2019 a 2024
 
 
-def _api(falha_ic: bool = False) -> siconfi.Buscar:
+def _api(falha_ic: bool = False, falha_msc: bool = False) -> siconfi.Buscar:
     """Recorte real de Piçarra 2024 servido como se fosse de Minas Gerais; vazio para o resto."""
 
     def buscar(url: str) -> bytes:
@@ -38,6 +38,8 @@ def _api(falha_ic: bool = False) -> siconfi.Buscar:
             and int(consulta.get("an_exercicio") or consulta["an_referencia"]) == 2024
         ):
             if rota == "msc_orcamentaria":
+                if falha_msc:
+                    raise ValueError("MSC inacessível (teste)")
                 nome = "msc.json"
             elif consulta.get("no_anexo") == "DCA-Anexo I-D":
                 nome = "dca-id.json"
@@ -113,6 +115,30 @@ def test_falha_na_triagem_vira_candidato_depois_de_duas_execucoes(tmp_path: Path
     assert segunda["situacao"] == "completo" and segunda["falhas_triagem"] == 1 and segunda["candidatos"] == 1
     brasil, _ = siconfi_brasil.carregar(estado)
     assert brasil[(MG, 2024)].receita_dca is None  # sem DCA I-C: sem referência da receita
+
+
+def test_falha_na_msc_nao_completa_o_ciclo(tmp_path: Path) -> None:
+    """RN-CFE-24: a média do Brasil espera o resultado de todos os candidatos, mesmo após duas falhas."""
+    estado = tmp_path / "brasil"
+    for _ in range(2):
+        resumo = siconfi_brasil.avancar(estado, _api(falha_msc=True), prazo=600, agora=AGORA, ritmo=0)
+    assert resumo["situacao"] == "em_andamento" and resumo["falhas"] == 1
+    with pytest.raises(ValueError, match="incompleto"):
+        siconfi_brasil.carregar(estado)
+    assert siconfi_brasil.avancar(estado, _api(), prazo=600, agora=AGORA, ritmo=0)["situacao"] == "completo"
+
+
+def test_hash_do_ciclo_inclui_investimento_da_triagem(tmp_path: Path) -> None:
+    """RN-ENT-12: corrigir a DCA I-D de um ciclo completo exige republicar a média do Brasil."""
+    estado = tmp_path / "brasil"
+    assert siconfi_brasil.avancar(estado, _api(), prazo=600, agora=AGORA, ritmo=0)["situacao"] == "completo"
+    _, antes = siconfi_brasil.carregar(estado)
+    caminho = estado / siconfi_brasil.TRIAGEM / f"{MG}.json"
+    triagem = json.loads(caminho.read_text(encoding="utf-8"))
+    triagem["anos"]["2024"]["investimento"][0] = "19713459.43"
+    caminho.write_text(json.dumps(triagem), encoding="utf-8")
+    _, depois = siconfi_brasil.carregar(estado)
+    assert antes["sha256"] != depois["sha256"]
 
 
 def test_linha_de_comando_do_brasil(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

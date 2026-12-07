@@ -250,8 +250,8 @@ def motivo_descricao(conta: str, cod_conta: str) -> str | None:
         return "outra receita (ICMS, hídricos, petróleo, ressarcimento ou lavra ilegal)"
     if not _prefixo(cod_conta).startswith("17"):
         return "não é transferência recebida (1.7): patrimonial, intraorçamentária ou outra"
-    if "compensa" not in texto.lower():
-        return "não é compensação financeira"
+    if "compensa" not in texto.lower() and "cota-parte" not in texto.lower():
+        return "não é cota-parte nem compensação financeira"
     return None
 
 
