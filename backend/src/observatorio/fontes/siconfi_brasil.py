@@ -38,7 +38,7 @@ ESTADO = "progresso.json"
 TRIAGEM = "triagem"
 MUNICIPIOS = "municipios"
 ETAPAS = ("triagem", "msc", "completo")
-MINIMO_TENTATIVAS = 2  # a etapa fecha quando quem resta falhou em ao menos duas execuções
+MINIMO_TENTATIVAS = 2  # só a triagem pode avançar após duas falhas; a MSC exige resultado
 TRABALHADORES = 4  # consultas em paralelo, como o notebook (MAX_WORKERS = 4)
 RITMO = 4.0  # consultas por segundo, no máximo (o 429 ainda é tratado por `buscar_http`)
 VERSAO_CICLO = 2  # 2: a triagem guarda o investimento (06/12/2026); ciclo de versão anterior recomeça
@@ -343,7 +343,7 @@ def avancar(
                 fim,
                 trabalhadores,
             )
-            if _etapa_fechada(progresso, progresso.candidatos, pasta / MUNICIPIOS):
+            if all((pasta / MUNICIPIOS / f"{c}.json").exists() for c in progresso.candidatos):
                 progresso.etapa = "completo"
     finally:
         progresso.respostas += leitor.respostas
@@ -353,7 +353,7 @@ def avancar(
 
 
 def _etapa_fechada(progresso: Progresso, codigos: Iterable[str], pasta: Path) -> bool:
-    """Todos têm resultado, ou os que faltam falharam em ao menos `MINIMO_TENTATIVAS` execuções."""
+    """Na triagem, duas falhas levam o município à MSC por precaução; a MSC exige resultado de todos."""
     return all(
         (pasta / f"{c}.json").exists() or progresso.tentativas.get(c, 0) >= MINIMO_TENTATIVAS for c in codigos
     )
@@ -370,8 +370,8 @@ def _em_paralelo(
     """Roda a tarefa de cada município até o prazo; grava cada resultado assim que fica pronto.
 
     Erro num município (SICONFI fora do ar depois das tentativas, layout alterado) não para o ciclo: fica em
-    `falhas`, com o motivo (RN-VPU-04), e é tentado de novo na próxima execução; quem falha em duas execuções
-    deixa de segurar a etapa (`_etapa_fechada`).
+    `falhas`, com o motivo (RN-VPU-04), e é tentado de novo na próxima execução; na triagem, quem falha em duas
+    execuções passa à MSC por precaução (`_etapa_fechada`). Uma falha na MSC impede concluir o ciclo.
     """
     trava = threading.Lock()
     destino.mkdir(parents=True, exist_ok=True)
@@ -475,6 +475,8 @@ def carregar(pasta: Path) -> tuple[dict[tuple[str, int], MunicipioComparacao], d
         )
     comparacao: dict[tuple[str, int], MunicipioComparacao] = {}
     resumo_sha = hashlib.sha256()
+    for caminho in sorted((pasta / TRIAGEM).glob("*.json")):
+        resumo_sha.update(caminho.read_bytes())
     for caminho in sorted((pasta / MUNICIPIOS).glob("*.json")):
         conteudo = caminho.read_bytes()
         resumo_sha.update(conteudo)

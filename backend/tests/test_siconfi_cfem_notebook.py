@@ -55,6 +55,7 @@ def test_distribuicao_anm_layout_alterado(tmp_path: Path) -> None:
 def test_dicionario_pela_descricao_por_ano() -> None:
     """RN-CFE-24 (05/12/2026): a natureza é CFEM pela descrição da conta na DCA, Anexo I-C, ano a ano."""
     assert siconfi_cfem.motivo_descricao(DESCRICAO, "RO1.7.1.2.51.0.0") is None
+    assert siconfi_cfem.motivo_descricao("Cota-parte da CFEM", "RO1.7.1.2.51.0.0") is None
     assert siconfi_cfem.motivo_descricao("Imposto sobre Serviços", "RO1.1.1.4.51.1.1") == ""
     assert "outra receita" in str(
         siconfi_cfem.motivo_descricao(

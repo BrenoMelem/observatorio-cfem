@@ -101,6 +101,12 @@ def test_antes_de_2019_sem_rreo_fica_sem_referencia() -> None:
     assert receitas.referencias_msc(msc, 2024)[receitas.INDICADOR_INVESTIMENTO] == Decimal("19713458.43")
 
 
+def test_msc_sem_contas_dos_indicadores_nao_inventa_referencia_zero() -> None:
+    """RN-MOD-10 e RN-ENT-12: linhas alheias não provam zero em receita ou investimento."""
+    itens = [{"mes_referencia": 12, "conta_contabil": "699999999", "natureza_conta": "C", "valor": 10}]
+    assert receitas.referencias_msc(itens, 2024) == {}
+
+
 def test_codigos_de_cada_periodo_e_marca_da_troca() -> None:
     """RN-ENT-12 (20/11/2026): códigos por período; a marca sai no ano em que o código muda."""
     assert receitas.codigo_do_ano(receitas.INDICADOR_BRUTA, 2017) == "1.0.0.0.00.00.00"

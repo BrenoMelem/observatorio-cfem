@@ -241,6 +241,7 @@ def referencias_msc(itens: list[dict[str, Any]], ano: int) -> dict[str, Decimal]
     if ano < PRIMEIRO_ANO_MSC or not itens:
         return {}
     bruta = icms = deducao = investimento = Decimal(0)
+    tem_bruta = tem_icms = tem_deducao = tem_investimento = False
     natureza_icms = natureza_icms_msc(ano)
     for item in itens:
         if str(item["mes_referencia"]) != "12":
@@ -252,18 +253,26 @@ def referencias_msc(itens: list[dict[str, Any]], ano: int) -> dict[str, Decimal]
         despesa = str(item.get("natureza_despesa") or "")
         if conta == MSC_RECEITA and receita.startswith("1"):
             bruta += valor
+            tem_bruta = True
             if receita.startswith(natureza_icms):
                 icms += valor
+                tem_icms = True
         elif conta == MSC_DEDUCAO_FUNDEB:
             deducao -= valor  # saldo devedor: a dedução reduz a receita
+            tem_deducao = True
         elif conta == MSC_PAGA and despesa.startswith("44") and despesa[2:4] != MODALIDADE_INTRA:
             investimento += valor
-    return {
-        INDICADOR_BRUTA: bruta,
-        INDICADOR_LIQUIDA: bruta - deducao,
-        INDICADOR_ICMS: icms,
-        INDICADOR_INVESTIMENTO: investimento,
-    }
+            tem_investimento = True
+    referencias: dict[str, Decimal] = {}
+    if tem_bruta:
+        referencias[INDICADOR_BRUTA] = bruta
+    if tem_bruta and tem_deducao:
+        referencias[INDICADOR_LIQUIDA] = bruta - deducao
+    if tem_icms:
+        referencias[INDICADOR_ICMS] = icms
+    if tem_investimento:
+        referencias[INDICADOR_INVESTIMENTO] = investimento
+    return referencias
 
 
 def converter(
