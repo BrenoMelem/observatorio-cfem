@@ -54,7 +54,7 @@ def test_lacunas_explicitas_sem_publicacao(
         assert corpo["lacunas"]
         assert all(s["situacao"] == "sem_dado_validado" and s["motivo"] for s in corpo["status"])
     status = cliente.get("/api/v1/indicadores/status").json()
-    assert len(status) == 49
+    assert len(status) == 50
     assert all(s["situacao"] == "sem_dado_validado" for s in status)
     assert all(
         "Pink Sheet" in s["motivo"]
@@ -197,7 +197,7 @@ def test_status_lista_todo_o_manifesto_e_compara_datas_e_edicoes(
     definicoes["indicador_novo"] = {"fonte": "x", "metodo": "y", "limitacoes": "z"}
     (tmp_path / "indicadores.json").write_text(json.dumps(definicoes), encoding="utf-8")
     status = {s["indicador"]: s for s in cliente.get("/api/v1/indicadores/status").json()}
-    assert len(status) == 50 and "sem dimensão" in status["indicador_novo"]["motivo"]
+    assert len(status) == 51 and "sem dimensão" in status["indicador_novo"]["motivo"]
     populacao = status["populacao_estimada"]
     assert populacao["metadados"]["edicao"] == "10"  # 10 > 9, não pela ordem do texto
     assert populacao["atualizado_em"] == "2026-11-01T12:00:00+00:00"  # comparado como data

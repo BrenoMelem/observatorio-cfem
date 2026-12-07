@@ -74,6 +74,7 @@ DIMENSOES = {
         "receita_corrente_liquida_fundeb",
         "cota_parte_icms",
         "investimento_pago",
+        "percentual_investimento_na_despesa",
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -125,6 +126,7 @@ MOTIVOS = {
             "receita_corrente_liquida_fundeb",
             "cota_parte_icms",
             "investimento_pago",
+            "percentual_investimento_na_despesa",
         )
     },
     **{
@@ -141,7 +143,13 @@ MOTIVOS = {
     },
 }
 RECEITAS_DCA = frozenset(
-    {"receita_corrente_bruta", "receita_corrente_liquida_fundeb", "cota_parte_icms", "investimento_pago"}
+    {
+        "receita_corrente_bruta",
+        "receita_corrente_liquida_fundeb",
+        "cota_parte_icms",
+        "investimento_pago",
+        "percentual_investimento_na_despesa",
+    }
 )
 LACUNAS = {
     "social": [
@@ -315,7 +323,9 @@ def consultar(
             "Anexos I-C e I-D, desde 2013, só anos encerrados (RN-ENT-12). O campo `conta_contabil` traz o código "
             "usado no ano e o `aviso` marca a mudança na classificação contábil do Tesouro (2018 e 2022). A "
             "conferência com o RREO do 6º bimestre ou com a MSC (até R$ 1 ou 0,5%) só informa: veja o campo "
-            "`conferencia`. Valores nominais, declarados pelo município."
+            "`conferencia`. Valores nominais, declarados pelo município. O investimento como proporção da despesa "
+            "total tem também a razão da RI (`nivel_territorial` = `RI`, soma sobre soma) e médias de grupo desde "
+            "2019 (todos os municípios do Pará e do Brasil e os grupos da CFEM), pela razão das médias."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

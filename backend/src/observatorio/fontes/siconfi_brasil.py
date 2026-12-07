@@ -6,7 +6,9 @@ execução. A coleta é um **ciclo** por mês, guardado numa pasta de estado que
 (Release `cache-siconfi-brasil-*`), em duas etapas:
 
 1. **triagem**: a DCA, Anexo I-C, de cada município de fora do Pará, nos anos encerrados desde 2019; guarda só as
-   linhas que citam recursos minerais (o dicionário de naturezas e a receita de CFEM da DCA) e a população;
+   linhas que citam recursos minerais (o dicionário de naturezas e a receita de CFEM da DCA) e a população; e,
+   desde 06/12/2026, a DCA, Anexo I-D, de que guarda só o investimento pago e a despesa paga total, para as
+   médias do investimento como proporção da despesa (RN-ENT-12);
 2. **msc**: para quem declarou CFEM na DCA em algum ano (ou cuja triagem falhou, por precaução, como o notebook),
    a MSC de cada ano (com o recuo de mês e o mês corrente de Parauapebas) e a DCA, Anexo I-E, e guarda o
    município já reduzido ao que as médias usam (`MunicipioComparacao`).
@@ -28,7 +30,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from observatorio.fontes import siconfi, siconfi_cfem
+from observatorio.fontes import siconfi, siconfi_cfem, siconfi_receitas
 from observatorio.modelo.lote import IdentificacaoCfem, MunicipioComparacao, ReceitaDca
 
 UF_EXCLUIDA = "PA"  # o Pará já vem da coleta mensal do SICONFI
@@ -39,6 +41,7 @@ ETAPAS = ("triagem", "msc", "completo")
 MINIMO_TENTATIVAS = 2  # a etapa fecha quando quem resta falhou em ao menos duas execuções
 TRABALHADORES = 4  # consultas em paralelo, como o notebook (MAX_WORKERS = 4)
 RITMO = 4.0  # consultas por segundo, no máximo (o 429 ainda é tratado por `buscar_http`)
+VERSAO_CICLO = 2  # 2: a triagem guarda o investimento (06/12/2026); ciclo de versão anterior recomeça
 
 
 class Leitor:
@@ -100,6 +103,7 @@ class Progresso:
     respostas: int = 0
     execucoes: int = 0
     atualizado_em: str = ""
+    versao: int = 1  # ciclos gravados antes do campo são da versão 1
 
     @property
     def anos_triagem(self) -> list[int]:
@@ -170,6 +174,7 @@ def iniciar(pasta: Path, leitor: Leitor, agora: datetime) -> Progresso:
         anos=list(range(siconfi_cfem.PRIMEIRO_ANO_MSC, ano + 1)),
         entes=entes,
         cadastro=cadastro,
+        versao=VERSAO_CICLO,
     )
 
 
@@ -184,13 +189,25 @@ def _linhas_cfem(itens: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def triar(leitor: Leitor, progresso: Progresso, codigo: str) -> dict[str, object]:
-    """A DCA, Anexo I-C, de um município em cada ano encerrado (RN-CFE-24, triagem do notebook)."""
+    """A DCA, Anexos I-C e I-D, de um município em cada ano encerrado (RN-CFE-24, triagem do notebook).
+
+    Do Anexo I-D guarda só o investimento pago e a despesa paga total sem intraorçamentárias (RN-ENT-12,
+    06/12/2026). A chave `linhas` só existe no ano em que a DCA I-C veio, para não fingir uma DCA sem CFEM.
+    """
     registro = leitor.registrar()
     anos: dict[str, object] = {}
     for ano in progresso.anos_triagem:
         itens = leitor.consultar("dca", {"an_exercicio": ano, "id_ente": codigo, "no_anexo": "DCA-Anexo I-C"})
+        itens_id = leitor.consultar(
+            "dca", {"an_exercicio": ano, "id_ente": codigo, "no_anexo": "DCA-Anexo I-D"}
+        )
+        entrada: dict[str, object] = {}
         if itens:
-            anos[str(ano)] = {"linhas": _linhas_cfem(itens), "populacao": siconfi_cfem.populacao_dca(itens)}
+            entrada = {"linhas": _linhas_cfem(itens), "populacao": siconfi_cfem.populacao_dca(itens)}
+        if (par := siconfi_receitas.investimento_e_despesa(itens_id)) is not None:
+            entrada["investimento"] = [str(par[0]), str(par[1])]
+        if entrada:
+            anos[str(ano)] = entrada
     return {"anos": anos, "respostas": registro}
 
 
@@ -208,6 +225,7 @@ def fechar_triagem(pasta: Path, progresso: Progresso) -> None:
         (codigo, int(ano)): dados["linhas"]
         for codigo, t in triagem.items()
         for ano, dados in t["anos"].items()
+        if "linhas" in dados
     }
     dicionario = siconfi_cfem.montar_dicionario(dca_ic)
     candidatos = {
@@ -253,7 +271,8 @@ def processar(
     receitas = {
         int(ano): receita
         for ano, dados in anos_dca.items()
-        if (receita := siconfi_cfem.receita_dca(dados["linhas"], f"{codigo}/{ano}")) is not None
+        if "linhas" in dados
+        and (receita := siconfi_cfem.receita_dca(dados["linhas"], f"{codigo}/{ano}")) is not None
     }
     pop_dca = {(codigo, int(ano)): int(d["populacao"]) for ano, d in anos_dca.items() if d.get("populacao")}
     for ano, itens in dca_ie.items():
@@ -291,9 +310,10 @@ def avancar(
         progresso is not None
         and progresso.etapa == "completo"
         and progresso.ciclo == momento.strftime("%Y-%m")
+        and progresso.versao == VERSAO_CICLO
     ):
         return {**progresso.resumo(pasta), "situacao": "sem_mudanca"}
-    if progresso is None or progresso.ciclo != momento.strftime("%Y-%m"):
+    if progresso is None or progresso.ciclo != momento.strftime("%Y-%m") or progresso.versao != VERSAO_CICLO:
         progresso = iniciar(pasta, leitor, momento)
     progresso.execucoes += 1
     gravar_progresso(pasta, progresso)
@@ -462,3 +482,23 @@ def carregar(pasta: Path) -> tuple[dict[tuple[str, int], MunicipioComparacao], d
             m = de_json(dados)
             comparacao[(m.municipio_id, m.ano)] = m
     return comparacao, {**progresso.resumo(pasta), "sha256": resumo_sha.hexdigest()}
+
+
+def carregar_investimento(pasta: Path) -> dict[tuple[str, int], tuple[Decimal, Decimal]]:
+    """Investimento pago e despesa paga total de cada município e ano de fora do Pará (RN-ENT-12, 06/12/2026).
+
+    Vem da triagem de um ciclo completo; um ciclo de versão anterior, sem o Anexo I-D, dá um dicionário vazio
+    (sem médias do Brasil do investimento). Ciclo incompleto falha como em `carregar`.
+    """
+    progresso = ler_progresso(pasta)
+    if progresso is None or progresso.etapa != "completo":
+        raise ValueError(
+            "Ciclo da coleta do Brasil incompleto: as médias do Brasil não podem sair (RN-ENT-12)"
+        )
+    saida: dict[tuple[str, int], tuple[Decimal, Decimal]] = {}
+    for codigo, dados in _triagem(pasta).items():
+        for ano, entrada in dados["anos"].items():
+            if "investimento" in entrada:
+                investimento, despesa = entrada["investimento"]
+                saida[(codigo, int(ano))] = (Decimal(investimento), Decimal(despesa))
+    return saida

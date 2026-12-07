@@ -433,6 +433,7 @@ def coletar(
     alertas_natureza: dict[tuple[str, int], tuple[str, ...]] = {}
     valores_receitas: dict[tuple[str, int], siconfi_receitas.ValoresDca] = {}
     referencias_receitas: dict[tuple[str, int, str], ReferenciaReceita] = {}
+    investimento_despesa: dict[tuple[str, int], tuple[Decimal, Decimal]] = {}
     linhas_lidas = 0
     anos_cfem = tuple(a for a in lista_anos if siconfi_cfem.PRIMEIRO_ANO_MSC <= a <= corrente)
     mes_corrente = ultimo_mes_msc(arquivo, corrente) if corrente in anos_cfem else None
@@ -499,6 +500,8 @@ def coletar(
                 linhas_lidas += len(itens_id) + sum(len(v) for v in rreo_receitas.values())
                 if itens_ic or itens_id:
                     valores_receitas[(codigo, ano)] = siconfi_receitas.extrair_dca(itens_ic, itens_id, ano)
+                if (par := siconfi_receitas.investimento_e_despesa(itens_id)) is not None:
+                    investimento_despesa[(codigo, ano)] = par
                 do_rreo = siconfi_receitas.referencias_rreo(rreo_receitas)
                 da_msc = siconfi_receitas.referencias_msc(itens_msc, ano)
                 for indicador in siconfi_receitas.INDICADORES:
@@ -559,6 +562,14 @@ def coletar(
                     "dca", {"an_exercicio": ano, "id_ente": codigo, "no_anexo": "DCA-Anexo I-C"}
                 )
                 linhas_lidas += len(dca_ie_outros[(codigo, ano)]) + len(dca_ic[(codigo, ano)])
+                if ano < corrente:
+                    # Investimento como proporção da despesa, médias do Pará (RN-ENT-12, 06/12/2026).
+                    itens_id = arquivo.consultar(
+                        "dca", {"an_exercicio": ano, "id_ente": codigo, "no_anexo": "DCA-Anexo I-D"}
+                    )
+                    linhas_lidas += len(itens_id)
+                    if (par := siconfi_receitas.investimento_e_despesa(itens_id)) is not None:
+                        investimento_despesa[(codigo, ano)] = par
     dicionario = siconfi_cfem.montar_dicionario(dca_ic)
     receita_dca: dict[tuple[str, int], ReceitaDca] = {}
     populacao_dca: dict[tuple[str, int], int] = {}
@@ -617,6 +628,7 @@ def coletar(
         receitas=receitas,
         referencias_receitas=referencias_receitas,
         ausencias_receitas=ausencias_receitas,
+        investimento_despesa=investimento_despesa,
         populacao_cfem=populacao,
         classes_anm=classes,
         dicionario_cfem=dicionario.relatorio(),

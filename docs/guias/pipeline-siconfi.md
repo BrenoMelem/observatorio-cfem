@@ -93,7 +93,21 @@ Mais três consultas por município e ano encerrado (a DCA, Anexo I-D, e o RREO 
 - **Conferência:** `conferido` quando a DCA difere da referência em até R$ 1 ou 0,5% da referência, o maior dos dois; `divergente` acima disso; `sem referência` sem RREO nem MSC. Só informa (exceção de 05/12/2026 às RN-VPU-01, 07 e 10): tudo sai, com o campo `conferencia`.
 - **Ausências:** linha que falta na DCA, ou repetida com valores diferentes (RN-VPU-11), deixa só aquele indicador ausente, com o motivo em `receitas.ausentes` no relatório.
 
-Código: `backend/src/observatorio/fontes/siconfi_receitas.py` (extração e referências) e `conferir_receitas` em `validacao/siconfi.py` (marca).
+### Investimento como proporção da despesa
+
+`percentual_investimento_na_despesa` (decisão de 06/12/2026, RN-ENT-12): investimento pago (4.4.00.00.00) ÷ despesa paga total sem intraorçamentárias (3.0 mais 4.0), as duas da DCA, Anexo I-D, em %, com duas casas.
+
+| Nível | Quem | Desde | Como |
+| --- | --- | --- | --- |
+| `município` | os 12 | 2013 | razão do próprio município; `conferencia` repete a marca do investimento pago |
+| `RI` | os 12 juntos | 2013 | soma sobre soma (RN-MOD-18), só no ano em que os 12 têm a DCA I-D (senão o ano vai para `ri_incompleta`) |
+| `grupo` `municipios_pa` | todos os municípios do Pará com a DCA I-D | 2019 | média do investimento ÷ média da despesa |
+| `grupo` `municipios_br` | todos os do Brasil, Pará incluído | 2019 | idem; só com um ciclo completo da coleta do Brasil |
+| `grupo` da CFEM (`mineradores_pa`, `demais_ri`, `produtores_pa` etc.) | os mesmos membros das médias da CFEM declarada | 2019 | idem |
+
+Para isso, a coleta do Pará baixa a DCA I-D dos outros 132 municípios nos anos encerrados desde 2019, e a triagem da coleta do Brasil baixa a I-D de todos os municípios de fora do Pará, guardando só o par investimento e despesa. A versão do ciclo do Brasil passou a 2: um ciclo gravado antes, sem a I-D, recomeça.
+
+Código: `backend/src/observatorio/fontes/siconfi_receitas.py` (extração e referências) e `conferir_receitas` e `percentual_investimento` em `validacao/siconfi.py` (marca, percentual e médias).
 
 ## Rodar
 
@@ -150,5 +164,5 @@ Depois da coleta aprovada, `coletar-siconfi.yml` chama `publicar-pacote.yml` (`w
 | `entregas` e `entregas_alteradas` | O extrato usado e o que mudou desde o pacote anterior (RN-TMP-04) |
 | `linhas_intraorcamentarias_fora` | Linhas "Despesas Intraorçamentárias" da DCA, que não entram no indicador |
 | `cfem` | CFEM declarada: `situacoes` (contagem), `conferidos` (conferem com a DCA), `nao_conferidos` (`divergente` ou `sem referência`, com as diferenças; continuam publicados), `so_receita` e `fora_da_publicacao` (despesa com fonte CFEM e percentuais não publicados, por situação) e `identificacao` (situação, fontes, receita da MSC e da DCA, contas da DCA, cobertura e mês de cada município e ano). Nas divergências de estágio, o motivo traz as funções com a maior diferença (DCA menos MSC); função 01 em primeiro lugar sugere a Câmara fora da MSC agregada. `dicionario_cfem` traz as naturezas reconhecidas por ano e as descrições recusadas; `alertas_natureza`, as contas em que o código e a descrição discordam; `alertas_fonte_tipica`, quem recebe na fonte típica da CFEM do ano receita de outra natureza. `comparacao` traz, por grupo e ano, quantos e quais municípios entraram na média e o aviso e, em `fora_das_medias`, quantos ficaram fora e por quê |
-| `receitas` | Receita corrente, ICMS e investimento: `conferencia` (por indicador, quantos conferidos, divergentes e sem referência, e quantos pela referência de cada origem), `divergentes` (DCA, referência, origem e diferença), `sem_referencia` e `ausentes` (indicador que a DCA não deu, com o motivo) |
+| `receitas` | Receita corrente, ICMS e investimento: `conferencia` (por indicador, quantos conferidos, divergentes e sem referência, e quantos pela referência de cada origem), `divergentes` (DCA, referência, origem e diferença), `sem_referencia` e `ausentes` (indicador que a DCA não deu, com o motivo); `percentual_investimento`: municípios publicados, `ri_incompleta` (anos sem os 12), `medias_do_brasil` e, por grupo e ano, quantos entraram e quem ficou sem a DCA I-D |
 | `filtros` | Inclui `mes_corrente`, `distribuicao_anm`, `cache_brasil` (com o SHA-256 do que foi usado) e `receitas` |
