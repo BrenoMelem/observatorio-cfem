@@ -23,7 +23,7 @@ def test_sem_referencia_nao_homologa(tmp_path: Path) -> None:
 
 
 def test_referencia_mensal_nao_fecha_ano(tmp_path: Path) -> None:
-    """RN-CFE-05/06, RN-VPU-12: um centavo bloqueia; mês isolado não fecha ano e sai provisório."""
+    """RN-CFE-05/06, RN-CFE-12 (tolerância): um centavo bloqueia; mês isolado não fecha ano e sai provisório."""
     from observatorio.validacao.cfem import Referencia, validar
 
     lote = converter(arquivo_sintetico(tmp_path), tmp_path / "bruto")

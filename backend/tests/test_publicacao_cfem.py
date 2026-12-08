@@ -1,5 +1,6 @@
-"""RN-VPU-01/03, RN-ENT-01: pacote atômico e leitura consistente."""
+"""RN-VPU-01/02/03, RN-ENT-01: pacote atômico e leitura consistente."""
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
@@ -84,6 +85,64 @@ def test_falha_antes_da_troca_preserva_pacote(
     assert (pasta / "pacote.json").read_bytes() == antes
 
 
+def test_media_de_grupo_pode_sumir_sem_bloquear_publicacao(tmp_path: Path, manifesto: Path) -> None:
+    """RN-VPU-02: média de grupo recalculada não bloqueia o lote quando some."""
+    from observatorio.publicacao.pacote import publicar
+
+    base = lote_aprovado(tmp_path)
+    observacao = base.observacoes[0]
+    grupo = observacao.model_copy(
+        update={
+            "nivel_territorial": "grupo",
+            "grupo": "mineradores_pa",
+            "municipio_id": None,
+            "municipio_nome": None,
+        }
+    )
+    pasta = tmp_path / "publicado"
+    publicar(replace(base, observacoes=(grupo,)), pasta, manifesto)
+    antes = (pasta / "pacote.json").read_bytes()
+
+    outro = grupo.model_copy(update={"grupo": "demais_ri"})
+    versao = publicar(replace(base, observacoes=(outro,)), pasta, manifesto)
+
+    assert (pasta / "pacote.json").read_bytes() != antes
+    relatorio = json.loads((pasta / "versoes" / versao / "qualidade-cfem.json").read_text())
+    assert any(
+        alerta["tipo"] == "media_ausente"
+        and alerta["indicador"] == grupo.indicador
+        and alerta["grupo"] == "mineradores_pa"
+        and alerta["ano"] == grupo.ano
+        for alerta in relatorio["alertas_grupos"]
+    )
+
+
+def test_queda_de_membros_do_grupo_aparece_no_relatorio(tmp_path: Path, manifesto: Path) -> None:
+    """RN-VPU-02: a redução do grupo é informada sem bloquear a publicação."""
+    from observatorio.publicacao.pacote import publicar
+
+    base = lote_aprovado(tmp_path)
+    relatorio_antigo: dict[str, object] = {
+        "cfem": {"comparacao": {"grupos": {"mineradores_pa": {"2025": {"municipios": 5}}}}}
+    }
+    relatorio_novo: dict[str, object] = {
+        "cfem": {"comparacao": {"grupos": {"mineradores_pa": {"2025": {"municipios": 3}}}}}
+    }
+    pasta = tmp_path / "publicado"
+    publicar(replace(base, relatorio=relatorio_antigo), pasta, manifesto)
+
+    versao = publicar(replace(base, relatorio=relatorio_novo), pasta, manifesto)
+
+    relatorio = json.loads((pasta / "versoes" / versao / "qualidade-cfem.json").read_text())
+    assert {
+        "tipo": "municipios_reduzidos",
+        "grupo": "mineradores_pa",
+        "ano": 2025,
+        "antes": 5,
+        "agora": 3,
+    } in relatorio["alertas_grupos"]
+
+
 def test_provisorio_so_no_ano_aberto_e_sem_total_anual(
     tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -113,3 +172,20 @@ def test_provisorio_so_no_ano_aberto_e_sem_total_anual(
     anual = cliente.get("/api/v1/dimensoes/economica?periodicidade=anual").json()
     assert anual["dados"] == []
     assert any("2025" in nota for nota in anual["notas"])
+
+
+def test_pacote_anterior_sem_colunas_de_categoria_e_grupo() -> None:
+    """RN-VPU-02, RN-MOD-03: um parcial anterior às colunas `categoria` e `grupo` não derruba a publicação.
+
+    Em 05/12/2026 a coleta do SICONFI caiu ao publicar sobre o parcial de 26/11/2026, anterior à coluna `grupo`.
+    """
+    import polars as pl
+
+    from observatorio.publicacao.pacote import _chaves, _chaves_medias
+
+    antigo = pl.DataFrame(
+        {"municipio_id": ["1505635"], "nivel_territorial": ["município"], "ano": [2024], "mes": [None]},
+        schema={"municipio_id": pl.String, "nivel_territorial": pl.String, "ano": pl.Int64, "mes": pl.Int64},
+    )
+    assert _chaves_medias(antigo) == set()
+    assert _chaves(antigo) == {("1505635", None, 2024, None, None)}

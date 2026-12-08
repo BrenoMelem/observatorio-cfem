@@ -27,26 +27,143 @@ DIMENSOES = {
     ),
     "economica": (
         "cfem_arrecadada",
-        "preco_minerio_ferro",
+        "preco_minerio_ferro_contrato",
+        "preco_minerio_ferro_spot",
         "preco_cobre",
+        "pib_municipal",
+        "pib_impostos_liquidos",
+        "vab_total",
+        "vab_agropecuaria",
+        "vab_industria",
+        "vab_servicos",
+        "vab_administracao_publica",
         "despesa_funcao_empenhada",
         "despesa_funcao_liquidada",
         "despesa_funcao_paga",
+        "receita_cfem_declarada",
+        "despesa_cfem_empenhada",
+        "despesa_cfem_liquidada",
+        "despesa_cfem_paga",
+        "despesa_nao_cfem_empenhada",
+        "despesa_nao_cfem_liquidada",
+        "despesa_nao_cfem_paga",
+        "receita_cfem_declarada_por_habitante",
+        "despesa_cfem_empenhada_por_habitante",
+        "despesa_cfem_liquidada_por_habitante",
+        "despesa_cfem_paga_por_habitante",
+        "despesa_nao_cfem_empenhada_por_habitante",
+        "despesa_nao_cfem_liquidada_por_habitante",
+        "despesa_nao_cfem_paga_por_habitante",
+        "receita_total_declarada",
+        "despesa_total_empenhada",
+        "despesa_total_liquidada",
+        "despesa_total_paga",
+        "despesa_total_empenhada_por_habitante",
+        "despesa_total_liquidada_por_habitante",
+        "despesa_total_paga_por_habitante",
+        "percentual_cfem_na_area_empenhada",
+        "percentual_cfem_na_area_liquidada",
+        "percentual_cfem_na_area_paga",
+        "percentual_despesa_com_cfem_empenhada",
+        "percentual_despesa_com_cfem_liquidada",
+        "percentual_despesa_com_cfem_paga",
+        "percentual_cfem_executada_empenhada",
+        "percentual_cfem_executada_liquidada",
+        "percentual_cfem_executada_paga",
+        "receita_corrente_bruta",
+        "receita_corrente_liquida_fundeb",
+        "cota_parte_icms",
+        "investimento_pago",
+        "percentual_investimento_na_despesa",
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
 }
 MOTIVOS = {
     "cfem_arrecadada": "Lote da API CFEM sem homologação demonstrada para esta camada (RN-VPU-10).",
-    "preco_minerio_ferro": "Séries do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
+    "preco_minerio_ferro_contrato": "Série do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
+    "preco_minerio_ferro_spot": "Série do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
     "preco_cobre": "Série do Pink Sheet sem publicação homologada nesta camada (RN-FNT-05, RN-VPU-07).",
+    **{
+        indicador: "CFEM declarada pelo município no SICONFI sem publicação homologada nesta camada (RN-CFE-24)."
+        for indicador in (
+            "receita_cfem_declarada",
+            "despesa_cfem_empenhada",
+            "despesa_cfem_liquidada",
+            "despesa_cfem_paga",
+            "despesa_nao_cfem_empenhada",
+            "despesa_nao_cfem_liquidada",
+            "despesa_nao_cfem_paga",
+            "receita_cfem_declarada_por_habitante",
+            "despesa_cfem_empenhada_por_habitante",
+            "despesa_cfem_liquidada_por_habitante",
+            "despesa_cfem_paga_por_habitante",
+            "despesa_nao_cfem_empenhada_por_habitante",
+            "despesa_nao_cfem_liquidada_por_habitante",
+            "despesa_nao_cfem_paga_por_habitante",
+            "receita_total_declarada",
+            "despesa_total_empenhada",
+            "despesa_total_liquidada",
+            "despesa_total_paga",
+            "despesa_total_empenhada_por_habitante",
+            "despesa_total_liquidada_por_habitante",
+            "despesa_total_paga_por_habitante",
+            "percentual_cfem_na_area_empenhada",
+            "percentual_cfem_na_area_liquidada",
+            "percentual_cfem_na_area_paga",
+            "percentual_despesa_com_cfem_empenhada",
+            "percentual_despesa_com_cfem_liquidada",
+            "percentual_despesa_com_cfem_paga",
+            "percentual_cfem_executada_empenhada",
+            "percentual_cfem_executada_liquidada",
+            "percentual_cfem_executada_paga",
+        )
+    },
+    **{
+        indicador: "Receitas e investimento da DCA do SICONFI sem publicação homologada nesta camada (RN-ENT-12)."
+        for indicador in (
+            "receita_corrente_bruta",
+            "receita_corrente_liquida_fundeb",
+            "cota_parte_icms",
+            "investimento_pago",
+            "percentual_investimento_na_despesa",
+        )
+    },
+    **{
+        indicador: "PIB dos Municípios do SIDRA sem publicação homologada nesta camada (RN-FNT-02)."
+        for indicador in (
+            "pib_municipal",
+            "pib_impostos_liquidos",
+            "vab_total",
+            "vab_agropecuaria",
+            "vab_industria",
+            "vab_servicos",
+            "vab_administracao_publica",
+        )
+    },
 }
+RECEITAS_DCA = frozenset(
+    {
+        "receita_corrente_bruta",
+        "receita_corrente_liquida_fundeb",
+        "cota_parte_icms",
+        "investimento_pago",
+        "percentual_investimento_na_despesa",
+    }
+)
 LACUNAS = {
     "social": [
         "Censo, emprego, educação, saúde, pobreza, segurança, moradia e saneamento: sem publicação homologada nesta camada."
     ],
     "economica": [
-        "PIB, VAB, receitas, investimentos e distribuição recebida: sem publicação homologada nesta camada."
+        (
+            "Distribuição recebida: sem publicação homologada nesta camada. Receita corrente, cota-parte do ICMS e "
+            "investimento: o ano corrente fica ausente até a DCA (RN-ENT-12)."
+        ),
+        (
+            "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
+            "(RN-CFE-24); o motivo está no relatório de qualidade do SICONFI."
+        ),
     ],
     "ambiental": ["Uso do solo, emissões e saneamento domiciliar: sem publicação homologada nesta camada."],
     "institucional": ["Índices compostos, receita e gestão pública: sem publicação homologada nesta camada."],
@@ -153,6 +270,7 @@ def consultar(
     periodicidade: Literal["mensal", "anual"] = "mensal",
     categoria: str | None = None,
 ) -> RespostaDimensao:
+    """RN-MOD-19: consulta a dimensão e oculta séries globais sob filtro municipal."""
     pacote = ler_pacote(pasta)
     permitidos = DIMENSOES[dimensao]
     faltantes = [id_ for id_ in permitidos if id_ not in pacote.definicoes]
@@ -163,7 +281,9 @@ def consultar(
     linhas = [
         o
         for o in todas
-        if (municipio_id is None or o.municipio_id == municipio_id)
+        # RN-MOD-19: preço global não aparece no recorte municipal. A média de grupo
+        # permanece visível para comparação (RN-CFE-24).
+        if (municipio_id is None or o.nivel_territorial == "grupo" or o.municipio_id == municipio_id)
         and (ano_inicio is None or o.ano >= ano_inicio)
         and (ano_fim is None or o.ano <= ano_fim)
         and (categoria is None or o.categoria == categoria)
@@ -179,6 +299,33 @@ def consultar(
             "Despesa por função: só o município, exercício e estágio que coincidem ao centavo com o RREO "
             "(empenhada e liquidada) ou com a MSC (paga), declarações do próprio município (RN-FNT-04). "
             "Funções, subfunções e o total estão na mesma série: filtre por `categoria` antes de somar."
+        )
+    if any(
+        o.indicador.startswith(
+            ("despesa_cfem_", "despesa_nao_cfem_", "despesa_total_", "receita_cfem_", "percentual_")
+        )
+        for o in todas
+    ):
+        notas.append(
+            "CFEM declarada pelo município (SICONFI, MSC): receita, despesa com e sem fonte CFEM, total da área "
+            "e percentuais, como o notebook do laboratório (RN-CFE-24, 05/12/2026). A conferência com a DCA "
+            "(até R$ 1 ou 0,5%) só informa: veja o campo `conferencia` (`conferido`, `divergente`, "
+            "`sem referência`). A despesa com fonte CFEM só sai onde a CFEM está numa fonte própria, sem "
+            "estimativa por proporção. Declarado pelo município, não comprovado. No ano corrente o valor é "
+            "acumulado até `mes_referencia` e provisório. As linhas com `nivel_territorial` = `grupo` são "
+            "médias (mineradores, produtores e não produtores do Pará e, com a coleta do Brasil completa, do "
+            "Brasil, grupos `_br`; demais municípios da RI; sempre sem Parauapebas e Canaã), com "
+            "`municipios_na_media` e `aviso` abaixo de 5 municípios; o filtro de município não as esconde."
+        )
+    if any(o.indicador in RECEITAS_DCA for o in todas):
+        notas.append(
+            "Receita corrente (bruta e líquida do FUNDEB), cota-parte do ICMS e investimento pago: DCA do SICONFI, "
+            "Anexos I-C e I-D, desde 2013, só anos encerrados (RN-ENT-12). O campo `conta_contabil` traz o código "
+            "usado no ano e o `aviso` marca a mudança na classificação contábil do Tesouro (2018 e 2022). A "
+            "conferência com o RREO do 6º bimestre ou com a MSC (até R$ 1 ou 0,5%) só informa: veja o campo "
+            "`conferencia`. Valores nominais, declarados pelo município. O investimento como proporção da despesa "
+            "total tem também a razão da RI (`nivel_territorial` = `RI`, soma sobre soma) e médias de grupo desde "
+            "2019 (todos os municípios do Pará e do Brasil e os grupos da CFEM), pela razão das médias."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

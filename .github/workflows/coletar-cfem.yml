@@ -3,15 +3,21 @@
 # aprovado: o pacote parcial da CFEM vai para uma Release fonte-cfem-* e publicar-pacote.yml monta o pacote.
 # Falha na coleta ou na validação abre uma issue, ou comenta na que já estiver aberta. Guia: docs/guias/pipeline-cfem.md.
 #
-# Agendado, e não disparado pela Release do arquivamento: eventos criados com o GITHUB_TOKEN não iniciam outros
-# workflows. Só trabalha quando há edição nova da ANM sem pacote, salvo com "forcar". Parte do pacote parcial
-# anterior da própria CFEM (fonte-cfem-*; na falta dele, o antigo pacote-cfem-*); a montagem com as outras fontes
-# é do publicar-pacote.yml, chamado ao fim (workflow_call) só se o pacote da CFEM foi aprovado.
+# Sem agendamento próprio desde 05/12/2026: arquivar-anm.yml o chama (workflow_call) logo depois de arquivar uma
+# edição em que a arrecadação mudou, porque a Release criada com o GITHUB_TOKEN não dispararia este workflow.
+# Também roda à mão. Termina sem fazer nada se a edição mais recente da ANM já tem pacote, salvo com "forcar".
+# Parte do pacote parcial anterior da própria CFEM (fonte-cfem-*; na falta dele, o antigo pacote-cfem-*); a
+# montagem com as outras fontes é do publicar-pacote.yml, chamado ao fim (workflow_call) só se o pacote da CFEM
+# foi aprovado.
 name: Coletar CFEM
 
 on:
-  schedule:
-    - cron: "30 5 * * *" # diário, 05:30 UTC, depois do arquivamento das 04:00 UTC
+  workflow_call:
+    inputs:
+      forcar:
+        description: "Rodar mesmo se a edição mais recente da ANM já tiver pacote"
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       forcar:
@@ -80,7 +86,8 @@ jobs:
           # O pacote anterior entra na pasta publicada: a publicação confere que a série não encolheu (RN-VPU-02).
           if [ -n "$ANTERIOR" ]; then
             gh release download "$ANTERIOR" --pattern publicado.tar.gz --dir "$RUNNER_TEMP"
-            tar -xzf "$RUNNER_TEMP/publicado.tar.gz" -C "$OBS_PUBLICADO_DIR"
+            uv run --project backend --no-dev python -m observatorio.publicacao.extrair_pacote \
+              "$RUNNER_TEMP/publicado.tar.gz" "$OBS_PUBLICADO_DIR"
           fi
 
       - name: Coletar, validar e publicar
@@ -142,7 +149,7 @@ jobs:
         run: |
           TITULO="Coleta da CFEM falhou"
           {
-            echo "A coleta agendada da CFEM falhou; a publicação anterior foi preservada (RN-VPU-03)."
+            echo "A coleta da CFEM falhou; a publicação anterior foi preservada (RN-VPU-03)."
             echo
             echo "- Edição da ANM: ${ANM:-não identificada}"
             echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

@@ -10,14 +10,14 @@ import json
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
 
-from observatorio.fontes import siconfi
-from observatorio.modelo.lote import LoteDespesa
+from observatorio.fontes import siconfi, siconfi_cfem
+from observatorio.modelo.lote import LoteDespesa, Resultado
 from observatorio.validacao import siconfi as validacao
 
 FIXTURES = Path(__file__).parent / "fixtures" / "siconfi"
@@ -29,9 +29,16 @@ ARQUIVOS = {
     "extrato_entregas": "extrato.json",
 }
 
+ANEXOS = {
+    "DCA-Anexo I-C": "dca-ic.json",
+    "DCA-Anexo I-D": "dca-id.json",
+    "RREO-Anexo 01": "rreo-anexo01.json",
+    "RREO-Anexo 03": "rreo-anexo03.json",
+}
+
 # RN-VPU-04: as colunas que a fonte exige de cada resposta.
 COLUNAS_ESPERADAS = {
-    "dca": ("exercicio", "cod_ibge", "anexo", "coluna", "conta", "valor"),
+    "dca": ("exercicio", "cod_ibge", "anexo", "coluna", "cod_conta", "conta", "valor"),
     "rreo": ("exercicio", "cod_ibge", "anexo", "rotulo", "coluna", "conta", "valor", "periodo"),
     "msc_orcamentaria": (
         "exercicio",
@@ -43,7 +50,10 @@ COLUNAS_ESPERADAS = {
         "natureza_despesa",
         "natureza_conta",
         "valor",
+        "fonte_recursos",
+        "natureza_receita",
     ),
+    "entes": ("cod_ibge", "ente", "uf", "esfera"),
     "extrato_entregas": (
         "exercicio",
         "cod_ibge",
@@ -65,10 +75,16 @@ def buscador(alterar: Alterar | None = None) -> siconfi.Buscar:
         partes = urlparse(url)
         rota = partes.path.rsplit("/", 1)[1]
         consulta = {k: v[0] for k, v in parse_qs(partes.query).items()}
+        if rota == "entes":  # cadastro: Piçarra, Bom Jesus, Parauapebas, Abaetetuba (PA) e um de MG
+            entes = json.loads((FIXTURES / "entes.json").read_text(encoding="utf-8"))["items"]
+            return json.dumps(
+                {"items": alterar(rota, entes) if alterar else entes, "hasMore": False}
+            ).encode()
         ano = int(consulta.get("an_exercicio") or consulta["an_referencia"])
         itens: list[dict[str, Any]] = []
         if consulta["id_ente"] == ENTE and ano == ANO:
-            itens = json.loads((FIXTURES / ARQUIVOS[rota]).read_text(encoding="utf-8"))["items"]
+            nome = ANEXOS.get(consulta.get("no_anexo", ""), ARQUIVOS[rota])
+            itens = json.loads((FIXTURES / nome).read_text(encoding="utf-8"))["items"]
             if alterar:
                 itens = alterar(rota, itens)
         return json.dumps({"items": itens, "hasMore": False, "limit": 5000, "offset": 0}).encode()
@@ -85,7 +101,7 @@ def coletar(tmp_path: Path, alterar: Alterar | None = None) -> LoteDespesa:
 def test_colunas_esperadas_e_amostra_real() -> None:
     """RN-VPU-04: a lista de colunas exigidas é a documentada, e o recorte real a cumpre."""
     assert siconfi.CHAVES == COLUNAS_ESPERADAS
-    for rota, arquivo in ARQUIVOS.items():
+    for rota, arquivo in [*ARQUIVOS.items(), ("dca", "dca-ic.json"), ("entes", "entes.json")]:
         for item in json.loads((FIXTURES / arquivo).read_text(encoding="utf-8"))["items"]:
             assert set(COLUNAS_ESPERADAS[rota]) <= set(item)
 
@@ -144,19 +160,21 @@ def test_conferencia_real_coincide_nos_tres_estagios(tmp_path: Path) -> None:
 
 
 def test_divergencia_de_um_centavo_tira_so_o_estagio(tmp_path: Path) -> None:
-    """RN-VPU-12: R$ 0,01 de diferença no RREO tira a empenhada; liquidada e paga continuam."""
+    """RN-FNT-04 (tolerância): R$ 0,01 de diferença no RREO tira a empenhada; liquidada e paga continuam."""
 
     def um_centavo(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if rota != "rreo":
             return itens
-        alvo = next(
-            i for i in itens if i["coluna"].startswith("DESPESAS EMPENHADAS") and i["conta"] == "Educação"
+        alvo = next(  # só o RREO Anexo 2 tem a linha; os Anexos 1 e 3 passam sem alteração
+            (i for i in itens if i["coluna"].startswith("DESPESAS EMPENHADAS") and i["conta"] == "Educação"),
+            None,
         )
         return [{**i, "valor": i["valor"] + 0.01} if i is alvo else i for i in itens]
 
     resultado = validacao.validar(coletar(tmp_path, um_centavo))
     assert resultado.aprovado
-    assert {o.indicador for o in resultado.observacoes} == {"despesa_funcao_liquidada", "despesa_funcao_paga"}
+    funcao = {o.indicador for o in resultado.observacoes if o.indicador.startswith("despesa_funcao_")}
+    assert funcao == {"despesa_funcao_liquidada", "despesa_funcao_paga"}
     fora = resultado.relatorio["fora_da_publicacao"]
     assert isinstance(fora, list) and fora[0]["chave"] == f"{ENTE}:{ANO}:empenhada"
     assert "12:" in fora[0]["diferencas"][0]
@@ -209,7 +227,16 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
     corpo = cliente.get("/api/v1/dimensoes/economica", params={"categoria": "12"}).json()
     assert corpo["versao_dados"] == versao
     indicadores = {d["indicador"] for d in corpo["dados"]}
-    assert indicadores == {"despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"}
+    assert indicadores == {
+        *(f"despesa_funcao_{e}" for e in ("empenhada", "liquidada", "paga")),
+        *(
+            f"despesa_{p}_{e}{h}"
+            for e in ("empenhada", "liquidada", "paga")
+            for p in ("cfem", "nao_cfem", "total")
+            for h in ("", "_por_habitante")
+        ),
+        *(f"percentual_cfem_na_area_{e}" for e in ("empenhada", "liquidada", "paga")),
+    }
     assert all(d["categoria_nome"] == "Educação" and isinstance(d["valor"], str) for d in corpo["dados"])
     todos = cliente.get("/api/v1/dimensoes/economica").json()["dados"]
     assert any(d["indicador"] == "cfem_arrecadada" and d["categoria"] is None for d in todos)
@@ -217,11 +244,11 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
     assert ";categoria;categoria_nome;" in csv.splitlines()[0]
     # RN-VPU-02: uma coleta que perde um estágio já publicado não troca o pacote...
     menor = validacao.validar(coletar(tmp_path / "b", lambda r, i: [] if r == "msc_orcamentaria" else i))
-    da_fonte = frozenset(siconfi.INDICADORES.values())
+    da_fonte = frozenset(siconfi.INDICADORES.values()) | siconfi_cfem.INDICADORES
     with pytest.raises(ValueError, match="encolheu"):
         publicar(menor, pasta, manifesto, qualidade="qualidade-siconfi.json", indicadores_da_fonte=da_fonte)
-    # ...salvo quando a entrega daquele município e ano mudou (RN-TMP-04): a paga sai do pacote.
-    publicar(
+    # RN-VPU-02: a média de grupo pode sumir, mas o relatório registra a mudança.
+    nova_versao = publicar(
         menor,
         pasta,
         manifesto,
@@ -229,8 +256,9 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
         retificados=frozenset({(ENTE, ANO)}),
         indicadores_da_fonte=da_fonte,
     )
-    depois = {d["indicador"] for d in cliente.get("/api/v1/dimensoes/economica").json()["dados"]}
-    assert "despesa_funcao_paga" not in depois and "cfem_arrecadada" in depois
+    relatorio = json.loads((pasta / "versoes" / nova_versao / "qualidade-siconfi.json").read_text())
+    assert any(alerta["tipo"] == "media_ausente" for alerta in relatorio["alertas_grupos"])
+    assert cliente.get("/api/v1/dimensoes/economica").json()["versao_dados"] == nova_versao
 
 
 def test_entregas_alteradas_detecta_retificacao(tmp_path: Path) -> None:
@@ -262,10 +290,49 @@ def test_coleta_siconfi_somente_se_mudou(
     assert primeira["situacao"] == "aprovado", primeira
     segunda = coleta.executar_siconfi(True, buscador())
     assert segunda["situacao"] == "sem_mudanca"
+    # Pacote publicado antes da CFEM declarada (sem os indicadores novos): coleta mesmo sem entrega nova.
+    publicado = tmp_path / "dados" / "publicado"
+    versao = json.loads((publicado / "pacote.json").read_text(encoding="utf-8"))["versao"]
+    caminho = publicado / "versoes" / versao / "qualidade-siconfi.json"
+    antigo = json.loads(caminho.read_text(encoding="utf-8"))
+    antigo["indicadores"] = [i for i in antigo["indicadores"] if i.startswith("despesa_funcao_")]
+    caminho.write_text(json.dumps(antigo), encoding="utf-8")
+    assert coleta.executar_siconfi(True, buscador())["situacao"] != "sem_mudanca"
     relatorio = json.loads(Path(str(primeira["relatorio"])).read_text(encoding="utf-8"))
     bruto = Path(str(primeira["bruto"]))
     assert (bruto / "indice.json").is_file() and (bruto / "entregas" / "indice.json").is_file()
     assert relatorio["conferencia"]["paga"]["conferidos"] == 1
+
+
+def test_alerta_de_grupo_chega_ao_relatorio_da_coleta(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-VPU-02: o relatório da execução registra a média que sumiu na publicação."""
+    from dataclasses import replace
+
+    from observatorio import coleta
+
+    monkeypatch.setenv("OBS_DATA_DIR", str(tmp_path / "dados"))
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path / "dados" / "publicado"))
+    monkeypatch.setenv("OBS_MANIFESTO", str(manifesto))
+    monkeypatch.setattr(siconfi, "anos_da_serie", lambda agora=None: (2023, ANO))
+    primeira = coleta.executar_siconfi(buscar=buscador())
+    assert primeira["situacao"] == "aprovado"
+
+    validar_original = validacao.validar
+
+    def sem_medias(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Resultado:
+        resultado = validar_original(lote, anterior)
+        return replace(
+            resultado,
+            observacoes=tuple(o for o in resultado.observacoes if o.nivel_territorial != "grupo"),
+        )
+
+    monkeypatch.setattr(validacao, "validar", sem_medias)
+    segunda = coleta.executar_siconfi(buscar=buscador())
+    assert segunda["situacao"] == "aprovado"
+    relatorio = json.loads(Path(str(segunda["relatorio"])).read_text(encoding="utf-8"))
+    assert any(alerta["tipo"] == "media_ausente" for alerta in relatorio["alertas_grupos"])
 
 
 def test_linha_da_msc_sem_funcao_tira_so_a_paga(tmp_path: Path) -> None:
@@ -275,7 +342,8 @@ def test_linha_da_msc_sem_funcao_tira_so_a_paga(tmp_path: Path) -> None:
     def sem_funcao(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if rota != "msc_orcamentaria":
             return itens
-        extra = {**itens[0], "funcao": None, "subfuncao": None, "natureza_despesa": None, "valor": 1000.0}
+        paga = next(i for i in itens if i["conta_contabil"] == siconfi.CONTA_PAGA_MSC)
+        extra = {**paga, "funcao": None, "subfuncao": None, "natureza_despesa": None, "valor": 1000.0}
         return [*itens, extra]
 
     resultado = validacao.validar(coletar(tmp_path, sem_funcao))
@@ -284,3 +352,64 @@ def test_linha_da_msc_sem_funcao_tira_so_a_paga(tmp_path: Path) -> None:
     fora = resultado.relatorio["fora_da_publicacao"]
     assert isinstance(fora, list)
     assert any("sem_funcao: ausente na DCA, 1000.00" in d for d in fora[0]["diferencas"])
+
+
+def test_http_429_espera_e_tenta_de_novo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """RN-FON-13: o limite de ritmo do SICONFI (HTTP 429) não derruba a coleta; espera o Retry-After."""
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    esperas: list[float] = []
+    respostas: list[object] = []
+
+    class Resposta:
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b'{"items": [], "hasMore": false}'
+
+    def abrir(requisicao: object, timeout: float) -> Resposta:
+        respostas.append(requisicao)
+        if len(respostas) <= 2:
+            cabecalho = Message()
+            cabecalho["Retry-After"] = "7" if len(respostas) == 1 else ""
+            raise HTTPError("https://siconfi", 429, "Too Many Requests", cabecalho, None)
+        return Resposta()
+
+    monkeypatch.setattr(siconfi, "urlopen", abrir)
+    monkeypatch.setattr("observatorio.fontes.siconfi.time.sleep", esperas.append)
+    assert siconfi.buscar_http("https://siconfi") == b'{"items": [], "hasMore": false}'
+    assert esperas == [7.0, 30.0]  # Retry-After e, sem ele, 15 s dobrando
+
+    def sempre_429(requisicao: object, timeout: float) -> Resposta:
+        raise HTTPError("https://siconfi", 429, "Too Many Requests", Message(), None)
+
+    monkeypatch.setattr(siconfi, "urlopen", sempre_429)
+    with pytest.raises(ValueError, match="HTTP 429"):
+        siconfi.buscar_http("https://siconfi")
+
+    # Conexão fechada sem resposta (RemoteDisconnected) e resposta incompleta também são repetidas.
+    from http.client import IncompleteRead, RemoteDisconnected
+
+    quedas: list[Exception] = [RemoteDisconnected("fechou"), IncompleteRead(b"")]
+    esperas.clear()
+
+    def cai_duas_vezes(requisicao: object, timeout: float) -> Resposta:
+        if quedas:
+            raise quedas.pop(0)
+        return Resposta()
+
+    monkeypatch.setattr(siconfi, "urlopen", cai_duas_vezes)
+    assert siconfi.buscar_http("https://siconfi") == b'{"items": [], "hasMore": false}'
+    assert esperas == [5, 10]
+
+    def sempre_cai(requisicao: object, timeout: float) -> Resposta:
+        raise RemoteDisconnected("fechou")
+
+    monkeypatch.setattr(siconfi, "urlopen", sempre_cai)
+    with pytest.raises(ValueError, match="inacessível"):
+        siconfi.buscar_http("https://siconfi")

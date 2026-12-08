@@ -1,0 +1,63 @@
+{
+ "items": [
+  {
+   "cod_ibge": 1500107,
+   "ente": "Abaetetuba",
+   "capital": "0  ",
+   "regiao": "NO",
+   "uf": "PA",
+   "esfera": "M",
+   "exercicio": 2026,
+   "populacao": 172344,
+   "cnpj": "05105127000199"
+  },
+  {
+   "cod_ibge": 1501576,
+   "ente": "Bom Jesus do Tocantins",
+   "capital": "0  ",
+   "regiao": "NO",
+   "uf": "PA",
+   "esfera": "M",
+   "exercicio": 2026,
+   "populacao": 19129,
+   "cnpj": "22938757000163"
+  },
+  {
+   "cod_ibge": 1505536,
+   "ente": "Parauapebas",
+   "capital": "0  ",
+   "regiao": "NO",
+   "uf": "PA",
+   "esfera": "M",
+   "exercicio": 2026,
+   "populacao": 305771,
+   "cnpj": "22980999000115"
+  },
+  {
+   "cod_ibge": 1505635,
+   "ente": "Piçarra",
+   "capital": "0  ",
+   "regiao": "NO",
+   "uf": "PA",
+   "esfera": "M",
+   "exercicio": 2026,
+   "populacao": 13366,
+   "cnpj": "01612163000198"
+  },
+  {
+   "cod_ibge": 3100104,
+   "ente": "Abadia dos Dourados",
+   "capital": "0  ",
+   "regiao": "SE",
+   "uf": "MG",
+   "esfera": "M",
+   "exercicio": 2026,
+   "populacao": 6345,
+   "cnpj": "18593111000114"
+  }
+ ],
+ "hasMore": false,
+ "limit": 5000,
+ "offset": 0,
+ "count": 5
+}

@@ -1,4 +1,4 @@
-"""Observação comum (RN-MOD-03/12); dinheiro decimal (RN-CFE-11); categoria opcional (RN-MOD-03)."""
+"""Observação comum (RN-MOD-03/12, RN-MOD-19); dinheiro decimal (RN-CFE-11); categoria opcional (RN-MOD-03)."""
 
 import math
 from decimal import Decimal
@@ -34,9 +34,17 @@ class Observacao(BaseModel):
         },
     )
     indicador: str = Field(description="Identificador do indicador no manifesto (RN-MOD-25).")
-    municipio_id: str | None = Field(description="Código IBGE de 7 dígitos; nulo no nível RI (RN-TER).")
-    municipio_nome: str | None = Field(description="Nome do município; nulo no nível RI.")
-    nivel_territorial: Literal["município", "RI"] = Field(description="Município ou a Região de Integração.")
+    municipio_id: str | None = Field(
+        description="Código IBGE de 7 dígitos; nulo nos níveis RI, global e grupo (RN-TER, RN-MOD-19)."
+    )
+    municipio_nome: str | None = Field(description="Nome do município; nulo nos níveis RI, global e grupo.")
+    nivel_territorial: Literal["município", "RI", "global", "grupo"] = Field(
+        description=(
+            "Município, a Região de Integração, `global` (série internacional sem recorte territorial, como o "
+            "preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19) ou `grupo` (média de um grupo "
+            "de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026)."
+        )
+    )
     ano: int = Field(description="Ano de referência do valor.")
     mes: int | None = Field(description="Mês de 1 a 12; nulo em séries anuais e nos totais anuais.")
     valor: Decimal | float | None = Field(
@@ -75,6 +83,56 @@ class Observacao(BaseModel):
         description="Nome da categoria como a fonte o publica, por exemplo `Ensino Fundamental`.",
         examples=["Ensino Fundamental"],
     )
+    grupo: str | None = Field(
+        default=None,
+        description=(
+            "Grupo de municípios da média, no nível `grupo` (RN-MOD-03, exceção de 28/11/2026; RN-CFE-24): "
+            "`mineradores_pa` (mineradores do Pará), `demais_ri` (demais municípios da RI), `produtores_pa` e "
+            "`nao_produtores_pa` (pela distribuição da ANM, 05/12/2026) e os mesmos grupos do Brasil (`_br`), "
+            "todos sem Parauapebas e Canaã dos Carajás. Nulo nos outros níveis."
+        ),
+        examples=["mineradores_pa"],
+    )
+    conferencia: str | None = Field(
+        default=None,
+        description=(
+            "Conferência com uma segunda declaração, quando ela só informa (RN-CFE-24, decisão de 05/12/2026): na "
+            "CFEM declarada pelo município, `conferido` (MSC igual à DCA na tolerância), `divergente` ou "
+            "`sem referência`; nas médias, quantos membros não conferiam. Nulo nos indicadores em que a "
+            "conferência é trava de publicação (RN-VPU-07)."
+        ),
+        examples=["conferido"],
+    )
+    municipios_na_media: int | None = Field(
+        default=None,
+        description="Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026).",
+        examples=[12],
+    )
+    aviso: str | None = Field(
+        default=None,
+        description=(
+            "Aviso de leitura do valor: média com menos de 5 municípios, pouco representativa (RN-CFE-24, "
+            "30/11/2026), o motivo de uma média ausente ou, no ano em que o código da conta muda, a mudança na "
+            "classificação contábil do Tesouro (RN-ENT-12)."
+        ),
+    )
+    mes_referencia: int | None = Field(
+        default=None,
+        description=(
+            "Mês da declaração usada num valor anual acumulado: no ano corrente, o último mês da MSC; num ano "
+            "encerrado sem a MSC de dezembro, novembro ou outubro (RN-CFE-24, decisão de 05/12/2026)."
+        ),
+        examples=[9],
+    )
+    conta_contabil: str | None = Field(
+        default=None,
+        description=(
+            "Código da conta da fonte usado no ano, quando o código muda ao longo da série (RN-ENT-12, decisão "
+            "de 20/11/2026): na receita corrente, na cota-parte do ICMS e no investimento, o código da DCA, por "
+            "exemplo `1.7.2.1.50.0.0`. O ano da troca leva o `aviso` da mudança na classificação contábil."
+        ),
+        examples=["1.7.2.1.50.0.0"],
+    )
 
     @model_validator(mode="after")
     def conferir_valor(self) -> "Observacao":
@@ -90,6 +148,16 @@ class Observacao(BaseModel):
             raise ValueError("Valor indisponível deve ser nulo")
         if self.mes is not None and not 1 <= self.mes <= 12:
             raise ValueError("Mês inválido")
+        if self.mes_referencia is not None and not 1 <= self.mes_referencia <= 12:
+            raise ValueError("Mês de referência inválido")
+        if self.municipios_na_media is not None and self.nivel_territorial != "grupo":
+            raise ValueError("Número de municípios só vale para média de grupo")
+        if self.nivel_territorial == "global" and (self.municipio_id or self.municipio_nome):
+            raise ValueError("Série global não leva município (RN-MOD-19)")
+        if (self.nivel_territorial == "grupo") != (self.grupo is not None):
+            raise ValueError("O nível grupo e o campo grupo vêm juntos (RN-MOD-03)")
+        if self.nivel_territorial == "grupo" and (self.municipio_id or self.municipio_nome):
+            raise ValueError("Média de grupo não leva município (RN-MOD-03)")
         if (self.categoria is None) != (self.categoria_nome is None):
             raise ValueError("Categoria e nome da categoria vêm juntos")
         return self

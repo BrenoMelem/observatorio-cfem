@@ -1,6 +1,6 @@
-# Pipeline do SICONFI: despesa por função, da coleta à API
+# Pipeline do SICONFI: despesa por função, CFEM declarada e receitas da DCA, da coleta à API
 
-Como rodar a despesa por função do SICONFI de ponta a ponta: a API do Tesouro entra, a API do observatório entrega as observações conferidas. O padrão que cada fonte segue está em [padrao-de-pipeline-de-fonte.md](padrao-de-pipeline-de-fonte.md); o que cada execução encontrou fica em [registros/](../registros/). Este guia não traz resultados datados.
+Como rodar a despesa por função, a CFEM declarada e as receitas da DCA do SICONFI de ponta a ponta: a API do Tesouro entra, a API do observatório entrega as observações conferidas. O padrão que cada fonte segue está em [padrao-de-pipeline-de-fonte.md](padrao-de-pipeline-de-fonte.md); o que cada execução encontrou fica em [registros/](../registros/). Este guia não traz resultados datados.
 
 ## O que é publicado
 
@@ -13,7 +13,21 @@ Três indicadores, um por estágio da despesa: `despesa_funcao_empenhada`, `desp
 | `FF.SSS` | Subfunção | Ensino Fundamental (`12.361`) |
 | `FF.demais` | Subfunções que a DCA agrupa | Demais Subfunções |
 
+Na mesma coleta saem os indicadores da **CFEM declarada pelo município** (RN-CFE-24, revisões de 28/11 e 05/12/2026), de 2019 ao ano corrente, que são as saídas da planilha padrão do notebook do laboratório:
+
+| Indicador | Categoria | Unidade |
+| --- | --- | --- |
+| `receita_cfem_declarada`, `receita_total_declarada` | nenhuma | BRL nominal |
+| `despesa_cfem_<estágio>`, `despesa_nao_cfem_<estágio>`, `despesa_total_<estágio>` | `total`, `FF`, `FF.SSS`, `sem_funcao` | BRL nominal |
+| os mesmos com `_por_habitante` (e `receita_cfem_declarada_por_habitante`) | idem | BRL nominal por habitante |
+| `percentual_cfem_na_area_<estágio>` (CFEM ÷ total da categoria) | idem | % |
+| `percentual_despesa_com_cfem_<estágio>` (CFEM ÷ total, categoria total) e `percentual_cfem_executada_<estágio>` (CFEM ÷ receita de CFEM) | nenhuma | % |
+
+`<estágio>` é `empenhada`, `liquidada` ou `paga`; `sem_funcao` é a linha da MSC sem função. Com e sem fonte CFEM somam o total da MSC do estágio; a MSC não agrupa subfunções em "Demais", então as categorias não são as mesmas da DCA. `percentual_despesa_com_cfem` repete o `percentual_cfem_na_area` da categoria total, como a planilha do notebook. Percentual com divisão por zero não sai. Ver a seção [CFEM declarada](#cfem-declarada-pelo-município).
+
 Os níveis estão na mesma série. Some só categorias do mesmo nível: função com subfunção conta duas vezes. Os campos `categoria` e `categoria_nome` são a exceção de 25/11/2026 da RN-MOD-03.
+
+Saem também quatro indicadores da DCA dos anos encerrados, desde 2013 (RN-ENT-12, decisões de 15/11, 20/11 e 05/12/2026), sem categoria e em BRL nominal: `receita_corrente_bruta`, `receita_corrente_liquida_fundeb`, `cota_parte_icms` e `investimento_pago`. Ver a seção [Receitas da DCA](#receita-corrente-cota-parte-do-icms-e-investimento).
 
 ## A cadeia
 
@@ -24,13 +38,76 @@ API do SICONFI → fontes/siconfi.py → validacao/siconfi.py → publicacao/ �
 | Etapa | O que faz | Onde está |
 | --- | --- | --- |
 | Fonte | Para os 12 municípios, de 2013 ao ano corrente (RN-TMP-01), baixa a DCA Anexo I-E, o RREO Anexo 2 do 6º bimestre, a MSC de dezembro e o extrato de entregas, lendo todas as páginas. Guarda cada resposta comprimida, com o SHA-256 do corpo, e um `indice.json` (RN-FON-13, RN-TMP-18). Confere as chaves de cada linha e falha em layout novo (RN-VPU-04). Converte a DCA em observações com `Decimal`; a edição de cada observação é o status e a data da entrega da DCA (RN-TMP-04) | `backend/src/observatorio/fontes/siconfi.py` |
-| Validação | Fechamento: a soma das funções tem de bater com o total; senão o lote é reprovado (RN-FNT-04). Conferência ao centavo (RN-VPU-12) de cada município, exercício e estágio: empenhada e liquidada com o RREO, paga com a MSC (conta 6.2.2.1.3.04, sem a modalidade 91). Só sai o que coincide no total e em todas as linhas; o resto vai para `fora_da_publicacao` no relatório, com o motivo | `backend/src/observatorio/validacao/siconfi.py` |
+| Validação | Fechamento: a soma das funções tem de bater com o total; senão o lote é reprovado (RN-FNT-04). Conferência ao centavo (RN-FNT-04) de cada município, exercício e estágio: empenhada e liquidada com o RREO, paga com a MSC (conta 6.2.2.1.3.04, sem a modalidade 91). Só sai o que coincide no total e em todas as linhas; o resto vai para `fora_da_publicacao` no relatório, com o motivo | `backend/src/observatorio/validacao/siconfi.py` |
 | Publicação | Um parquet por indicador no pacote imutável, mantendo os indicadores das outras fontes; a série homologada não pode encolher, salvo no município e exercício cuja entrega mudou (RN-VPU-02, RN-TMP-04) | `backend/src/observatorio/publicacao/pacote.py` |
 | API | Rotas por dimensão com o filtro `categoria`; o CSV traz as duas colunas de categoria | `backend/src/observatorio/api/` |
 
 ### Como o RREO é casado com a DCA
 
 O RREO não traz código de função nem de subfunção, só o nome. A validação reconhece a função pelo nome (sem acento nem pontuação: "Infra-Estrutura Urbana" e "Infraestrutura Urbana" coincidem), e "FUxx - Administração Geral" é a subfunção xx.122. O RREO lista às vezes mais subfunções que a DCA: as que a DCA agrupa em "Demais Subfunções" são somadas e comparadas com a linha `FF.demais`. A MSC tem os códigos; "Demais" é a função menos as subfunções que a DCA lista.
+
+## CFEM declarada pelo município
+
+Leva ao produto o notebook de laboratório `scripts/financas/cfem_siconfi_municipios.ipynb`, com polars e `Decimal`, como o mantenedor decidiu em 05/12/2026 (RN-CFE-24). Usa a mesma MSC já baixada para a conferência da paga e mais uma consulta por município e ano: a DCA, Anexo I-C.
+
+| Etapa | O que faz | Onde está |
+| --- | --- | --- |
+| Dicionário | As naturezas de receita da CFEM saem da **descrição** das contas da DCA I-C de cada ano, de todos os municípios coletados: transferência recebida (1.7) descrita como compensação financeira pela exploração de recursos minerais, sem ICMS, perdas, hídricos, petróleo, gás natural, FEP, ressarcimento, usurpação nem lavra ilegal. Ano sem DCA usa a união dos outros; sem DCA nenhuma, os códigos de referência. Código e descrição que discordam viram alerta | `backend/src/observatorio/fontes/siconfi_cfem.py` (`DicionarioCfem`) |
+| Fonte | Reduz a MSC a receita realizada (6.2.1.2) por fonte de recursos e natureza e a despesa (empenhada 6.2.2.1.3.01 a .07; liquidada .03, .04 e .07; paga .04; sem a modalidade 91) por estágio, fonte, função e subfunção. A fonte sem o dígito do exercício (`1708` e `2708` são `708`). Em cada ano, a fonte da CFEM é a que recebe ao menos 95% da sua receita (sem rendimentos, 1.3.2.1) de naturezas de CFEM; fonte que foi da CFEM em outro ano e recebe até R$ 1.000 ou 5% de outra receita conta como gasto de saldo, e a cobertura conta essas fontes | idem |
+| Mês | Ano encerrado: a MSC de dezembro; sem ela, a de novembro ou de outubro. Ano corrente: a MSC do último mês com entrega de Parauapebas (1505536), com o mesmo recuo; o valor é acumulado e sai `provisório`. O mês usado vai no campo `mes_referencia` | `backend/src/observatorio/fontes/siconfi.py` (`msc_com_recuo`, `ultimo_mes_msc`) |
+| Situação | `identificado`, `receita_sem_despesa` (liquidado abaixo de 5% da receita), `parcial`, `nao_identificavel` (só em fonte misturada) e `sem_cfem` | `siconfi_cfem.py` |
+| População | Cadastro do SICONFI que vem na DCA do ano; sem ela, a do ano mais próximo na DCA; por fim, a do cadastro de entes (exceções à RN-IND-12) | `siconfi.populacoes` |
+| Validação | Receita de CFEM da MSC contra a DCA I-C e total de cada estágio contra a DCA I-E, até R$ 1 ou 0,5% do valor da DCA, o maior dos dois. A conferência **só informa** (exceção de 05/12/2026 às RN-VPU-01, 07 e 10): o resultado vai no campo `conferencia` (`conferido`, `divergente`, `sem referência`) e a divergência fica em `cfem.nao_conferidos`. A receita, a receita total e a despesa total saem sempre; a despesa com e sem fonte CFEM e os percentuais, só em `identificado` e `receita_sem_despesa` | `backend/src/observatorio/validacao/siconfi.py` |
+
+### Médias de grupo
+
+Decisões do mantenedor de 28/11, 30/11 e 05/12/2026 (RN-CFE-24). A coleta lê o cadastro de entes do SICONFI e, para os municípios do Pará fora da RI, de 2019 em diante, a MSC (com o mesmo recuo de mês) e a DCA (Anexos I-E e I-C). Cada município passa pela mesma identificação dos 12; nada deles é publicado individualmente.
+
+| Grupo (`grupo`) | Quem entra |
+| --- | --- |
+| `mineradores_pa` | Municípios do Pará em `identificado` com receita de CFEM de pelo menos R$ 1 |
+| `produtores_pa`, `nao_produtores_pa` | Os mineradores do Pará que a distribuição da ANM classifica como produtor (ao menos 50% da CFEM recebida como `Produtor`) ou não produtor; precisam de `--distribuicao-anm` |
+| `mineradores_br`, `produtores_br`, `nao_produtores_br` | Os mesmos critérios no Brasil inteiro, Pará incluído; precisam de um ciclo completo da coleta do Brasil (`--cache-brasil`) |
+| `demais_ri` | Os municípios da RI em `identificado` ou `sem_cfem` (com zero), não é indicador da RI |
+
+Parauapebas e Canaã ficam fora de todas as médias. A média é simples, com zero para quem não tem a categoria; o valor por habitante é a média das razões municipais; os percentuais são a razão das médias (média da CFEM ÷ média do total), não a média dos percentuais. Cada linha de grupo traz `municipios_na_media` e, abaixo de 5 municípios, um `aviso`. Grupo de produtores ou não produtores vazio no ano sai como ausente, com o motivo no `aviso` (desde 2023 a ANM só traz `Produtor`). O campo `conferencia` diz quantos municípios do grupo não conferem com a DCA. O filtro `municipio_id` da API não esconde as linhas de grupo.
+
+### Coleta do Brasil em partes
+
+`python -m observatorio.coleta siconfi-brasil --cache-brasil PASTA --prazo SEGUNDOS` (`backend/src/observatorio/fontes/siconfi_brasil.py`) avança um ciclo por mês, como o passo 2 do notebook: primeiro a triagem pela DCA I-C de todos os municípios de fora do Pará, nos anos encerrados; depois, para quem declarou CFEM em algum ano (ou cuja triagem falhou), a MSC de cada ano e a DCA I-E. Faz 4 consultas em paralelo, no máximo 4 por segundo, e para de começar municípios novos no prazo. O estado (`progresso.json`, `triagem/`, `municipios/`) fica na pasta e passa de uma execução à outra; um município cuja triagem falha em duas execuções passa à MSC por precaução. Falha na etapa MSC mantém o ciclo em andamento até haver resultado para todos os candidatos. Só um ciclo `completo` entra nas médias `_br`: `carregar` recusa um ciclo incompleto. As respostas inteiras não são guardadas, por tamanho; cada município registra a URL e o SHA-256 de cada resposta usada.
+
+## Receita corrente, cota-parte do ICMS e investimento
+
+Mais três consultas por município e ano encerrado (a DCA, Anexo I-D, e o RREO do 6º bimestre, Anexos 1 e 3), além da DCA, Anexo I-C, que passa a ser baixada desde 2013. O ano corrente não tem DCA e fica ausente.
+
+| Indicador | Valor (DCA) | Referência informativa |
+| --- | --- | --- |
+| `receita_corrente_bruta` | Anexo I-C, receitas correntes, coluna "Receitas Brutas Realizadas" (2013: "Receitas Realizadas") | RREO Anexo 3, "RECEITAS CORRENTES (I)", total dos últimos 12 meses |
+| `receita_corrente_liquida_fundeb` | a bruta menos a coluna "Deduções - FUNDEB" da mesma linha (2013 fica ausente: só há "Deduções da Receita") | RREO Anexo 1, receitas correntes, até o bimestre |
+| `cota_parte_icms` | Anexo I-C, cota-parte do ICMS, coluna "Receitas Brutas Realizadas" | RREO Anexo 3, cota-parte do ICMS, total dos últimos 12 meses |
+| `investimento_pago` | Anexo I-D, 4.4.00.00.00 Investimentos, coluna "Despesas Pagas" | RREO Anexo 1, investimentos, despesas pagas até o bimestre |
+
+- **Códigos por período:** receita corrente 1.0.0.0.00.00.00 até 2017 e 1.0.0.0.00.0.0 desde 2018; ICMS 1.7.2.2.01.01.00 até 2017, 1.7.2.8.01.1.0 de 2018 a 2021 e 1.7.2.1.50.0.0 desde 2022; investimento, o mesmo código em todo o período. O código do ano vai no campo `conta_contabil`, e o ano em que ele muda leva o `aviso` "mudança na classificação contábil do Tesouro" (receita em 2018; ICMS em 2018 e 2022).
+- **Casamento do RREO:** pelo nome exato da conta (`ReceitasCorrentes` não pode casar `ReceitasCorrentesIntra`) e, quando a linha vem repetida com o rótulo vazio e `Padrão` (RREO Anexo 1 de 2015 a 2017), vale a `Padrão`.
+- **Sem RREO**, de 2019 em diante, a referência é a MSC de dezembro já baixada: receita realizada (6.2.1.2) nas naturezas que começam por 1, menos a conta 6.2.1.3.1.01 (dedução para o FUNDEB) na líquida; o ICMS pela natureza do ano (os dígitos do código sem o último); o investimento pela despesa paga (6.2.2.1.3.04) nas naturezas 4.4, sem a modalidade 91.
+- **Conferência:** `conferido` quando a DCA difere da referência em até R$ 1 ou 0,5% da referência, o maior dos dois; `divergente` acima disso; `sem referência` sem RREO nem MSC. Só informa (exceção de 05/12/2026 às RN-VPU-01, 07 e 10): tudo sai, com o campo `conferencia`.
+- **Ausências:** linha que falta na DCA, ou repetida com valores diferentes (RN-VPU-11), deixa só aquele indicador ausente, com o motivo em `receitas.ausentes` no relatório.
+
+### Investimento como proporção da despesa
+
+`percentual_investimento_na_despesa` (decisão de 06/12/2026, RN-ENT-12): investimento pago (4.4.00.00.00) ÷ despesa paga total sem intraorçamentárias (3.0 mais 4.0), as duas da DCA, Anexo I-D, em %, com duas casas.
+
+| Nível | Quem | Desde | Como |
+| --- | --- | --- | --- |
+| `município` | os 12 | 2013 | razão do próprio município; `conferencia` repete a marca do investimento pago |
+| `RI` | os 12 juntos | 2013 | soma sobre soma (RN-MOD-18), só no ano em que os 12 têm a DCA I-D (senão o ano vai para `ri_incompleta`) |
+| `grupo` `municipios_pa` | todos os municípios do Pará com a DCA I-D | 2019 | média do investimento ÷ média da despesa |
+| `grupo` `municipios_br` | todos os do Brasil, Pará incluído | 2019 | idem; só com um ciclo completo da coleta do Brasil |
+| `grupo` da CFEM (`mineradores_pa`, `demais_ri`, `produtores_pa` etc.) | os mesmos membros das médias da CFEM declarada | 2019 | idem |
+
+Para isso, a coleta do Pará baixa a DCA I-D dos outros 132 municípios nos anos encerrados desde 2019, e a triagem da coleta do Brasil baixa a I-D de todos os municípios de fora do Pará, guardando só o par investimento e despesa. A versão do ciclo do Brasil passou a 2: um ciclo gravado antes, sem a I-D, recomeça.
+
+Código: `backend/src/observatorio/fontes/siconfi_receitas.py` (extração e referências) e `conferir_receitas` e `percentual_investimento` em `validacao/siconfi.py` (marca, percentual e médias).
 
 ## Rodar
 
@@ -53,7 +130,11 @@ export OBS_PUBLICADO_DIR=output/observatorio/publicado
 uv run --project backend python -m observatorio.coleta siconfi
 ```
 
-A coleta faz cerca de 700 consultas à API e leva de 15 a 30 minutos. A saída é um resumo em JSON com a situação, o caminho do relatório, a pasta do bruto e a contagem da conferência por estágio. Com `--somente-se-mudou`, ela consulta só o extrato de entregas e para (`sem_mudanca`) se ele for igual ao do relatório publicado.
+A coleta faz cerca de 600 consultas para os 12 municípios e alguns milhares para a comparação com o Pará; leva de 1 a 3 horas, conforme o limite de ritmo da API. Erro de rede (inclusive conexão fechada sem resposta) é repetido até 5 vezes, com espera de 5 s dobrando; HTTP 429, até 8 vezes, com o `Retry-After`. A saída é um resumo em JSON com a situação, o caminho do relatório, a pasta do bruto e a contagem da conferência por estágio. Opções:
+
+- `--distribuicao-anm CAMINHO`: o `distribuicao.csv.gz` da Release `anm-*` mais recente, para as médias de produtores e não produtores;
+- `--cache-brasil PASTA`: a pasta de um ciclo completo da coleta do Brasil, para as médias `_br`;
+- `--somente-se-mudou`: consulta só o extrato de entregas e para (`sem_mudanca`) se ele, a distribuição da ANM e o ciclo do Brasil forem os mesmos do relatório publicado.
 
 O relatório de qualidade fica em `output/observatorio/qualidade/siconfi-<execução>.json` e dentro do pacote como `qualidade-siconfi.json`. O bruto fica em `output/observatorio/bruto/siconfi/<execução>/`.
 
@@ -66,9 +147,11 @@ curl -o despesa.csv "http://127.0.0.1:8090/api/v1/dimensoes/economica.csv?catego
 
 ## Workflow
 
-`.github/workflows/coletar-siconfi.yml` roda no dia 5 de cada mês (RN-TMP-02, exceção de 25/11/2026). Ele baixa o pacote parcial anterior do SICONFI (`fonte-siconfi-*`), roda a coleta com `--somente-se-mudou` e, se o lote for aprovado, cria a Release `fonte-siconfi-AAAA-MM-DD-HHMM` com o pacote parcial (`publicado.tar.gz`), `qualidade-siconfi.json` e `siconfi-bruto.tar.gz` (as respostas da API, com o SHA-256 de cada uma em `indice.json`). Falha abre ou comenta a issue "Coleta do SICONFI falhou". `workflow_dispatch` com `forcar` coleta mesmo sem entrega nova.
+`.github/workflows/coletar-siconfi.yml` roda no dia 5 de cada mês (RN-TMP-02, exceções de 25/11 e 05/12/2026). Ele baixa o pacote parcial anterior do SICONFI (`fonte-siconfi-*`), o `distribuicao.csv.gz` da Release `anm-*` mais recente e o ciclo completo mais recente da coleta do Brasil (`cache-siconfi-brasil-*`, se houver), roda a coleta com `--somente-se-mudou` e, se o lote for aprovado, cria a Release `fonte-siconfi-AAAA-MM-DD-HHMM` com o pacote parcial (`publicado.tar.gz`), `qualidade-siconfi.json` e `siconfi-bruto.tar.gz` (as respostas da API, com o SHA-256 de cada uma em `indice.json`). Falha abre ou comenta a issue "Coleta do SICONFI falhou". `workflow_dispatch` com `forcar` coleta mesmo sem entrega nova.
 
-Depois, o workflow chama `publicar-pacote.yml` (`workflow_call`), o único que monta o pacote servido pela API: junta o último pacote parcial de cada fonte (`python -m observatorio.coleta montar --parcial PASTA ...`) e cria a Release `pacote-AAAA-MM-DD-HHMM`. Cada fonte parte só do parcial dela, então uma não apaga a outra, e a montagem só roda com um parcial aprovado. Se a montagem reprova, o pacote anterior continua valendo (RN-VPU-03) e abre a issue "Montagem do pacote falhou". Também pode ser disparado à mão.
+`.github/workflows/coletar-siconfi-brasil.yml` roda todo dia: baixa o estado do ciclo do mês da Release `cache-siconfi-brasil-AAAA-MM` (ou começa um ciclo novo), avança até 4 h e regrava `estado.tar.gz` e `progresso.json` na mesma Release. Um ciclo completo do mês não é refeito. Quando o ciclo completa, ele dispara `coletar-siconfi.yml`, que vê o ciclo novo e publica as médias `_br`. Falha abre ou comenta a issue "Coleta do SICONFI (Brasil) falhou".
+
+Depois da coleta aprovada, `coletar-siconfi.yml` chama `publicar-pacote.yml` (`workflow_call`), o único que monta o pacote servido pela API: junta o último pacote parcial de cada fonte (`python -m observatorio.coleta montar --parcial PASTA ...`) e cria a Release `pacote-AAAA-MM-DD-HHMM`. Cada fonte parte só do parcial dela, então uma não apaga a outra, e a montagem só roda com um parcial aprovado. Se a montagem reprova, o pacote anterior continua valendo (RN-VPU-03) e abre a issue "Montagem do pacote falhou". Também pode ser disparado à mão.
 
 ## O que o relatório diz
 
@@ -80,3 +163,6 @@ Depois, o workflow chama `publicar-pacote.yml` (`workflow_call`), o único que m
 | `ausencias_municipais` | `município:ano` sem DCA na API (ausente, nunca zero) |
 | `entregas` e `entregas_alteradas` | O extrato usado e o que mudou desde o pacote anterior (RN-TMP-04) |
 | `linhas_intraorcamentarias_fora` | Linhas "Despesas Intraorçamentárias" da DCA, que não entram no indicador |
+| `cfem` | CFEM declarada: `situacoes` (contagem), `conferidos` (conferem com a DCA), `nao_conferidos` (`divergente` ou `sem referência`, com as diferenças; continuam publicados), `so_receita` e `fora_da_publicacao` (despesa com fonte CFEM e percentuais não publicados, por situação) e `identificacao` (situação, fontes, receita da MSC e da DCA, contas da DCA, cobertura e mês de cada município e ano). Nas divergências de estágio, o motivo traz as funções com a maior diferença (DCA menos MSC); função 01 em primeiro lugar sugere a Câmara fora da MSC agregada. `dicionario_cfem` traz as naturezas reconhecidas por ano e as descrições recusadas; `alertas_natureza`, as contas em que o código e a descrição discordam; `alertas_fonte_tipica`, quem recebe na fonte típica da CFEM do ano receita de outra natureza. `comparacao` traz, por grupo e ano, quantos e quais municípios entraram na média e o aviso e, em `fora_das_medias`, quantos ficaram fora e por quê |
+| `receitas` | Receita corrente, ICMS e investimento: `conferencia` (por indicador, quantos conferidos, divergentes e sem referência, e quantos pela referência de cada origem), `divergentes` (DCA, referência, origem e diferença), `sem_referencia` e `ausentes` (indicador que a DCA não deu, com o motivo); `percentual_investimento`: municípios publicados, `ri_incompleta` (anos sem os 12), `medias_do_brasil` e, por grupo e ano, quantos entraram e quem ficou sem a DCA I-D |
+| `filtros` | Inclui `mes_corrente`, `distribuicao_anm`, `cache_brasil` (com o SHA-256 do que foi usado) e `receitas` |

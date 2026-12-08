@@ -14,7 +14,17 @@ from observatorio.modelo.pacote import DescricaoPacote
 
 MANIFESTO = "indicadores.json"
 CAMPOS_MANIFESTO = ("fonte", "metodo", "limitacoes")
-CAMPOS_OPCIONAIS = {"categoria", "categoria_nome"}
+CAMPOS_OPCIONAIS = {
+    "categoria",
+    "categoria_nome",
+    "grupo",
+    "conferencia",
+    "municipios_na_media",
+    "aviso",
+    "mes_referencia",
+    "conta_contabil",
+}
+CAMPOS_INTEIROS = {"municipios_na_media", "mes_referencia"}
 
 
 class PublicacaoInvalida(Exception):
@@ -52,8 +62,13 @@ def indicadores_publicados(pasta: Path, descricao: DescricaoPacote) -> list[Obse
             tabela = pl.read_parquet(io.BytesIO(conteudo))
             faltam = set(Observacao.model_fields) - set(tabela.columns)
             if faltam and faltam <= CAMPOS_OPCIONAIS:
-                # Pacotes anteriores a 25/11/2026 não têm as colunas de categoria (RN-MOD-03).
-                tabela = tabela.with_columns(pl.lit(None, dtype=pl.String).alias(c) for c in sorted(faltam))
+                # Pacotes anteriores a 25/11/2026 não têm as colunas de categoria, os anteriores a 28/11/2026
+                # não têm a de grupo e os anteriores a 05/12/2026 não têm conferência, número de municípios,
+                # aviso nem mês de referência (RN-MOD-03, RN-CFE-24), nem a conta contábil (RN-ENT-12).
+                tabela = tabela.with_columns(
+                    pl.lit(None, dtype=pl.Int64 if c in CAMPOS_INTEIROS else pl.String).alias(c)
+                    for c in sorted(faltam)
+                )
             if set(tabela.columns) != set(Observacao.model_fields):
                 raise ValueError("Esquema de observação inválido")
             if tabela.schema["ano"] != pl.Int64 or tabela.schema["mes"] != pl.Int64:
@@ -69,7 +84,7 @@ def indicadores_publicados(pasta: Path, descricao: DescricaoPacote) -> list[Obse
                 for o in linhas
             ):
                 raise ValueError("Indicador ou estado inválido")
-            chaves = [(o.municipio_id, o.ano, o.mes, o.categoria) for o in linhas]
+            chaves = [(o.municipio_id, o.grupo, o.ano, o.mes, o.categoria) for o in linhas]
             if len(chaves) != len(set(chaves)):
                 raise ValueError("Chaves duplicadas")
             observacoes.extend(linhas)

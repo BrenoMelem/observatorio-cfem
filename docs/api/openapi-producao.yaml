@@ -109,8 +109,8 @@ paths:
               schema:
                 type: string
               example: |
-                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;metodo;limitacoes
-                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;…;…
+                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;metodo;limitacoes
+                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;…;…
         '404':
           description: Dimensão desconhecida.
           content:
@@ -347,20 +347,24 @@ components:
           - type: string
           - type: 'null'
           title: Municipio Id
-          description: Código IBGE de 7 dígitos; nulo no nível RI (RN-TER).
+          description: Código IBGE de 7 dígitos; nulo nos níveis RI, global e grupo (RN-TER, RN-MOD-19).
         municipio_nome:
           anyOf:
           - type: string
           - type: 'null'
           title: Municipio Nome
-          description: Nome do município; nulo no nível RI.
+          description: Nome do município; nulo nos níveis RI, global e grupo.
         nivel_territorial:
           type: string
           enum:
           - município
           - RI
+          - global
+          - grupo
           title: Nivel Territorial
-          description: Município ou a Região de Integração.
+          description: Município, a Região de Integração, `global` (série internacional sem recorte territorial,
+            como o preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19) ou `grupo` (média de um grupo
+            de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026).
         ano:
           type: integer
           title: Ano
@@ -439,6 +443,63 @@ components:
           description: Nome da categoria como a fonte o publica, por exemplo `Ensino Fundamental`.
           examples:
           - Ensino Fundamental
+        grupo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Grupo
+          description: 'Grupo de municípios da média, no nível `grupo` (RN-MOD-03, exceção de 28/11/2026; RN-CFE-24):
+            `mineradores_pa` (mineradores do Pará), `demais_ri` (demais municípios da RI), `produtores_pa` e `nao_produtores_pa`
+            (pela distribuição da ANM, 05/12/2026) e os mesmos grupos do Brasil (`_br`), todos sem Parauapebas e
+            Canaã dos Carajás. Nulo nos outros níveis.'
+          examples:
+          - mineradores_pa
+        conferencia:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Conferencia
+          description: 'Conferência com uma segunda declaração, quando ela só informa (RN-CFE-24, decisão de 05/12/2026):
+            na CFEM declarada pelo município, `conferido` (MSC igual à DCA na tolerância), `divergente` ou `sem
+            referência`; nas médias, quantos membros não conferiam. Nulo nos indicadores em que a conferência é
+            trava de publicação (RN-VPU-07).'
+          examples:
+          - conferido
+        municipios_na_media:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Municipios Na Media
+          description: Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026).
+          examples:
+          - 12
+        aviso:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Aviso
+          description: 'Aviso de leitura do valor: média com menos de 5 municípios, pouco representativa (RN-CFE-24,
+            30/11/2026), o motivo de uma média ausente ou, no ano em que o código da conta muda, a mudança na classificação
+            contábil do Tesouro (RN-ENT-12).'
+        mes_referencia:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Mes Referencia
+          description: 'Mês da declaração usada num valor anual acumulado: no ano corrente, o último mês da MSC;
+            num ano encerrado sem a MSC de dezembro, novembro ou outubro (RN-CFE-24, decisão de 05/12/2026).'
+          examples:
+          - 9
+        conta_contabil:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Conta Contabil
+          description: 'Código da conta da fonte usado no ano, quando o código muda ao longo da série (RN-ENT-12,
+            decisão de 20/11/2026): na receita corrente, na cota-parte do ICMS e no investimento, o código da DCA,
+            por exemplo `1.7.2.1.50.0.0`. O ano da troca leva o `aviso` da mudança na classificação contábil.'
+          examples:
+          - 1.7.2.1.50.0.0
       additionalProperties: false
       type: object
       required:

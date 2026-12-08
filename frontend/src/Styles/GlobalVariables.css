@@ -1,0 +1,42 @@
+/* ============================================================
+   Variáveis globais do Observatório da CFEM
+   Importado em main.tsx para uso em todas as páginas e componentes.
+   ============================================================ */
+
+:root {
+  /* Superfícies e textos */
+  --bg: #eceeec;            /* cinza mineral */
+  --surface: #ffffff;
+  --surface-2: #f5f6f4;
+  --ink: #1c1e21;
+  --ink-2: #464b52;
+  --muted: #69707a;
+  --rule: #d6d9d5;
+  --grid: #e8eae6;
+
+  /* Identidade visual */
+  --marca: #237a5a;         /* verde médio */
+  --marca-2: #1c6549;
+  --marca-claro: #e3f1ec;
+  --oliva: #7c914b;         /* verde-oliva da logo */
+  --oliva-claro: #c5d68f;
+
+  /* Eixos temáticos */
+  --social: #0e7c86;
+  --social-fundo: #e2f4f5;
+  --economica: #9a6a00;
+  --economica-fundo: #fbf0d9;
+  --ambiental: #2f7d4f;
+  --ambiental-fundo: #e3f2e8;
+  --institucional: #4b5a78;
+  --institucional-fundo: #e8ebf1;
+
+  /* Séries dos municípios */
+  --parauapebas: #1b6b50;
+  --canaa: #b86a12;
+
+  /* Layout e tipografia */
+  --raio: 10px;
+  --largura: 1240px;
+  --fonte: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}

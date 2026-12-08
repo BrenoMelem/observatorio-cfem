@@ -1,0 +1,116 @@
+# Coleta em partes os municípios de fora do Pará para as médias do Brasil da CFEM declarada (RN-CFE-24,
+# decisões de 30/11 e 05/12/2026): mineradores, produtores e não produtores do Brasil (grupos _br).
+# Um ciclo por mês, na Release cache-siconfi-brasil-AAAA-MM (escolha de implementação de 05/12/2026): cada
+# execução diária baixa o estado do ciclo, avança até 4 h (triagem pela DCA I-C e I-D de todos os municípios, depois a
+# MSC e a DCA I-E de quem declarou CFEM) e regrava o estado na mesma Release. Ciclo completo do mês não é
+# refeito; ao completar, dispara coletar-siconfi.yml, que passa a publicar as médias _br com esse ciclo.
+# Falha abre uma issue, ou comenta na aberta. Guia: docs/guias/pipeline-siconfi.md.
+name: Coletar SICONFI (Brasil, em partes)
+
+on:
+  schedule:
+    - cron: "0 9 * * *" # todo dia, 09:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write # grava o estado do ciclo na Release
+  issues: write # abre ou comenta a issue de falha
+  actions: write # dispara coletar-siconfi.yml quando o ciclo completa
+
+concurrency:
+  group: coletar-siconfi-brasil
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300 # 4 h de coleta (--prazo) e folga para terminar os municípios em andamento
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Instalar o backend
+        run: uv sync --project backend --frozen --no-dev
+
+      - name: Baixar o estado do ciclo do mês
+        id: estado
+        run: |
+          TAG="cache-siconfi-brasil-$(date -u +%Y-%m)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/brasil"
+          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then
+            echo "existe=true" >> "$GITHUB_OUTPUT"
+            gh release download "$TAG" --pattern estado.tar.gz --dir "$RUNNER_TEMP"
+            tar -xzf "$RUNNER_TEMP/estado.tar.gz" -C "$RUNNER_TEMP/brasil"
+            echo "Continuando o ciclo $TAG: $(jq -c '{etapa, candidatos: (.candidatos | length), execucoes}' "$RUNNER_TEMP/brasil/progresso.json")"
+          else
+            echo "existe=false" >> "$GITHUB_OUTPUT"
+            echo "Novo ciclo: $TAG"
+          fi
+
+      - name: Avançar o ciclo
+        id: coleta
+        run: |
+          set -o pipefail
+          set +e
+          uv run --project backend --no-dev python -m observatorio.coleta siconfi-brasil \
+            --cache-brasil "$RUNNER_TEMP/brasil" --prazo 14400 > "$RUNNER_TEMP/resumo.json"
+          SAIDA=$?
+          set -e
+          cat "$RUNNER_TEMP/resumo.json"
+          echo "situacao=$(jq -r .situacao "$RUNNER_TEMP/resumo.json")" >> "$GITHUB_OUTPUT"
+          exit $SAIDA
+
+      - name: Gravar o estado do ciclo na Release
+        if: steps.coleta.outputs.situacao == 'em_andamento' || steps.coleta.outputs.situacao == 'completo'
+        env:
+          TAG: ${{ steps.estado.outputs.tag }}
+          EXISTE: ${{ steps.estado.outputs.existe }}
+        run: |
+          cd "$RUNNER_TEMP"
+          tar -czf estado.tar.gz -C brasil .
+          cp brasil/progresso.json progresso.json
+          {
+            echo "Estado do ciclo $TAG da coleta do Brasil (CFEM declarada, médias _br; RN-CFE-24)."
+            echo
+            echo "- Resumo: \`$(jq -c 'del(.falhas_detalhe)' resumo.json)\`"
+            echo "- Última execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "Só um ciclo completo entra nas médias. estado.tar.gz guarda a triagem e os municípios reduzidos,"
+            echo "com a URL e o SHA-256 de cada resposta usada; as respostas inteiras não são guardadas, por tamanho."
+          } > notas.md
+          if [ "$EXISTE" = "true" ]; then
+            gh release upload "$TAG" estado.tar.gz progresso.json --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file notas.md --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" estado.tar.gz progresso.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+              --title "Coleta do Brasil (SICONFI), ciclo $TAG" --notes-file notas.md
+          fi
+
+      - name: Publicar as médias do Brasil
+        if: steps.coleta.outputs.situacao == 'completo'
+        run: gh workflow run coletar-siconfi.yml --ref "$GITHUB_REF_NAME"
+
+      - name: Abrir ou comentar a issue de falha
+        if: failure()
+        run: |
+          TITULO="Coleta do SICONFI (Brasil) falhou"
+          {
+            echo "A coleta do Brasil falhou; o estado anterior do ciclo foi preservado na Release."
+            echo
+            echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            if [ -f "$RUNNER_TEMP/resumo.json" ]; then
+              echo
+              jq -r '(.erros // [])[] | "- " + .' "$RUNNER_TEMP/resumo.json" | head -n 30
+            fi
+          } > "$RUNNER_TEMP/issue.md"
+          ABERTA=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number,title \
+            --jq "[.[] | select(.title == \"$TITULO\")][0].number // empty")
+          if [ -n "$ABERTA" ]; then
+            gh issue comment "$ABERTA" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --title "$TITULO" --body-file "$RUNNER_TEMP/issue.md"
+          fi
