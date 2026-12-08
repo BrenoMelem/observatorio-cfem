@@ -57,7 +57,7 @@ export interface StatusIndicador {
 
 /** Envelope híbrido retornado por GET /api/v1/dimensoes/{dimensao} (ADR-010). */
 export interface RespostaDimensao {
-  filtros: Record<string, string | number | null>;
+  filtros: Record<string, string | number | string[] | null>;
   versao_dados: string | null;
   notas: string[];
   dados: Observacao[];
@@ -77,4 +77,6 @@ export interface FiltrosDimensao {
   ano_fim?: number;
   periodicidade?: Periodicidade;
   categoria?: string;
+  /** Um ou mais indicadores da dimensão (repetidos na query string). */
+  indicador?: string | string[];
 }

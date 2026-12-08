@@ -189,3 +189,43 @@ def test_pacote_anterior_sem_colunas_de_categoria_e_grupo() -> None:
     )
     assert _chaves_medias(antigo) == set()
     assert _chaves(antigo) == {("1505635", None, 2024, None, None)}
+
+
+def test_filtro_por_indicador(tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """RN-ENT-03: o consumidor pede só os indicadores que usa; indicador de outra dimensão é 422."""
+    from observatorio.api.main import app
+    from observatorio.publicacao.pacote import publicar
+
+    pasta = tmp_path / "publicado"
+    publicar(lote_aprovado(tmp_path), pasta, manifesto)
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    cliente = TestClient(app)
+    corpo = cliente.get("/api/v1/dimensoes/economica", params={"indicador": ["cfem_arrecadada"]}).json()
+    assert {d["indicador"] for d in corpo["dados"]} == {"cfem_arrecadada"}
+    assert [s["indicador"] for s in corpo["status"]] == ["cfem_arrecadada"]
+    assert list(corpo["metadados"]) == ["cfem_arrecadada"]
+    assert corpo["filtros"]["indicador"] == "cfem_arrecadada"
+    sem_dado = cliente.get("/api/v1/dimensoes/economica", params={"indicador": "preco_cobre"}).json()
+    assert sem_dado["dados"] == [] and sem_dado["status"][0]["situacao"] == "sem_dado_validado"
+    todos = cliente.get("/api/v1/dimensoes/economica").json()
+    assert todos["filtros"]["indicador"] is None and len(todos["status"]) > 1
+    for rota in ("/api/v1/dimensoes/economica", "/api/v1/dimensoes/economica.csv"):
+        assert cliente.get(rota, params={"indicador": "populacao_estimada"}).status_code == 422
+    csv = cliente.get("/api/v1/dimensoes/economica.csv", params={"indicador": "preco_cobre"}).text
+    assert csv.count("\n") == 1
+
+
+def test_leitura_reaproveitada_confere_os_hashes(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-VPU-01: a leitura guardada da versão não dispensa a conferência; corrupção depois dela ainda dá 503."""
+    from observatorio.api.main import app
+    from observatorio.publicacao.pacote import publicar
+
+    pasta = tmp_path / "publicado"
+    versao = publicar(lote_aprovado(tmp_path), pasta, manifesto)
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    cliente = TestClient(app)
+    assert cliente.get("/api/v1/dimensoes/economica").status_code == 200
+    (pasta / "versoes" / versao / "cfem_arrecadada.parquet").write_bytes(b"corrompido")
+    assert cliente.get("/api/v1/dimensoes/economica").status_code == 503
