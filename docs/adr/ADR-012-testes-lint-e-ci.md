@@ -73,3 +73,5 @@ Antes do workflow, os 70 apontamentos do ruff em `scripts/` foram zerados. O not
 ## Nota de 08/12/2026
 
 O `ci.yml` foi dividido em dois workflows, por decisão do mantenedor no PR #82: `ci-backend.yml`, com os jobs do `backend/` e do laboratório, que continua rodando em todo pull request; e `ci-frontend.yml`, que roda `npm ci`, `npm run typecheck` e `npm run build` em `frontend/` só quando o pull request mexe na pasta (ADR-019, pendência F11).
+
+Ainda em 08/12/2026, por decisão do mantenedor, o `ci-frontend.yml` passou a rodar em todo pull request, como o `ci-backend.yml`, mexa o PR ou não em `frontend/`.

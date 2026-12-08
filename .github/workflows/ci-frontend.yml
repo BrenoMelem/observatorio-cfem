@@ -1,13 +1,10 @@
 # CI do front-end (ADR-019, pendência F11): instala, confere os tipos e faz o build de frontend/.
-# Só roda quando o pull request mexe em frontend/ ou neste arquivo; o backend tem o seu próprio
-# workflow (ci-backend.yml).
+# Roda em todo pull request, mexa ele ou não em frontend/, como o ci-backend.yml (decisão do
+# mantenedor de 08/12/2026); o backend tem o seu próprio workflow (ci-backend.yml).
 name: CI frontend
 
 on:
   pull_request:
-    paths:
-      - "frontend/**"
-      - ".github/workflows/ci-frontend.yml"
   workflow_dispatch:
 
 permissions:

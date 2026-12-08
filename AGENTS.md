@@ -47,7 +47,7 @@ SPA em React 19, TypeScript (`strict`), Vite 6 e Plotly, com `package.json` pró
 
 - **Dados:** o front-end lê só a API do produto (RN-ENT-01), por `src/Services/api.ts`; em desenvolvimento, o proxy do Vite leva `/api` e `/saude` a `http://127.0.0.1:8000`, e em outra origem vale `VITE_API_URL` (o backend precisa de `OBS_CORS_ORIGENS`). Em 04/12/2026 isso ainda não acontece: os gráficos vêm de `src/Data/dados*.js`, copiados do protótipo `obcefem`. Não acrescente número escrito no código com o selo "dados reais" (RN-ENT-11, ponto em aberto na seção 2 de `pendencias.md`).
 - **Exportações:** o CSV de dado real é o da API, com os metadados de RN-ENT-05.
-- **Comandos:** dentro de `frontend/`, `npm ci`, `npm run typecheck` e `npm run build`. O CI do front-end (`.github/workflows/ci-frontend.yml`, desde 08/12/2026) roda os três quando o PR mexe em `frontend/`; rode-os também antes de commitar.
+- **Comandos:** dentro de `frontend/`, `npm ci`, `npm run typecheck` e `npm run build`. O CI do front-end (`.github/workflows/ci-frontend.yml`, desde 08/12/2026) roda os três em todo pull request, como o do backend; rode-os também antes de commitar.
 - **Pendências:** a lista de trabalho (F1 a F16), com os critérios de pronto, está em [pendencias-implementacao-adr-019.md](docs/adr/pendencias-implementacao-adr-019.md). Ao fechar um item, atualize essa lista.
 
 ## Regras de negócio: como escrever
