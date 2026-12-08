@@ -90,6 +90,7 @@ O `README.md` tem um exemplo de regra com título `### RN-`, então a contagem d
 ## Fontes externas: o que já se sabe
 
 - **ANM (CSV):** o servidor devolve 403 sem um User-Agent de navegador e em requisições HEAD; com GET e User-Agent responde 200. Os arquivos são latin-1, com vírgula decimal no campo de valor da distribuição.
+- **ANM Extra (`sistemas.anm.gov.br`, referências da validação da CFEM):** não aceita conexão dos runners do GitHub Actions (teste de 08/12/2026); de um computador no Brasil responde. A captura mensal é feita à mão até haver um runner próprio (ADR-011, nota de 08/12/2026).
 - **SICONFI:** API pública do Tesouro Nacional, sem chave. A DCA (Anexo I-E) dá a despesa por função e subfunção, mas **não** tem a origem do recurso. A MSC orçamentária (classe 6) tem `fonte_recursos`, função e subfunção; a fonte 708 (1708 nos dados) é a CFEM transferida pela União, conforme a Portaria STN 710/2021. De 2014 em diante o anexo se chama `DCA-Anexo I-E`; em 2013 é `Anexo I-E`.
 - **FRED:** exige chave por variável de ambiente; a série de ferro tem valores vazios (".") até 12/1991.
 - **Base dos Dados e Earth Engine:** dependem de conta do Google Cloud. A conta de serviço e o projeto ainda não foram criados.
