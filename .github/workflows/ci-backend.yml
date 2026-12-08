@@ -1,6 +1,8 @@
-# Testes, lint e tipos a cada pull request (ADR-012), com a regra de dependência do ADR-013.
-# Roda em todo pull request, não só nos que vão para develop e main, para cobrir os PRs empilhados.
-name: CI
+# CI do backend e do laboratório: testes, lint e tipos a cada pull request (ADR-012), com a regra de
+# dependência do ADR-013. Roda em todo pull request, não só nos que vão para develop e main, para cobrir
+# os PRs empilhados, e não filtra por pasta: a conferência dos totais das regras lê docs/.
+# O front-end tem o seu próprio workflow (ci-frontend.yml).
+name: CI backend
 
 on:
   pull_request:
@@ -10,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-backend-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -48,3 +50,4 @@ jobs:
         run: uv run ruff check scripts
       - name: pytest (inclui a conferência dos totais das regras)
         run: uv run pytest
+

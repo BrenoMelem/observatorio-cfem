@@ -3,7 +3,7 @@
 **Status:** proposto em 04/12/2026 (aguardando aprovação da coordenação)
 **Data:** 04/12/2026
 **Área:** Front-end
-**Depende de:** ADR-007, ADR-010, ADR-013
+**Depende de:** ADR-007, ADR-010, ADR-013, ADR-015, ADR-017
 
 ## Contexto
 
@@ -14,13 +14,13 @@ Restrições que pesam:
 - O produto mora neste repositório (`observatorio-cfem`), sem depender de alterações diretas no repositório `obcefem` do professor (ADR-007).
 - O visual, a navegação e o comportamento das 5 páginas (Início e as 4 dimensões: Social, Econômica, Ambiental e Institucional) devem permanecer fiéis ao protótipo validado em `obcefem` (gráficos Plotly, filtros de período e município, Explorador de Despesas, exportações em CSV/PNG/PDF e painel do Assistente).
 - A entrega de dados ao navegador ocorre apenas pela API própria do projeto, lendo a camada publicada (RN-ENT-01, RN-ENT-02, ADR-010). As rotas da Fase 1 em `docs/api/openapi-producao.yaml` são `/api/v1/dimensoes/{dimensao}`, `/api/v1/indicadores/status` e `/saude`.
-- A equipe tem uma pessoa dedicada ao front-end (restrição do mantenedor de 19/11/2026) e a hospedagem definitiva ainda será decidida (ADR-015).
+- A equipe tem uma pessoa dedicada ao front-end (restrição do mantenedor de 19/11/2026). A hospedagem provisória está definida no ADR-015 (Docker local). A AWS é o destino provável da produção, sem serviço escolhido: o serviço será decidido num ADR novo quando houver acesso à conta, e, se não houver acesso até 31/03/2027, o mantenedor volta a decidir a hospedagem de produção, considerando também a máquina da universidade.
 - Os indicadores reais serão publicados de forma gradual no backend conforme cada fonte for homologada (RN-VPU-07), portanto o front-end precisa suportar a convivência entre indicadores reais e dados de protótipo sem quebrar a interface.
 
 ## Alternativas consideradas
 
 1. **SPA em React + TypeScript + Vite em `frontend/`, com `plotly.js-dist-min` e `jspdf`.**
-   - *Vantagem:* componentização limpa, tipagem estrita (`tsc --noEmit`), build estático simples de hospedar em qualquer serviço (Nginx/Docker, S3+CloudFront, Vercel, etc.), reaproveitamento direto do motor Plotly e das exportações do protótipo com fidelidade visual integral.
+   - *Vantagem:* componentização limpa, tipagem estrita (`tsc --noEmit`), build estático simples de hospedar no ambiente provisório em Docker ou na hospedagem de produção que vier a ser decidida (ADR-015), reaproveitamento direto do motor Plotly e das exportações do protótipo com fidelidade visual integral.
    - *Custo:* exige etapa de build Node.js/Vite.
 2. **Manter páginas HTML/CSS/JS estáticas sem framework (como no `obcefem`).**
    - *Vantagem:* zero etapa de build.
@@ -31,7 +31,7 @@ Restrições que pesam:
 
 ## Decisão
 
-O front-end do produto mora na pasta `frontend/`, construído como SPA em **React 19 + TypeScript (`strict: true`) + Vite 6 + React Router 7**, utilizando **`plotly.js-dist-min` (4.1.1)** para gráficos e **`jspdf`** para geração de relatórios PDF.
+O front-end do produto mora na pasta `frontend/` na raiz do repositório — **complementando o ADR-013**, que define `backend/` como a pasta do produto Python —, construído como SPA em **React 19 + TypeScript (`strict: true`) + Vite 6 + React Router 7**, utilizando **`plotly.js-dist-min` (4.1.1)** para gráficos e **`jspdf`** para geração de relatórios PDF.
 
 Fica fixado:
 
@@ -60,6 +60,7 @@ Fica fixado:
       Types/                      api.ts (OpenAPI) e dimensao.ts (contratos internos)
       Utils/                      figuras.ts (motor Plotly) e exportacao.ts (CSV/PNG/PDF)
   ```
+- **Convenção de nomes no front-end:** enquanto o ADR-017 padroniza o `backend/` Python, o `frontend/` adota pastas estruturais em PascalCase em inglês (`Components/`, `Pages/`, `Routes/`, `Services/`, `Styles/`, `Types/`, `Utils/`, `Data/`, `Hooks/`) — seguindo a convenção de arquitetura React/Vite adotada pela equipe de front-end — e nomes de componentes, páginas, tipos e funções de domínio em português (`DimensaoPage`, `CartaoGrafico`, `BarraFiltros`, `ExploradorDespesa`, `Assistente`, `buscarDimensao`).
 - **Isolamento visual:** as variáveis globais ficam em `src/Styles/GlobalVariables.css`, enquanto as folhas de estilo específicas da Home (`HomePage.css`) e das dimensões (`DimensaoPage.css`) são carregadas sob demanda por rota para preservar 100% da aparência do protótipo sem conflitos globais.
 - **Integração com a API:**
   - Toda comunicação HTTP passa por `src/Services/api.ts`.
@@ -70,7 +71,7 @@ Fica fixado:
 
 Motivo: mantém fidelidade visual total ao protótipo validado pela coordenação, desacopla o front-end da camada de dados para permitir integração gradual indicador por indicador e gera artefatos estáticos (`dist/`) compatíveis com qualquer decisão futura de hospedagem.
 
-Fica de fora: a hospedagem definitiva do bundle estático (decisão 6 / ADR futuro), o CI dedicado de front-end no GitHub Actions, o contrato final do Assistente de IA (decisão 9) e o fluxo de autenticação/conteúdo de usuários (ADR-016).
+Fica de fora: a hospedagem de produção do bundle estático (ADR novo previsto pelo ADR-015, com a AWS como destino provável e revisão em 31/03/2027 se não houver acesso), o contrato final do Assistente de IA (decisão 9) e o fluxo de autenticação/conteúdo de usuários (ADR-016).
 
 ## Consequências
 
