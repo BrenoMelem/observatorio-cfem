@@ -39,7 +39,7 @@ Item: PB-02, subtarefa "Configurar e validar o workflow de CI".
 
 | # | Pendência | Pronto quando | Situação |
 | --- | --- | --- | --- |
-| F11 | Job do front-end no CI: `npm ci`, `npm run typecheck` e `npm run build` em `frontend/`, só quando o PR mexer na pasta | Um PR com erro de tipo no front-end fica com o CI vermelho | **Fechado** (PR #82): workflow próprio, `ci-frontend.yml`, separado do `ci-backend.yml` |
+| F11 | Job do front-end no CI: `npm ci`, `npm run typecheck` e `npm run build` em `frontend/`, só quando o PR mexer na pasta | Um PR com erro de tipo no front-end fica com o CI vermelho | **Fechado** (PR #82): workflow próprio, `ci-frontend.yml`, separado do `ci-backend.yml`. Desde 08/12/2026, por decisão do mantenedor, ele roda em todo pull request, e não só quando o PR mexe em `frontend/` |
 
 ## 4. Melhorias
 
