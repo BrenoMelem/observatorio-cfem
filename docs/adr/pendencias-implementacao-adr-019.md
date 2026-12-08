@@ -1,7 +1,7 @@
 # Pendências de implementação do ADR-019 (front-end)
 
 **Status:** lista de trabalho da revisão do PR #70, para a pessoa do front-end; não altera o ADR-019 nem cria regra de negócio.
-**Data:** 04/12/2026; F7 a F11 fechados em 08/12/2026 (PR #82).
+**Data:** 04/12/2026; F7 a F11 fechados em 08/12/2026 (PR #82); F1 a F6 implementados e F17 a F22 abertos em 08/12/2026 (PRs #88, #89 e #91).
 
 O PR #70 trouxe a pasta `frontend/` (React 19, TypeScript, Vite 6, Plotly) e o ADR-019, ainda proposto. Ele entrou na `develop` em 04/12/2026, por decisão do mantenedor, com as pendências abaixo. Na revisão, `npm ci`, `npm run typecheck` e `npm run build` passaram, e `npm audit` não achou vulnerabilidades. Desde 08/12/2026 (PR #82), o workflow `ci-frontend.yml` confere `frontend/`.
 
@@ -19,6 +19,17 @@ Sem elas, o front-end não cumpre RN-ENT-01 e RN-ENT-05. Item: PB-01, subtarefa 
 | F4 | Números da página inicial pela API | Valores fixos em `src/Pages/Home/HomePage.tsx` (R$ 10,87 bi arrecadado, R$ 6,52 bi de cota municipal, R$ 1,25 bi e R$ 1,10 bi em 2025; por volta das linhas 696, 707, 1252, 1280 e 1589) | Nenhum valor monetário da Home está escrito no código: vem da API ou sai até o indicador ser publicado | RN-ENT-01 |
 | F5 | CSV pela API | O CSV de cada gráfico é montado no navegador (`src/Utils/exportacao.ts`), sem edição da fonte, data de coleta, versão do tratamento, natureza do valor e estado de validação | O CSV de um gráfico com dado real é o de `/api/v1/dimensoes/{dimensao}.csv` (função `urlCsvDimensao`, já escrita e não usada) | RN-ENT-03, RN-ENT-05 |
 | F6 | Links para a `obcefem-api.vercel.app` | Cerca de 15 links da Home e de `CabecalhoDimensao.tsx` levam ao protótipo antigo | Nenhum link para `obcefem-api.vercel.app`; "Dados abertos" aponta para o CSV da API do produto | ADR-007 |
+
+**Situação em 08/12/2026:** F1 a F6 foram implementados nos PRs #88 e #91 e conferidos nas telas com o pacote `pacote-2026-12-08-1413` ([registro](../registros/frontend-integracao-api-2026-12-08.md)). Seis gráficos estão ligados à API: PIB, preço do ferro, preço do cobre, CFEM arrecadada, investimento como % da despesa e população (esta sem lote publicado, então fica no protótipo). Os demais continuam com os números do protótipo, sem o selo "Dados reais". A revisão deixou os problemas F17 a F22, abaixo; F17 contraria uma regra e deve ser resolvido antes de publicar a Home.
+
+| # | Pendência | O que está no código | Pronto quando | Regras |
+| --- | --- | --- | --- | --- |
+| F17 | Cota municipal da Home com 60% em todos os anos | `extrairResumoCfemHome` em `src/Utils/integracaoApi.ts` calcula `total * 0.6` sobre 2004 a 2025 (R$ 14,12 bi em 08/12/2026) | A cota segue a repartição de cada ano (65% até 2017, 60% desde 2018) ou vem da distribuição publicada pela API | RN-CFE-25 |
+| F18 | Card da CFEM mudou de assunto | Na aba "Preços do minério e do cobre", o card "Cota municipal da CFEM" é ligado a `cfem_arrecadada` (o total) e o título vira "CFEM arrecadada", sem explicação | A pessoa do front-end decide se o card mostra a arrecadação ou a cota, e o título e o texto dizem o que o número é | RN-CFE-25 |
+| F19 | Período do "Arrecadado" da Home | O card soma todos os anos fechados da API (2004 a 2025, R$ 23,53 bi nominais); o protótipo falava de 2022 a 2026 | O período é escolhido de propósito e escrito no card | RN-CFE-05 |
+| F20 | Gráfico de investimento | A nota do gráfico repete o `metodo` da API inteiro, com nomes de campo e RN-xxx; o gráfico mostra só Parauapebas e Canaã, embora a API traga a razão da RI e as médias de grupo | Nota em linguagem do leitor (o método completo fica no CSV e no catálogo) e linhas de comparação com a RI e as médias | RN-ENT-05, RN-MOD-18 |
+| F21 | Gráficos ligados à API pelo título | `aplicarEconomica` e `aplicarSocial` reconhecem o gráfico por `titulo.startsWith(...)`; mudar um título em `dados*.js` desliga o gráfico da API sem aviso | Cada gráfico do protótipo declara o indicador da API que o alimenta, e um gráfico sem correspondência é visível na revisão | RN-ENT-01 |
+| F22 | SICONFI quase todo fora do front | Só `percentual_investimento_na_despesa` é usado. A API já publica a despesa por função (empenhada, liquidada e paga), a receita corrente (bruta e líquida do FUNDEB), a cota-parte do ICMS, o investimento pago e a CFEM declarada (receita, despesa com e sem fonte CFEM e percentuais), que alimentariam o explorador da despesa, a composição das receitas, o investimento per capita, o peso da CFEM na receita e os cards 3 e 4 da Home | Cada um desses gráficos lê a API com o filtro `indicador`, ou fica marcado como protótipo com o motivo | RN-ENT-01, RN-ENT-12, RN-CFE-24 |
 
 ## 2. Bloqueiam a aprovação do ADR-019
 
@@ -60,4 +71,4 @@ Sem item próprio no backlog; sugestão: PB-05 (navegação simples e acessível
 
 ## Ordem sugerida
 
-F1 a F6 antes de qualquer publicação do front-end com dado real; F7 a F10 antes da aprovação do ADR-019; F11 junto com F1, para que a integração já entre conferida. O resto pode vir depois.
+F1 a F6 antes de qualquer publicação do front-end com dado real (feito em 08/12/2026), e F17 antes de publicar a Home; F7 a F10 antes da aprovação do ADR-019; F11 junto com F1, para que a integração já entre conferida. O resto pode vir depois.
