@@ -56,6 +56,22 @@ Antes, em 07/12/2026, a ANM Extra também devolvia HTTP 500 de um computador no 
 
 Decisão do mantenedor de 08/12/2026: a captura mensal fica local, à mão, e fica documentado que vamos precisar de um runner próprio no Brasil (ADR-011, nota de 08/12/2026; guia da CFEM, seção "Captura fora do GitHub"). A #73 fica aberta como lembrete até lá.
 
+## Grupos da CFEM do Pará vazios até 2021
+
+O registro de 06/12/2026 do percentual do investimento deixou como não verificado por que os grupos de mineradores e produtores do Pará só começam em 2021. Conferido em 08/12/2026 com o relatório de `fonte-siconfi-2026-12-08-0252` e com a aba "Municípios na conta" das planilhas que o notebook `scripts/financas/cfem_siconfi_municipios.ipynb` gerou em 27/11/2026 (`output/cfem_planilhas/CFEM_comparacao_AAAA.xlsx`, fora do repositório):
+
+| Ano | Produtores do Pará na média: notebook | Produtores do Pará na média: produto | Demais da RI (notebook = produto) | Produtores do Pará `nao_identificavel` (notebook) |
+| --- | --- | --- | --- | --- |
+| 2019 | 0 | 0 | 4 | 30 |
+| 2020 | 0 | 0 | 4 | 40 |
+| 2021 | 1 | 1 | 5 | 41 |
+| 2022 | 15 | 15 | 6 | 10 |
+| 2023 | 16 | 16 | 4 | 8 |
+| 2024 | 22 | 22 | 6 | 7 |
+| 2025 | 19 | 19 | 5 | 8 |
+
+Não é defeito: o produto reproduz o notebook. A causa é a fonte de recursos. Só a situação `identificado` entra nas médias (RN-CFE-24), e até 2021 quase todos os produtores do Pará não separavam a CFEM numa fonte própria. A fonte padronizada 708 (1708 nos dados), da Portaria STN 710/2021, só aparece a partir de 2022; nos 12 municípios da RI, a fonte identificada até 2021 era um código local (`9400000`). Para o front-end, as médias de comparação da CFEM só têm municípios suficientes de 2022 em diante; 2021 sai com o aviso de menos de 5 municípios, e 2019 e 2020 não têm média. O mesmo deve valer para as médias do Brasil.
+
 ## O que continua pendente
 
 - O runner próprio no Brasil para `atualizar-referencias-anm.yml` (máquina e responsável: ADR de infraestrutura).
