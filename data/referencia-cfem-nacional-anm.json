@@ -153,19 +153,19 @@
   },
   {
     "ano": 2023,
-    "valor": "6857618952.10",
+    "valor": "6857631097.44",
     "documento": "ANM Extra: Arrecadação CFEM por Ano/Estado, Brasil, 2023",
     "url": "https://sistemas.anm.gov.br/arrecadacao/extra/relatorios/arrecadacao_cfem_ano.aspx?ano=2023",
-    "consultado_em": "2026-11-25",
-    "sha256": "bc9c86a0d47a8d2e716097c6d56ac8aceea253acdbe9c100826b7eb8987dce6e"
+    "consultado_em": "2026-12-08",
+    "sha256": "f42bda45229d4600c17a197858164d33bec7b7eaca30ca6debaf914fa9237c15"
   },
   {
     "ano": 2024,
-    "valor": "7436575918.50",
+    "valor": "7446732818.10",
     "documento": "ANM Extra: Arrecadação CFEM por Ano/Estado, Brasil, 2024",
     "url": "https://sistemas.anm.gov.br/arrecadacao/extra/relatorios/arrecadacao_cfem_ano.aspx?ano=2024",
-    "consultado_em": "2026-11-25",
-    "sha256": "7700c4729dfdb5f64bedb8c8316510e9bbc1988cc468583d7e17eb6b39700e28"
+    "consultado_em": "2026-12-08",
+    "sha256": "bbd3cd769ceca4796662757e05752a64bef1b6abdd0ffc5dd078a5cf31b4d1e9"
   },
   {
     "ano": 2025,
