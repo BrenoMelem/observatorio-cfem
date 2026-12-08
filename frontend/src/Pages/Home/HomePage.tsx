@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useCabecalho, useEstilo } from "../../Hooks/useEstilo";
 import { HeroCanvas } from "../../Components/HeroCanvas/HeroCanvas";
+import { buscarDimensao, urlCsvDimensao } from "../../Services/api";
+import { extrairResumoCfemHome, formatarReaisAbreviado, type ResumoCfemHome } from "../../Utils/integracaoApi";
 import homeCss from "./HomePage.css?inline";
 
 type SubmenuId = "observatorio" | "cfem" | "aplicacao" | "dimensoes" | null;
@@ -15,11 +17,29 @@ export function HomePage() {
 
   const [submenuAberto, setSubmenuAberto] = useState<SubmenuId>(null);
   const [gavetaAberta, setGavetaAberta] = useState(false);
+  const [resumoCfem, setResumoCfem] = useState<ResumoCfemHome>({ disponivel: false });
   const menuRef = useRef<HTMLElement>(null);
   const abrirMenuRef = useRef<HTMLButtonElement>(null);
   const faixaRef = useRef<HTMLElement>(null);
   const fundoFaixaRef = useRef<HTMLDivElement>(null);
   const { hash } = useLocation();
+
+  // Carrega resumo de CFEM pela API publicada (RN-ENT-01 / F4)
+  useEffect(() => {
+    const controller = new AbortController();
+    buscarDimensao("economica", { periodicidade: "anual" }, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setResumoCfem(extrairResumoCfemHome(res));
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setResumoCfem({ disponivel: false });
+        }
+      });
+    return () => controller.abort();
+  }, []);
 
   // Scroll automático quando vem de outra página com âncora (ex.: /#dinheiro, /#dimensoes, /#faq)
   useEffect(() => {
@@ -220,9 +240,9 @@ export function HomePage() {
                 </button>
                 <div className="submenu" id="sub-cfem" hidden={submenuAberto !== "cfem"}>
                   <p className="submenu-desc">Quanto a mineração gera e como a lei divide</p>
-                  <a
+                  <Link
                     className="sub-item"
-                    href="https://obcefem-api.vercel.app/"
+                    to="/dimensao-economica?tema=precos"
                     onClick={() => setSubmenuAberto(null)}
                   >
                     <span>
@@ -230,10 +250,10 @@ export function HomePage() {
                       <small>Valor recolhido pelas mineradoras, por município, ano e substância</small>
                     </span>
                     <span className="selo">Disponível</span>
-                  </a>
-                  <a
+                  </Link>
+                  <Link
                     className="sub-item"
-                    href="https://obcefem-api.vercel.app/distribuicao.html"
+                    to="/dimensao-economica?tema=financas"
                     onClick={() => setSubmenuAberto(null)}
                   >
                     <span>
@@ -241,7 +261,7 @@ export function HomePage() {
                       <small>Município produtor, Governo do Pará, municípios afetados e União</small>
                     </span>
                     <span className="selo">Disponível</span>
-                  </a>
+                  </Link>
                 </div>
               </li>
               <li>
@@ -375,9 +395,9 @@ export function HomePage() {
             </ul>
           </nav>
 
-          <a className="botao botao-primario" href="https://obcefem-api.vercel.app/">
+          <Link className="botao botao-primario" to="/dimensao-economica">
             Acessar a plataforma
-          </a>
+          </Link>
           <button
             ref={abrirMenuRef}
             className="abrir-menu"
@@ -479,26 +499,26 @@ export function HomePage() {
                   <path d="M6 9l6 6 6-6" />
                 </svg>
               </summary>
-              <a
+              <Link
                 className="sub-item"
-                href="https://obcefem-api.vercel.app/"
+                to="/dimensao-economica?tema=precos"
                 onClick={() => setGavetaAberta(false)}
               >
                 <span>
                   <b>Análise da arrecadação</b>
                 </span>
                 <span className="selo">Disponível</span>
-              </a>
-              <a
+              </Link>
+              <Link
                 className="sub-item"
-                href="https://obcefem-api.vercel.app/distribuicao.html"
+                to="/dimensao-economica?tema=financas"
                 onClick={() => setGavetaAberta(false)}
               >
                 <span>
                   <b>Análise da distribuição</b>
                 </span>
                 <span className="selo">Disponível</span>
-              </a>
+              </Link>
             </details>
             <details>
               <summary>
@@ -610,14 +630,14 @@ export function HomePage() {
             >
               Metodologia <span className="selo breve">Em breve</span>
             </span>
-            <a
+            <Link
               className="botao botao-primario"
-              href="https://obcefem-api.vercel.app/"
+              to="/dimensao-economica"
               style={{ width: "100%", marginTop: "16px" }}
               onClick={() => setGavetaAberta(false)}
             >
               Acessar a plataforma
-            </a>
+            </Link>
           </div>
         </div>
       </header>
@@ -642,9 +662,9 @@ export function HomePage() {
               Canaã dos Carajás.
             </p>
             <div className="hero-btns">
-              <a href="https://obcefem-api.vercel.app/" className="btn-pill">
+              <Link to="/dimensao-economica" className="btn-pill">
                 Explorar a plataforma
-              </a>
+              </Link>
               <a href="#dinheiro" className="btn-pill-outline">
                 Siga o dinheiro
               </a>
@@ -689,24 +709,40 @@ export function HomePage() {
               <li className="degrau revelar">
                 <div className="degrau-topo">
                   <span className="degrau-n">1</span>
-                  <span className="selo">Disponível</span>
+                  <span className={`selo${resumoCfem.disponivel ? "" : " breve"}`}>
+                    {resumoCfem.disponivel ? "API publicada" : "Via API"}
+                  </span>
                 </div>
                 <small>Quanto a mineração gerou?</small>
                 <h3>Arrecadado</h3>
-                <span className="valor">R$ 10,87 bi</span>
-                <p>Parauapebas e Canaã, 2022 a 2026 · Agência Nacional de Mineração</p>
-                <a href="https://obcefem-api.vercel.app/">Ver a arrecadação →</a>
+                <span className="valor">
+                  {resumoCfem.disponivel && resumoCfem.totalArrecadado !== undefined
+                    ? formatarReaisAbreviado(resumoCfem.totalArrecadado)
+                    : "Consulte na API"}
+                </span>
+                <p>
+                  {resumoCfem.disponivel && resumoCfem.anoInicio && resumoCfem.anoFim
+                    ? `Parauapebas e Canaã, ${resumoCfem.anoInicio} a ${resumoCfem.anoFim} · Agência Nacional de Mineração`
+                    : "Parauapebas e Canaã · dados validados via API da camada publicada (ANM)"}
+                </p>
+                <Link to="/dimensao-economica?tema=precos">Ver a arrecadação →</Link>
               </li>
               <li className="degrau revelar">
                 <div className="degrau-topo">
                   <span className="degrau-n">2</span>
-                  <span className="selo">Disponível</span>
+                  <span className={`selo${resumoCfem.disponivel ? "" : " breve"}`}>
+                    {resumoCfem.disponivel ? "Estimativa API" : "Via API"}
+                  </span>
                 </div>
                 <small>Quanto deveria chegar às prefeituras?</small>
                 <h3>Cota municipal</h3>
-                <span className="valor">R$ 6,52 bi</span>
+                <span className="valor">
+                  {resumoCfem.disponivel && resumoCfem.cotaEstimada60 !== undefined
+                    ? formatarReaisAbreviado(resumoCfem.cotaEstimada60)
+                    : "60% da CFEM"}
+                </span>
                 <p>60% do arrecadado · estimativa pela regra de distribuição da ANM</p>
-                <a href="https://obcefem-api.vercel.app/distribuicao.html">Ver a distribuição →</a>
+                <Link to="/dimensao-economica?tema=financas">Ver a distribuição →</Link>
               </li>
               <li className="degrau revelar">
                 <div className="degrau-topo">
@@ -929,13 +965,13 @@ export function HomePage() {
                 <Link className="botao botao-borda" to="/dimensao-economica">
                   Ver o protótipo
                 </Link>
-                <a
+                <Link
                   className="botao botao-primario"
-                  href="https://obcefem-api.vercel.app/distribuicao.html"
+                  to="/dimensao-economica?tema=financas"
                   style={{ marginTop: 0 }}
                 >
                   Ver a distribuição
-                </a>
+                </Link>
               </article>
               <article className="eixo ambiental revelar">
                 <span className="icone">
@@ -1039,7 +1075,7 @@ export function HomePage() {
                 </p>
                 <div className="rodape-funcao">
                   <span className="selo">Disponível</span>
-                  <a href="https://obcefem-api.vercel.app/">Abrir os painéis →</a>
+                  <Link to="/dimensao-economica">Abrir os painéis →</Link>
                 </div>
               </article>
               <article className="funcao revelar">
@@ -1249,8 +1285,18 @@ export function HomePage() {
                     <span>99,6% da CFEM de 2022 a 2025</span>
                   </div>
                   <div>
-                    <b>R$ 1,10 bi</b>
-                    <span>de CFEM arrecadada em 2025</span>
+                    <b>
+                      {resumoCfem.disponivel &&
+                      resumoCfem.parauapebasUltimoAno !== null &&
+                      resumoCfem.parauapebasUltimoAno !== undefined
+                        ? formatarReaisAbreviado(resumoCfem.parauapebasUltimoAno)
+                        : "Via API"}
+                    </b>
+                    <span>
+                      {resumoCfem.disponivel && resumoCfem.ultimoAno
+                        ? `de CFEM arrecadada em ${resumoCfem.ultimoAno}`
+                        : "CFEM arrecadada (camada publicada)"}
+                    </span>
                   </div>
                 </div>
                 <p>
@@ -1277,8 +1323,18 @@ export function HomePage() {
                     <span>94,5% e 5,5% da CFEM de 2022 a 2025</span>
                   </div>
                   <div>
-                    <b>R$ 1,25 bi</b>
-                    <span>de CFEM arrecadada em 2025</span>
+                    <b>
+                      {resumoCfem.disponivel &&
+                      resumoCfem.canaaUltimoAno !== null &&
+                      resumoCfem.canaaUltimoAno !== undefined
+                        ? formatarReaisAbreviado(resumoCfem.canaaUltimoAno)
+                        : "Via API"}
+                    </b>
+                    <span>
+                      {resumoCfem.disponivel && resumoCfem.ultimoAno
+                        ? `de CFEM arrecadada em ${resumoCfem.ultimoAno}`
+                        : "CFEM arrecadada (camada publicada)"}
+                    </span>
                   </div>
                 </div>
                 <p>
@@ -1304,9 +1360,9 @@ export function HomePage() {
                 O que é, quem paga, como é calculada, para onde vai e em que pode ser usada a compensação financeira da
                 mineração.
               </p>
-              <a className="botao botao-primario" href="https://obcefem-api.vercel.app/">
+              <Link className="botao botao-primario" to="/dimensao-economica">
                 Ver os dados na plataforma
-              </a>
+              </Link>
             </div>
             <div className="revelar">
               <div className="perguntas">
@@ -1462,7 +1518,7 @@ export function HomePage() {
                     <p>
                       Até 2017 a divisão era 65% para o município, 23% para o estado e 12% para a União, sem cota para
                       afetados. Veja os valores de cada destino na{" "}
-                      <a href="https://obcefem-api.vercel.app/distribuicao.html">Análise da distribuição</a>.
+                      <Link to="/dimensao-economica?tema=financas">Análise da distribuição</Link>.
                     </p>
                   </div>
                 </details>
@@ -1585,10 +1641,15 @@ export function HomePage() {
                   </summary>
                   <div className="resposta">
                     <p>
-                      Porque são os dois municípios que mais arrecadam CFEM no Brasil: em 2025, <b>Canaã dos Carajás</b>{" "}
-                      foi o 1º (R$ 1,25 bilhão) e <b>Parauapebas</b>, o 2º (R$ 1,10 bilhão). Juntos, responderam por
-                      cerca de <b>30% de toda a CFEM do país</b> naquele ano. Acompanhar como esse dinheiro é aplicado é
-                      central para o desenvolvimento da Região de Integração do Carajás.
+                      Porque são os dois municípios que mais arrecadam CFEM no Brasil
+                      {resumoCfem.disponivel &&
+                      resumoCfem.ultimoAno &&
+                      resumoCfem.canaaUltimoAno != null &&
+                      resumoCfem.parauapebasUltimoAno != null
+                        ? `: em ${resumoCfem.ultimoAno}, Canaã dos Carajás arrecadou ${formatarReaisAbreviado(resumoCfem.canaaUltimoAno)} e Parauapebas, ${formatarReaisAbreviado(resumoCfem.parauapebasUltimoAno)}`
+                        : " (os valores consolidados mais recentes são servidos pela camada publicada da API)"}
+                      . Acompanhar como esse dinheiro é aplicado é central para o desenvolvimento da Região de
+                      Integração do Carajás.
                     </p>
                   </div>
                 </details>
@@ -1732,7 +1793,9 @@ export function HomePage() {
           </div>
           <nav aria-label="Rodapé">
             <a href="#sobre">Sobre</a>
-            <a href="https://obcefem-api.vercel.app/">Dados abertos</a>
+            <a href={urlCsvDimensao("economica")} download="observatorio-cfem_economica.csv">
+              Dados abertos
+            </a>
             <a href="#faq">Perguntas frequentes</a>
             <a href="#plataforma">Participação</a>
             <a href="#">Contato</a>
