@@ -38,8 +38,8 @@ Ao escrever código do produto:
 - **Padrões ([ADR-017](docs/adr/ADR-017-padroes-de-codigo.md)):** nomes do domínio em português; tipos em todas as funções, inclusive nos testes, conferidos pelo mypy `--strict` no CI; configuração só em `config.py`, sem calcular caminho com `Path(__file__).parents[n]`; o código que implementa uma regra cita o RN-xxx na docstring, e um teste cita a mesma regra.
 - **Fontes:** cada fonte tem um teste com uma amostra pequena do arquivo real e a lista das colunas esperadas (RN-VPU-04); registra a proveniência e os filtros usados (RN-FON-13, RN-FON-14).
 - **Dados ([ADR-018](docs/adr/ADR-018-biblioteca-de-processamento-de-dados.md)):** polars, com `Decimal` para dinheiro (RN-CFE-11); arquivos latin-1 são convertidos para UTF-8 antes da leitura. Os critérios de conferência do primeiro PR de fonte estão em [pendencias-implementacao-adr-017-018.md](docs/adr/pendencias-implementacao-adr-017-018.md).
-- **Comandos:** dentro de `backend/`, rode o mesmo que o CI (`.github/workflows/ci.yml`): `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, `uv run lint-imports` e `uv run pytest`. Da raiz, os testes do produto rodam com `uv run --project backend pytest backend`. O ambiente Docker está em [backend/README.md](backend/README.md).
-- **CI:** cada pull request roda as conferências acima no `backend/` (o `frontend/` ainda não tem job) e, no laboratório, `uv run ruff check scripts` e `uv run pytest` (inclui a conferência dos totais das regras). Um PR com o CI vermelho não está pronto.
+- **Comandos:** dentro de `backend/`, rode o mesmo que o CI do backend (`.github/workflows/ci-backend.yml`): `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, `uv run lint-imports` e `uv run pytest`. Da raiz, os testes do produto rodam com `uv run --project backend pytest backend`. O ambiente Docker está em [backend/README.md](backend/README.md).
+- **CI:** cada pull request roda, pelo `ci-backend.yml`, as conferências acima no `backend/` e, no laboratório, `uv run ruff check scripts` e `uv run pytest` (inclui a conferência dos totais das regras). Um PR com o CI vermelho não está pronto.
 
 ## Código do front-end (`frontend/`)
 
@@ -47,7 +47,7 @@ SPA em React 19, TypeScript (`strict`), Vite 6 e Plotly, com `package.json` pró
 
 - **Dados:** o front-end lê só a API do produto (RN-ENT-01), por `src/Services/api.ts`; em desenvolvimento, o proxy do Vite leva `/api` e `/saude` a `http://127.0.0.1:8000`, e em outra origem vale `VITE_API_URL` (o backend precisa de `OBS_CORS_ORIGENS`). Em 04/12/2026 isso ainda não acontece: os gráficos vêm de `src/Data/dados*.js`, copiados do protótipo `obcefem`. Não acrescente número escrito no código com o selo "dados reais" (RN-ENT-11, ponto em aberto na seção 2 de `pendencias.md`).
 - **Exportações:** o CSV de dado real é o da API, com os metadados de RN-ENT-05.
-- **Comandos:** dentro de `frontend/`, `npm ci`, `npm run typecheck` e `npm run build`. O CI ainda não roda o front-end (pendência F11); rode os três antes de commitar quando mexer na pasta.
+- **Comandos:** dentro de `frontend/`, `npm ci`, `npm run typecheck` e `npm run build`. O CI do front-end (`.github/workflows/ci-frontend.yml`, desde 08/12/2026) roda os três quando o PR mexe em `frontend/`; rode-os também antes de commitar.
 - **Pendências:** a lista de trabalho (F1 a F16), com os critérios de pronto, está em [pendencias-implementacao-adr-019.md](docs/adr/pendencias-implementacao-adr-019.md). Ao fechar um item, atualize essa lista.
 
 ## Regras de negócio: como escrever

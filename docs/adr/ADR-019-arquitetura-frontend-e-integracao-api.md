@@ -3,7 +3,7 @@
 **Status:** proposto em 04/12/2026 (aguardando aprovação da coordenação)
 **Data:** 04/12/2026
 **Área:** Front-end
-**Depende de:** ADR-007, ADR-010, ADR-013
+**Depende de:** ADR-007, ADR-010, ADR-013, ADR-015, ADR-017
 
 ## Contexto
 
@@ -14,13 +14,13 @@ Restrições que pesam:
 - O produto mora neste repositório (`observatorio-cfem`), sem depender de alterações diretas no repositório `obcefem` do professor (ADR-007).
 - O visual, a navegação e o comportamento das 5 páginas (Início e as 4 dimensões: Social, Econômica, Ambiental e Institucional) devem permanecer fiéis ao protótipo validado em `obcefem` (gráficos Plotly, filtros de período e município, Explorador de Despesas, exportações em CSV/PNG/PDF e painel do Assistente).
 - A entrega de dados ao navegador ocorre apenas pela API própria do projeto, lendo a camada publicada (RN-ENT-01, RN-ENT-02, ADR-010). As rotas da Fase 1 em `docs/api/openapi-producao.yaml` são `/api/v1/dimensoes/{dimensao}`, `/api/v1/indicadores/status` e `/saude`.
-- A equipe tem uma pessoa dedicada ao front-end (restrição do mantenedor de 19/11/2026). A hospedagem provisória está definida no ADR-015 (Docker local; AWS provável para produção, com serviço definitivo a ser escolhido em ADR novo até 31/03/2027).
+- A equipe tem uma pessoa dedicada ao front-end (restrição do mantenedor de 19/11/2026). A hospedagem provisória está definida no ADR-015 (Docker local). A AWS é o destino provável da produção, sem serviço escolhido: o serviço será decidido num ADR novo quando houver acesso à conta, e, se não houver acesso até 31/03/2027, o mantenedor volta a decidir a hospedagem de produção, considerando também a máquina da universidade.
 - Os indicadores reais serão publicados de forma gradual no backend conforme cada fonte for homologada (RN-VPU-07), portanto o front-end precisa suportar a convivência entre indicadores reais e dados de protótipo sem quebrar a interface.
 
 ## Alternativas consideradas
 
 1. **SPA em React + TypeScript + Vite em `frontend/`, com `plotly.js-dist-min` e `jspdf`.**
-   - *Vantagem:* componentização limpa, tipagem estrita (`tsc --noEmit`), build estático simples de hospedar no ambiente provisório em Docker ou na infraestrutura definitiva da AWS (ADR-015), reaproveitamento direto do motor Plotly e das exportações do protótipo com fidelidade visual integral.
+   - *Vantagem:* componentização limpa, tipagem estrita (`tsc --noEmit`), build estático simples de hospedar no ambiente provisório em Docker ou na hospedagem de produção que vier a ser decidida (ADR-015), reaproveitamento direto do motor Plotly e das exportações do protótipo com fidelidade visual integral.
    - *Custo:* exige etapa de build Node.js/Vite.
 2. **Manter páginas HTML/CSS/JS estáticas sem framework (como no `obcefem`).**
    - *Vantagem:* zero etapa de build.
@@ -71,7 +71,7 @@ Fica fixado:
 
 Motivo: mantém fidelidade visual total ao protótipo validado pela coordenação, desacopla o front-end da camada de dados para permitir integração gradual indicador por indicador e gera artefatos estáticos (`dist/`) compatíveis com qualquer decisão futura de hospedagem.
 
-Fica de fora: a hospedagem definitiva do bundle estático na AWS (que será tratada no ADR definitivo previsto pelo ADR-015), o contrato final do Assistente de IA (decisão 9) e o fluxo de autenticação/conteúdo de usuários (ADR-016).
+Fica de fora: a hospedagem de produção do bundle estático (ADR novo previsto pelo ADR-015, com a AWS como destino provável e revisão em 31/03/2027 se não houver acesso), o contrato final do Assistente de IA (decisão 9) e o fluxo de autenticação/conteúdo de usuários (ADR-016).
 
 ## Consequências
 

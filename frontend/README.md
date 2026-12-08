@@ -27,11 +27,14 @@ Em outro terminal, na raiz do repositório `observatorio-cfem`, suba a API FastA
 uv run --project backend uvicorn observatorio.api.main:app --reload
 ```
 
-Ou com Docker Compose (ambiente provisório do ADR-015):
+Ou com Docker Compose (ambiente provisório do ADR-015), também da raiz. O compose exige um `.env` com `POSTGRES_PASSWORD`; crie-o a partir do exemplo e troque as senhas:
 
 ```bash
+cp backend/.env.example .env
 docker compose up --build
 ```
+
+O compose sobe só a API (porta 8000) e o PostgreSQL; o front-end continua rodando com `npm run dev`. O pacote publicado entra por volume, de `output/observatorio/publicado/` ou do caminho em `OBS_PUBLICADO_HOST`.
 
 ### Proxy local vs. `VITE_API_URL` (CORS)
 

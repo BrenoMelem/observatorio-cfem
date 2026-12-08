@@ -69,3 +69,7 @@ O workflow foi criado em `.github/workflows/ci.yml`. Duas diferenças em relaç�
 - o mypy confere também os testes do `backend/`, e não só o código, porque o ADR-017 pede tipos em todas as funções.
 
 Antes do workflow, os 70 apontamentos do ruff em `scripts/` foram zerados. O notebook, que é gerado por `construir_notebook.py`, saiu do ruff, e as sondas podem capturar qualquer erro, porque registram a falha como evidência. Os 6 arquivos do `backend/` foram formatados.
+
+## Nota de 08/12/2026
+
+O `ci.yml` foi dividido em dois workflows, por decisão do mantenedor no PR #82: `ci-backend.yml`, com os jobs do `backend/` e do laboratório, que continua rodando em todo pull request; e `ci-frontend.yml`, que roda `npm ci`, `npm run typecheck` e `npm run build` em `frontend/` só quando o pull request mexe na pasta (ADR-019, pendência F11).
