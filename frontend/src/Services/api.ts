@@ -10,7 +10,8 @@ import type {
  * Base da API:
  * - Em dev (`npm run dev`), se VITE_API_URL estiver vazio, usa caminhos relativos
  *   que o proxy do Vite (vite.config.ts) encaminha para http://127.0.0.1:8000.
- * - Em produção, configure VITE_API_URL no .env / Vercel.
+ * - Em produção (ou apontando para outra origem), configure VITE_API_URL no .env
+ *   e libere a origem do front-end em OBS_CORS_ORIGENS no backend (ADR-015).
  */
 export const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 

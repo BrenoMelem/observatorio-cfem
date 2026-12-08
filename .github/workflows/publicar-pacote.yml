@@ -37,7 +37,7 @@ jobs:
           ARGS=()
           LISTA=""
           for FONTE in cfem siconfi pinksheet pib; do
-            TAG=$(gh release list --limit 100 --json tagName --jq "[.[] | select(.tagName | startswith(\"fonte-$FONTE-\"))][0].tagName // empty")
+            TAG=$(gh release list --limit 100 --json tagName,isDraft --jq "[.[] | select(.isDraft | not) | select(.tagName | startswith(\"fonte-$FONTE-\"))][0].tagName // empty")
             if [ -z "$TAG" ]; then
               echo "Fonte $FONTE: nenhum pacote parcial ainda"
               continue
@@ -73,6 +73,8 @@ jobs:
           cd "$RUNNER_TEMP"
           VERSAO=$(jq -r .versao_pacote resumo.json)
           TAG="pacote-$(date -u +%Y-%m-%d-%H%M)"
+          # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
+          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
           tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
           {
             echo "Pacote montado a partir dos pacotes parciais aprovados de cada fonte (RN-VPU-01)."

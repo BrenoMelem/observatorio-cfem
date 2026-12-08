@@ -27,7 +27,7 @@ uv run --project backend uvicorn observatorio.api.main:app
 uv run --project backend pytest backend
 ```
 
-As conferências do CI (`.github/workflows/ci.yml`, ADR-012), rodadas de dentro de `backend/`:
+As conferências do CI (`.github/workflows/ci-backend.yml`, ADR-012), rodadas de dentro de `backend/`:
 
 ```bash
 uv run ruff check .

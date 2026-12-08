@@ -1,9 +1,9 @@
 # Pendências de implementação do ADR-019 (front-end)
 
 **Status:** lista de trabalho da revisão do PR #70, para a pessoa do front-end; não altera o ADR-019 nem cria regra de negócio.
-**Data:** 04/12/2026.
+**Data:** 04/12/2026; F7 a F11 fechados em 08/12/2026 (PR #82).
 
-O PR #70 trouxe a pasta `frontend/` (React 19, TypeScript, Vite 6, Plotly) e o ADR-019, ainda proposto. Ele entrou na `develop` em 04/12/2026, por decisão do mantenedor, com as pendências abaixo. Na revisão, `npm ci`, `npm run typecheck` e `npm run build` passaram, e `npm audit` não achou vulnerabilidades; o CI do repositório ainda não confere `frontend/`.
+O PR #70 trouxe a pasta `frontend/` (React 19, TypeScript, Vite 6, Plotly) e o ADR-019, ainda proposto. Ele entrou na `develop` em 04/12/2026, por decisão do mantenedor, com as pendências abaixo. Na revisão, `npm ci`, `npm run typecheck` e `npm run build` passaram, e `npm audit` não achou vulnerabilidades. Desde 08/12/2026 (PR #82), o workflow `ci-frontend.yml` confere `frontend/`.
 
 As subtarefas vão para a ferramenta de gestão (de onde vem o [Product Backlog](../produto/backlog.md)), nos itens indicados. Os números de linha são da versão do PR #70 (commit `5e1f719`).
 
@@ -22,22 +22,24 @@ Sem elas, o front-end não cumpre RN-ENT-01 e RN-ENT-05. Item: PB-01, subtarefa 
 
 ## 2. Bloqueiam a aprovação do ADR-019
 
+Fechados em 08/12/2026 pelo PR #82; o ADR-019 continua proposto, aguardando a aprovação da coordenação.
+
 Item: PB-01, mesma subtarefa.
 
-| # | Pendência | Pronto quando |
-| --- | --- | --- |
-| F7 | Hospedagem: o ADR diz que ela "ainda será decidida (ADR-015)" e cita "decisão 6 / ADR futuro" e a Vercel; a decisão 6 é o próprio ADR-015, aceito em 19/11/2026 como provisório (Docker local, AWS provável). O comentário de `src/Services/api.ts` (linha 13) também cita a Vercel | O ADR-019 e o código não contradizem o ADR-015 |
-| F8 | Relação com o ADR-013: `frontend/` é uma pasta nova na raiz, que o ADR-013 não prevê | O ADR-019 diz que complementa o ADR-013 |
-| F9 | Convenção de nomes: as pastas estão em PascalCase e parte em inglês (`Components/`, `Pages/`, `Utils/`); o ADR-017, escrito para o backend, pede nomes do domínio em português | O ADR-019 registra a convenção adotada no front-end |
-| F10 | `frontend/README.md`: diz "CSS Modules", mas o CSS é injetado com `?inline` pelo hook `useEstilo`; blocos de comando em `powershell`; não avisa que, com `VITE_API_URL` em outra origem, o backend precisa de `OBS_CORS_ORIGENS` | Dá para rodar o front e a API seguindo só o README |
+| # | Pendência | Pronto quando | Situação |
+| --- | --- | --- | --- |
+| F7 | Hospedagem: o ADR diz que ela "ainda será decidida (ADR-015)" e cita "decisão 6 / ADR futuro" e a Vercel; a decisão 6 é o próprio ADR-015, aceito em 19/11/2026 como provisório (Docker local, AWS provável). O comentário de `src/Services/api.ts` (linha 13) também cita a Vercel | O ADR-019 e o código não contradizem o ADR-015 | **Fechado** (PR #82): o ADR-019 segue o ADR-015 e o comentário do `api.ts` não cita mais a Vercel; os links para `obcefem-api.vercel.app` ficam para o F6 |
+| F8 | Relação com o ADR-013: `frontend/` é uma pasta nova na raiz, que o ADR-013 não prevê | O ADR-019 diz que complementa o ADR-013 | **Fechado** (PR #82) |
+| F9 | Convenção de nomes: as pastas estão em PascalCase e parte em inglês (`Components/`, `Pages/`, `Utils/`); o ADR-017, escrito para o backend, pede nomes do domínio em português | O ADR-019 registra a convenção adotada no front-end | **Fechado** (PR #82): pastas estruturais em PascalCase e em inglês; componentes, páginas, tipos e funções do domínio em português |
+| F10 | `frontend/README.md`: diz "CSS Modules", mas o CSS é injetado com `?inline` pelo hook `useEstilo`; blocos de comando em `powershell`; não avisa que, com `VITE_API_URL` em outra origem, o backend precisa de `OBS_CORS_ORIGENS` | Dá para rodar o front e a API seguindo só o README | **Fechado** (PR #82) |
 
 ## 3. Integração contínua
 
 Item: PB-02, subtarefa "Configurar e validar o workflow de CI".
 
-| # | Pendência | Pronto quando |
-| --- | --- | --- |
-| F11 | Job do front-end no `ci.yml`: `npm ci`, `npm run typecheck` e `npm run build` em `frontend/`, só quando o PR mexer na pasta | Um PR com erro de tipo no front-end fica com o CI vermelho |
+| # | Pendência | Pronto quando | Situação |
+| --- | --- | --- | --- |
+| F11 | Job do front-end no CI: `npm ci`, `npm run typecheck` e `npm run build` em `frontend/`, só quando o PR mexer na pasta | Um PR com erro de tipo no front-end fica com o CI vermelho | **Fechado** (PR #82): workflow próprio, `ci-frontend.yml`, separado do `ci-backend.yml`. Desde 08/12/2026, por decisão do mantenedor, ele roda em todo pull request, e não só quando o PR mexe em `frontend/` |
 
 ## 4. Melhorias
 
