@@ -15,7 +15,12 @@ class Metadados(BaseModel):
     fonte: str = Field(description="Fonte do dado, como consta no manifesto de indicadores.")
     edicao: str | None = Field(
         default=None,
-        description="Edição mais recente da fonte entre as observações publicadas; nula sem publicação.",
+        description=(
+            "Edição mais recente da fonte entre as observações publicadas; nula sem publicação. É um identificador "
+            "de proveniência (RN-FON-13), não um rótulo: na ANM, no Pink Sheet e no IBGE é o SHA-256 "
+            "do arquivo ou da resposta lida; no SICONFI, as datas de entrega dos demonstrativos. Para exibir quando o dado mudou, "
+            "use `atualizado_em` do status."
+        ),
     )
     metodo: str = Field(description="Como o valor foi calculado a partir da fonte.")
     limitacoes: str = Field(description="O que o valor não diz e cuidados de leitura.")
