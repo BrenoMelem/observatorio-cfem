@@ -46,7 +46,7 @@ jobs:
       - name: Baixar o pacote parcial anterior do Pink Sheet
         id: base
         run: |
-          BASE=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("fonte-pinksheet-"))][0].tagName // empty')
+          BASE=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-pinksheet-"))][0].tagName // empty')
           echo "Pacote parcial de partida: ${BASE:-nenhum}"
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           {
@@ -93,6 +93,8 @@ jobs:
           RELATORIO=$(jq -r .relatorio resumo.json)
           BRUTO=$(jq -r .bruto resumo.json)
           TAG="fonte-pinksheet-$(date -u +%Y-%m-%d-%H%M)"
+          # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
+          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
           tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
           tar -czf pinksheet-bruto.tar.gz -C "$BRUTO" .
           cp "$RELATORIO" qualidade-pinksheet.json
@@ -117,7 +119,7 @@ jobs:
         run: |
           if [ "$(date -u +%d)" != "10" ]; then exit 0; fi
           MES=$(date -u +%Y-%m)
-          DO_MES=$(gh release list --limit 100 --json tagName --jq "[.[] | select(.tagName | startswith(\"fonte-pinksheet-$MES-\"))] | length")
+          DO_MES=$(gh release list --limit 100 --json tagName,isDraft --jq "[.[] | select(.isDraft | not) | select(.tagName | startswith(\"fonte-pinksheet-$MES-\"))] | length")
           if [ "$DO_MES" != "0" ]; then exit 0; fi
           TITULO="Pink Sheet: edição de $MES não apareceu"
           echo "As tentativas dos dias 4 a 10 não encontraram edição nova do Pink Sheet; a publicação anterior segue valendo (RN-VPU-03). Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/aviso.md"

@@ -48,7 +48,7 @@ jobs:
       - name: Baixar o pacote parcial anterior do SICONFI
         id: base
         run: |
-          BASE=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("fonte-siconfi-"))][0].tagName // empty')
+          BASE=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-siconfi-"))][0].tagName // empty')
           echo "Pacote parcial de partida: ${BASE:-nenhum}"
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           {
@@ -64,14 +64,14 @@ jobs:
 
       - name: Baixar a distribuição da CFEM da ANM
         run: |
-          ANM=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("anm-"))][0].tagName // empty')
+          ANM=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("anm-"))][0].tagName // empty')
           if [ -z "$ANM" ]; then echo "::error::Nenhuma Release anm-* encontrada"; exit 1; fi
           echo "Distribuição da ANM: $ANM"
           gh release download "$ANM" --pattern distribuicao.csv.gz --dir "$RUNNER_TEMP/anm"
 
       - name: Baixar o ciclo completo mais recente da coleta do Brasil
         run: |
-          for TAG in $(gh release list --limit 100 --json tagName --jq '.[] | select(.tagName | startswith("cache-siconfi-brasil-")) | .tagName'); do
+          for TAG in $(gh release list --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft | not) | select(.tagName | startswith("cache-siconfi-brasil-")) | .tagName'); do
             rm -f "$RUNNER_TEMP/progresso.json"
             gh release download "$TAG" --pattern progresso.json --dir "$RUNNER_TEMP" || continue
             if [ "$(jq -r .etapa "$RUNNER_TEMP/progresso.json")" = "completo" ]; then
@@ -119,6 +119,8 @@ jobs:
           RELATORIO=$(jq -r .relatorio resumo.json)
           BRUTO=$(jq -r .bruto resumo.json)
           TAG="fonte-siconfi-$(date -u +%Y-%m-%d-%H%M)"
+          # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
+          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
           tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
           tar -czf siconfi-bruto.tar.gz -C "$BRUTO" .
           cp "$RELATORIO" qualidade-siconfi.json

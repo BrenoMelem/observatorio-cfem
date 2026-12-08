@@ -53,11 +53,11 @@ jobs:
       - name: Escolher a edição da ANM
         id: edicao
         run: |
-          ANM=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("anm-"))][0].tagName // empty')
+          ANM=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("anm-"))][0].tagName // empty')
           if [ -z "$ANM" ]; then echo "::error::Nenhuma Release anm-* encontrada"; exit 1; fi
-          ANTERIOR=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("fonte-cfem-"))][0].tagName // empty')
+          ANTERIOR=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-cfem-"))][0].tagName // empty')
           if [ -z "$ANTERIOR" ]; then
-            ANTERIOR=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("pacote-cfem-"))][0].tagName // empty')
+            ANTERIOR=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("pacote-cfem-"))][0].tagName // empty')
           fi
           FEITO=false
           if [ -n "$ANTERIOR" ] && gh release view "$ANTERIOR" --json body --jq .body | grep -qF "Edição da ANM: $ANM"; then
@@ -125,6 +125,8 @@ jobs:
           VERSAO=$(jq -r .versao_pacote resumo.json)
           RELATORIO=$(jq -r .relatorio resumo.json)
           TAG="fonte-cfem-$(date -u +%Y-%m-%d-%H%M)"
+          # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
+          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
           tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
           cp "$RELATORIO" qualidade-cfem.json
           {

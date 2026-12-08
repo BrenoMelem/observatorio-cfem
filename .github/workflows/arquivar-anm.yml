@@ -46,7 +46,7 @@ jobs:
       - name: Baixar a versão anterior arquivada (se houver)
         run: |
           mkdir -p "$RUNNER_TEMP/anterior"
-          ULTIMA=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("anm-"))][0].tagName // empty')
+          ULTIMA=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("anm-"))][0].tagName // empty')
           if [ -n "$ULTIMA" ]; then
             echo "Última coleta arquivada: $ULTIMA"
             gh release download "$ULTIMA" --dir "$RUNNER_TEMP/anterior" --pattern '*.csv.gz'
