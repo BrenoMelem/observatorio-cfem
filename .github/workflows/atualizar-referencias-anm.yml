@@ -3,6 +3,9 @@
 # removida), abre um PR para a develop com as capturas e os JSON de data/. Nada vai para a produção sem
 # revisão humana (decisão do mantenedor de 25/11/2026). Falha abre ou comenta uma issue (ADR-011).
 # Guia: docs/guias/pipeline-cfem.md.
+# Desde 08/12/2026 se sabe que a ANM Extra não aceita conexão dos runners do GitHub: este workflow falha
+# (e comenta a issue #73) até haver um runner próprio no Brasil. Enquanto isso, a captura é feita à mão,
+# num computador no Brasil (guia, seção "Captura fora do GitHub"; ADR-011, nota de 08/12/2026).
 name: Atualizar referências da ANM
 
 on:
