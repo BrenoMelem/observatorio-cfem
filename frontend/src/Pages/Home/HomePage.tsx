@@ -24,10 +24,10 @@ export function HomePage() {
   const fundoFaixaRef = useRef<HTMLDivElement>(null);
   const { hash } = useLocation();
 
-  // Carrega resumo de CFEM pela API publicada (RN-ENT-01 / F4)
+  // Carrega resumo de CFEM pela API publicada filtrando só cfem_arrecadada (RN-ENT-01 / F4)
   useEffect(() => {
     const controller = new AbortController();
-    buscarDimensao("economica", { periodicidade: "anual" }, controller.signal)
+    buscarDimensao("economica", { periodicidade: "anual", indicador: "cfem_arrecadada" }, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
           setResumoCfem(extrairResumoCfemHome(res));
@@ -1793,7 +1793,10 @@ export function HomePage() {
           </div>
           <nav aria-label="Rodapé">
             <a href="#sobre">Sobre</a>
-            <a href={urlCsvDimensao("economica")} download="observatorio-cfem_economica.csv">
+            <a
+              href={urlCsvDimensao("economica", { periodicidade: "anual", indicador: "cfem_arrecadada" })}
+              download="observatorio-cfem_cfem_arrecadada.csv"
+            >
               Dados abertos
             </a>
             <a href="#faq">Perguntas frequentes</a>

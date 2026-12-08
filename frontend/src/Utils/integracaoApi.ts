@@ -1,8 +1,39 @@
-import type { Observacao, RespostaDimensao } from "../Types/api";
+import type { FiltrosDimensao, Observacao, RespostaDimensao } from "../Types/api";
 import type { DadosDimensao, DimensaoId, Grafico, Serie } from "../Types/dimensao";
 
 export const IBGE_PARAUAPEBAS = "1505536";
 export const IBGE_CANAA = "1502152";
+
+/**
+ * Filtros enxutos por dimensão para evitar baixar a dimensão inteira (RN-ENT-03).
+ * Usa o parâmetro repetível `indicador` da API.
+ */
+export function filtrosApiPorDimensao(dimId: DimensaoId): FiltrosDimensao {
+  if (dimId === "economica") {
+    return {
+      periodicidade: "anual",
+      indicador: [
+        "cfem_arrecadada",
+        "preco_minerio_ferro_spot",
+        "preco_cobre",
+        "pib_municipal",
+        "percentual_investimento_na_despesa",
+      ],
+    };
+  }
+  if (dimId === "social") {
+    return {
+      periodicidade: "anual",
+      indicador: ["populacao_estimada"],
+    };
+  }
+  // Ambiental e Institucional: consulta leve apenas do total de despesa liquidada para status/lacunas
+  return {
+    periodicidade: "anual",
+    indicador: ["despesa_funcao_liquidada"],
+    categoria: "total",
+  };
+}
 
 const COR_PARAUAPEBAS = "#2a78d6";
 const COR_CANAA = "#eb6834";
@@ -54,13 +85,20 @@ function temProvisorio(lista: Observacao[]): boolean {
   return lista.some((o) => o.estado_validacao === "provisório");
 }
 
+function formatarDataIso(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
+}
+
 function textoFonte(resposta: RespostaDimensao, indicador: string, fallback: string): { fonte: string; edicao: string | null } {
   const meta = resposta.metadados[indicador];
   if (!meta) return { fonte: fallback, edicao: null };
-  const edicao = meta.edicao ?? null;
+  const statusInd = resposta.status.find((s) => s.indicador === indicador);
+  const dataAtualizacao = formatarDataIso(statusInd?.atualizado_em);
   return {
-    fonte: edicao ? `${meta.fonte} (${edicao})` : meta.fonte,
-    edicao,
+    fonte: dataAtualizacao ? `${meta.fonte} · atualizado em ${dataAtualizacao}` : meta.fonte,
+    edicao: meta.edicao ?? null,
   };
 }
 

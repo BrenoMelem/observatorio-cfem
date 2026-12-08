@@ -14,7 +14,7 @@ import { buscarDimensao, urlCsvDimensao } from "../../Services/api";
 import type { RespostaDimensao } from "../../Types/api";
 import type { ApiDimensao, DimensaoId, Grafico, Secao } from "../../Types/dimensao";
 import { baixar, gerarPDF, png, tabela } from "../../Utils/exportacao";
-import { aplicarDadosDaApi, sanitizarDadosPrototipo } from "../../Utils/integracaoApi";
+import { aplicarDadosDaApi, filtrosApiPorDimensao, sanitizarDadosPrototipo } from "../../Utils/integracaoApi";
 import {
   anosDaDimensao,
   anoUnico,
@@ -47,7 +47,7 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
     setErroApi(null);
     setRespostaApi(null);
 
-    buscarDimensao(dimensaoId, { periodicidade: "anual" }, controller.signal)
+    buscarDimensao(dimensaoId, filtrosApiPorDimensao(dimensaoId), controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
           setRespostaApi(res);
@@ -355,6 +355,7 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
                       ano_inicio: estado.de,
                       ano_fim: estado.ate,
                       periodicidade: "anual",
+                      indicador: g.dados.indicadorApi,
                     });
                     const a = document.createElement("a");
                     a.href = url;
