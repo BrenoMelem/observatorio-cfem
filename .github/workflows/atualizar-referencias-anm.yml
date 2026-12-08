@@ -51,7 +51,7 @@ jobs:
         id: validacao
         if: steps.captura.outputs.mudou == 'true'
         run: |
-          ANM=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("anm-"))][0].tagName // empty')
+          ANM=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("anm-"))][0].tagName // empty')
           gh release download "$ANM" --pattern arrecadacao.csv.gz --dir "$RUNNER_TEMP/anm"
           set +e
           OBS_DATA_DIR="$RUNNER_TEMP/dados" OBS_PUBLICADO_DIR="$RUNNER_TEMP/dados/publicado" \
