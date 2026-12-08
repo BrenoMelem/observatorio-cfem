@@ -149,6 +149,32 @@ valer para a coleta diária depois do merge. Valor revisto pela ANM merece aten�
 captura abre a issue "Atualização das referências da ANM falhou". Um PR aberto por workflow não dispara o
 CI sozinho: o GitHub pede que alguém com acesso de escrita aprove a execução na página do PR.
 
+### Captura fora do GitHub (enquanto não há runner próprio)
+
+A ANM Extra (`sistemas.anm.gov.br`) não aceita conexão dos runners do GitHub Actions: a conexão TCP não
+abre, enquanto o `dadosabertos.anm.gov.br`, usado pelo arquivamento, responde normalmente (teste de
+08/12/2026, [registro](../registros/workflows-e-referencias-2026-12-08.md)). Por isso o workflow acima
+falha e comenta a issue "Atualização das referências da ANM falhou" (#73). Até haver um runner próprio
+no Brasil ([ADR-011](../adr/ADR-011-execucao-e-agendamento-das-coletas.md), nota de 08/12/2026), a
+captura mensal é feita à mão, num computador no Brasil, a partir do dia 5:
+
+```bash
+git switch -c data/referencias-anm-AAAA-MM-DD origin/develop
+uv run --project backend python -m observatorio.referencias \
+  --pasta data/evidencias-anm \
+  --mensal data/referencia-cfem-mensal-anm.json \
+  --nacional data/referencia-cfem-nacional-anm.json \
+  --resumo tmp/resumo-referencias.md
+```
+
+Se algo mudou (`"situacao": "mudou"`), valide a arrecadação da Release `anm-*` mais recente com a
+referência nova, sem publicar, como faz o workflow (`python -m observatorio.coleta cfem --arquivo
+.../arrecadacao.csv.gz --referencias ... --referencias-nacionais ... --evidencias data/evidencias-anm`,
+com `OBS_DATA_DIR` e `OBS_PUBLICADO_DIR` numa pasta temporária). Depois faça o commit de `data/`
+(`data(cfem): referências oficiais da ANM capturadas em DD/MM/AAAA`) e abra o PR para a `develop` com o
+resumo e o resultado da validação, como em #84. Sem mudança, não há PR. A coleta diária da CFEM reprova
+a edição nova enquanto a referência estiver atrasada em relação a uma revisão da ANM (foi o caso da #69).
+
 O script de laboratório `scripts/cfem/referencias_anm.py` gerou a primeira versão (registro de
 25/11/2026) e continua disponível para experimentos.
 
