@@ -38,6 +38,8 @@ export function filtrosApiPorDimensao(dimId: DimensaoId): FiltrosDimensao {
 const COR_PARAUAPEBAS = "#2a78d6";
 const COR_CANAA = "#eb6834";
 const COR_RI = "#6250d6";
+const COR_MIN_PA = "#1baf7a";
+const COR_BRASIL = "#52514e";
 
 function parseValor(obs: Observacao): number | null {
   if (obs.valor === null || obs.valor === undefined) return null;
@@ -141,11 +143,31 @@ function seriePorMunicipio(
   });
 }
 
-function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, resposta: RespostaDimensao): Grafico {
-  const titulo = g.dados.titulo;
+function seriePorFiltro(
+  obsList: Observacao[],
+  predicado: (o: Observacao) => boolean,
+  anosNum: number[],
+  fatorDivisao = 1,
+): Array<number | null> {
+  const porAno = new Map<number, number>();
+  for (const o of obsList) {
+    if (!predicado(o)) continue;
+    const v = parseValor(o);
+    if (v === null) continue;
+    porAno.set(o.ano, (porAno.get(o.ano) ?? 0) + v);
+  }
+  return anosNum.map((a) => {
+    const v = porAno.get(a);
+    return v === undefined ? null : v / fatorDivisao;
+  });
+}
 
-  // 1. CFEM arrecadada (ANM)
-  if (titulo.startsWith("Cota municipal da CFEM")) {
+function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, resposta: RespostaDimensao): Grafico {
+  const alvo = g.dados.indicadorAlvo;
+  if (!alvo) return g;
+
+  // 1. CFEM arrecadada (ANM) — F18 / F21: exibe explicitamente arrecadação total da CFEM
+  if (alvo === "cfem_arrecadada") {
     const obs = porInd.get("cfem_arrecadada");
     if (!obs?.length) return g;
     const anosNum = [...new Set(obs.filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA).map((o) => o.ano))].sort(
@@ -172,7 +194,7 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
       dados: {
         ...g.dados,
         titulo: `CFEM arrecadada, ${anosNum[0]}–${anosNum[anosNum.length - 1]}`,
-        sub: "R$ milhões por ano (somente anos com 12 meses validados na camada publicada)",
+        sub: "R$ milhões por ano · arrecadação total (não equivale à cota municipal)",
         fonte,
         edicaoFonte: edicao,
         real: true,
@@ -181,13 +203,13 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         provisorio: temProvisorio(obs),
         rotulos: anosNum.map(String),
         series,
-        nota: resposta.metadados.cfem_arrecadada?.metodo ?? g.dados.nota,
+        nota: "Valores nominais da arrecadação total da CFEM por município, considerando apenas anos com 12 meses validados pela ANM. Pela regra legal de repartição, a cota do município produtor corresponde a 65% até 2017 e 60% a partir de 2018. Método completo disponível no CSV.",
       },
     };
   }
 
   // 2. Preço do minério de ferro (Pink Sheet spot)
-  if (titulo.startsWith("Preço do minério de ferro")) {
+  if (alvo === "preco_minerio_ferro_spot") {
     const obs = porInd.get("preco_minerio_ferro_spot");
     if (!obs?.length) return g;
     const { anos, valores } = mediaAnualGlobal(obs);
@@ -207,13 +229,13 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         provisorio: temProvisorio(obs),
         rotulos: anos,
         series: [{ nome: "Minério de ferro (spot 62% Fe)", cor: "#1c1e21", tracejado: false, grupo: null, valores }],
-        nota: resposta.metadados.preco_minerio_ferro_spot?.limitacoes ?? g.dados.nota,
+        nota: "Preço internacional de referência (62% Fe, cfr China), não equivale ao preço realizado por município ou empresa. O ano em aberto aparece como provisório. Método completo disponível no CSV.",
       },
     };
   }
 
   // 3. Preço do cobre (Pink Sheet)
-  if (titulo.startsWith("Preço do cobre")) {
+  if (alvo === "preco_cobre") {
     const obs = porInd.get("preco_cobre");
     if (!obs?.length) return g;
     const { anos, valores } = mediaAnualGlobal(obs);
@@ -233,13 +255,13 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         provisorio: temProvisorio(obs),
         rotulos: anos,
         series: [{ nome: "Cobre (Pink Sheet)", cor: "#b86a12", tracejado: false, grupo: null, valores }],
-        nota: resposta.metadados.preco_cobre?.limitacoes ?? g.dados.nota,
+        nota: "Preço internacional de referência do cobre (World Bank Pink Sheet), não equivale ao preço realizado localmente. O ano em aberto aparece como provisório. Método completo disponível no CSV.",
       },
     };
   }
 
   // 4. Dinâmica econômica: PIB (índice base primeiro ano = 100)
-  if (titulo.startsWith("Dinâmica econômica: PIB")) {
+  if (alvo === "pib_municipal") {
     const obs = porInd.get("pib_municipal");
     if (!obs?.length) return g;
     const anosNum = [...new Set(obs.filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA).map((o) => o.ano))].sort(
@@ -279,20 +301,78 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
             valores: paraIndice(seriePorMunicipio(obs, IBGE_CANAA, anosNum)),
           },
         ],
-        nota: resposta.metadados.pib_municipal?.limitacoes ?? g.dados.nota,
+        nota: `Índice calculado a partir do PIB municipal a preços correntes do IBGE (base ${anosNum[0]} = 100). Anos sem dado publicado permanecem vazios. Método completo disponível no CSV.`,
       },
     };
   }
 
-  // 5. Investimentos como % da despesa total (SICONFI)
-  if (titulo.startsWith("Investimentos como % da despesa total")) {
+  // 5. Investimentos como % da despesa total (SICONFI) — F20: inclui RI Carajás e médias de grupo + nota amigável
+  if (alvo === "percentual_investimento_na_despesa") {
     const obs = porInd.get("percentual_investimento_na_despesa");
     if (!obs?.length) return g;
-    const anosNum = [...new Set(obs.filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA).map((o) => o.ano))].sort(
-      (a, b) => a - b,
-    );
+    const anosNum = [...new Set(obs.map((o) => o.ano))].sort((a, b) => a - b);
     if (!anosNum.length) return g;
     const { fonte, edicao } = textoFonte(resposta, "percentual_investimento_na_despesa", g.dados.fonte);
+
+    const series: Serie[] = [
+      {
+        nome: "Parauapebas",
+        cor: COR_PARAUAPEBAS,
+        tracejado: false,
+        valores: seriePorMunicipio(obs, IBGE_PARAUAPEBAS, anosNum),
+      },
+      {
+        nome: "Canaã dos Carajás",
+        cor: COR_CANAA,
+        tracejado: false,
+        valores: seriePorMunicipio(obs, IBGE_CANAA, anosNum),
+      },
+    ];
+
+    const valsRI = seriePorFiltro(obs, (o) => o.nivel_territorial === "RI", anosNum);
+    if (valsRI.some((v) => v !== null)) {
+      series.push({
+        nome: "RI Carajás",
+        grupo: "Média RI Carajás",
+        cor: COR_RI,
+        tracejado: true,
+        valores: valsRI,
+      });
+    }
+
+    const valsMinPA = seriePorFiltro(
+      obs,
+      (o) => o.nivel_territorial === "grupo" && o.grupo === "mineradores_pa",
+      anosNum,
+    );
+    if (valsMinPA.some((v) => v !== null)) {
+      series.push({
+        nome: "Média dos mineradores do PA",
+        grupo: "Média dos mineradores do PA",
+        cor: COR_MIN_PA,
+        tracejado: true,
+        valores: valsMinPA,
+      });
+    }
+
+    const valsBR = seriePorFiltro(
+      obs,
+      (o) => o.nivel_territorial === "grupo" && o.grupo === "municipios_br",
+      anosNum,
+    );
+    const valsMinBR = valsBR.some((v) => v !== null)
+      ? valsBR
+      : seriePorFiltro(obs, (o) => o.nivel_territorial === "grupo" && o.grupo === "mineradores_br", anosNum);
+    if (valsMinBR.some((v) => v !== null)) {
+      series.push({
+        nome: valsBR.some((v) => v !== null) ? "Média do Brasil" : "Média dos mineradores do Brasil",
+        grupo: "Média do Brasil",
+        cor: COR_BRASIL,
+        tracejado: true,
+        valores: valsMinBR,
+      });
+    }
+
     return {
       ...g,
       dados: {
@@ -305,21 +385,8 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         indicadorApi: "percentual_investimento_na_despesa",
         provisorio: temProvisorio(obs),
         rotulos: anosNum.map(String),
-        series: [
-          {
-            nome: "Parauapebas",
-            cor: COR_PARAUAPEBAS,
-            tracejado: false,
-            valores: seriePorMunicipio(obs, IBGE_PARAUAPEBAS, anosNum),
-          },
-          {
-            nome: "Canaã dos Carajás",
-            cor: COR_CANAA,
-            tracejado: false,
-            valores: seriePorMunicipio(obs, IBGE_CANAA, anosNum),
-          },
-        ],
-        nota: resposta.metadados.percentual_investimento_na_despesa?.metodo ?? g.dados.nota,
+        series,
+        nota: "Proporção de investimentos pagos (obras, instalações e equipamentos) sobre a despesa paga total, sem intraorçamentárias. A linha da RI Carajás mostra a razão regional (soma dos investimentos ÷ soma das despesas dos 12 municípios) e as médias de grupo (desde 2019) usam a razão das médias. Método completo disponível no CSV.",
       },
     };
   }
@@ -328,7 +395,7 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
 }
 
 function aplicarSocial(g: Grafico, porInd: Map<string, Observacao[]>, resposta: RespostaDimensao): Grafico {
-  if (g.dados.titulo.startsWith("Evolução da população")) {
+  if (g.dados.indicadorAlvo === "populacao_estimada") {
     const obs = porInd.get("populacao_estimada");
     if (!obs?.length) return g;
     const anosNum = [...new Set(obs.map((o) => o.ano))].sort((a, b) => a - b);
@@ -376,7 +443,7 @@ function aplicarSocial(g: Grafico, porInd: Map<string, Observacao[]>, resposta: 
             valores: mediaRI,
           },
         ],
-        nota: resposta.metadados.populacao_estimada?.metodo ?? g.dados.nota,
+        nota: "Estimativas populacionais oficiais do IBGE (SIDRA), sem interpolação para anos sem divulgação. Método completo disponível no CSV.",
       },
     };
   }
@@ -432,6 +499,7 @@ export function extrairResumoCfemHome(resposta: RespostaDimensao): ResumoCfemHom
   const anos = [...new Set(obs.map((o) => o.ano))].sort((a, b) => a - b);
   const ultimoAno = anos[anos.length - 1];
   let total = 0;
+  let cotaEstimada = 0;
   let parauapebasUltimo: number | null = null;
   let canaaUltimo: number | null = null;
 
@@ -439,6 +507,9 @@ export function extrairResumoCfemHome(resposta: RespostaDimensao): ResumoCfemHom
     const v = parseValor(o);
     if (v === null) continue;
     total += v;
+    // RN-CFE-25 (F17): cota do município produtor era 65% até 2017 e passou para 60% a partir de 2018
+    const aliquotaCota = o.ano <= 2017 ? 0.65 : 0.6;
+    cotaEstimada += v * aliquotaCota;
     if (o.ano === ultimoAno) {
       if (o.municipio_id === IBGE_PARAUAPEBAS) parauapebasUltimo = (parauapebasUltimo ?? 0) + v;
       if (o.municipio_id === IBGE_CANAA) canaaUltimo = (canaaUltimo ?? 0) + v;
@@ -451,7 +522,7 @@ export function extrairResumoCfemHome(resposta: RespostaDimensao): ResumoCfemHom
     anoFim: ultimoAno,
     ultimoAno,
     totalArrecadado: total,
-    cotaEstimada60: total * 0.6,
+    cotaEstimada60: cotaEstimada,
     parauapebasUltimoAno: parauapebasUltimo,
     canaaUltimoAno: canaaUltimo,
     provisorio: temProvisorio(obs),

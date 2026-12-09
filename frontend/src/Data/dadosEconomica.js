@@ -39,7 +39,7 @@ export function dadosEconomica() {
 
     const secoes = [
       { id: 'crescimento', titulo: 'Dinâmica econômica', pergunta: 'Quanto a economia cresceu e quanto ela depende da indústria extrativa?', graficos: [
-        G('linhas', { titulo: 'Dinâmica econômica: PIB, 2010–2023', sub: 'Índice 2010 = 100, PIB a preços correntes', fonte: 'IBGE, PIB dos Municípios', casas: 0,
+        G('linhas', { indicadorAlvo: 'pib_municipal', titulo: 'Dinâmica econômica: PIB, 2010–2023', sub: 'Índice 2010 = 100, PIB a preços correntes', fonte: 'IBGE, PIB dos Municípios', casas: 0,
           rotulos: A10, series: L5(A10, [[100, 560], [100, 1450], [100, 260], [100, 240], [100, 230]], 11, 0.06) }, true),
         G('linhas', { titulo: 'Participação no PIB da RI Carajás, 2010–2023', sub: '% do PIB da região', fonte: 'IBGE, PIB dos Municípios', casas: 0, unidade: '%',
           rotulos: A10, series: [{ nome: 'Parauapebas', cor: '#2a78d6', valores: trilha(14, 52, 39, 5, 0.04) }, { nome: 'Canaã dos Carajás', cor: '#eb6834', valores: trilha(14, 6, 33, 9, 0.05) }] }),
@@ -52,11 +52,11 @@ export function dadosEconomica() {
           linhas: C5([[71, 4, 16, 7, 2], [83, 3, 9, 4, 1], [22, 8, 38, 24, 8], [26, 7, 35, 23, 9], [2, 19, 59, 14, 6]]) }, true),
       ] },
       { id: 'precos', titulo: 'Preços do minério e do cobre', pergunta: 'Quanto a arrecadação local depende dos preços internacionais das commodities?', graficos: [
-        G('linhas', { titulo: 'Preço do minério de ferro, 1985–2025', sub: 'US$ por tonelada, média anual', fonte: 'Banco Mundial (Pink Sheet)', casas: 0, prefixo: true, unidade: 'US$ ',
+        G('linhas', { indicadorAlvo: 'preco_minerio_ferro_spot', titulo: 'Preço do minério de ferro, 1985–2025', sub: 'US$ por tonelada, média anual', fonte: 'Banco Mundial (Pink Sheet)', casas: 0, prefixo: true, unidade: 'US$ ',
           rotulos: anos(1985, 2025), series: [{ nome: 'Minério de ferro', cor: '#8a6d4b', valores: curva(1985, 2025, { 1985: 25, 2003: 32, 2008: 140, 2011: 168, 2015: 56, 2019: 94, 2021: 160, 2023: 120, 2025: 102 }, 3) }] }, true),
-        G('linhas', { titulo: 'Preço do cobre, 2000–2026', sub: 'US$ por tonelada, média anual', fonte: 'Banco Mundial (Pink Sheet)', casas: 0, prefixo: true, unidade: 'US$ ',
+        G('linhas', { indicadorAlvo: 'preco_cobre', titulo: 'Preço do cobre, 2000–2026', sub: 'US$ por tonelada, média anual', fonte: 'Banco Mundial (Pink Sheet)', casas: 0, prefixo: true, unidade: 'US$ ',
           rotulos: anos(2000, 2026), series: [{ nome: 'Cobre', cor: '#b5651d', valores: curva(2000, 2026, { 2000: 1800, 2006: 6700, 2008: 7000, 2009: 5100, 2011: 8800, 2016: 4900, 2021: 9300, 2024: 9100, 2026: 10200 }, 13) }] }),
-        G('linhas', { titulo: 'Cota municipal da CFEM, 2013–2025', sub: 'R$ milhões por ano (estimativa pela regra da ANM)', fonte: 'ANM e Observatório da CFEM', casas: 0, prefixo: true, unidade: 'R$ ',
+        G('linhas', { indicadorAlvo: 'cfem_arrecadada', titulo: 'Cota municipal da CFEM, 2013–2025', sub: 'R$ milhões por ano (estimativa pela regra da ANM)', fonte: 'ANM e Observatório da CFEM', casas: 0, prefixo: true, unidade: 'R$ ',
           rotulos: anos(2013, 2025), series: L5(anos(2013, 2025), [[160, 660], [9, 750], [25, 150], [8, 30], [0.4, 0.8]], 31, 0.18) }),
       ] },
       { id: 'financas', titulo: 'Finanças municipais', pergunta: 'De onde vem o dinheiro das prefeituras e quanto ele depende da CFEM?', graficos: [
@@ -85,7 +85,7 @@ export function dadosEconomica() {
           rotulos: A13, series: L5(A13, [[480, 1450], [260, 2130], [180, 410], [160, 370], [260, 520]], 51, 0.1) }),
         G('linhas', REAL(['C', 'MIN', 'NMIN'], { titulo: 'Agricultura: despesa per capita (função 20), 2013–2024', sub: 'R$ por habitante', fonte: 'Siconfi', casas: 0, prefixo: true, unidade: 'R$ ',
           rotulos: A13, series: RL(['C', 'MIN', 'NMIN'], [[163, 23, 14, 13, 36, 49, 222, 410, 366, 463, 411, 603], [107, 108, 61, 55, 54, 58, 132, 123, 58, 64, 72, 64], [28, 72, 79, 47, 69, 51, 54, 54, 49, 72, 74, 65]]) })),
-        G('linhas', { titulo: 'Investimentos como % da despesa total, 2013–2024', sub: 'Obras, instalações e equipamentos (grupo 4.4)', fonte: 'Siconfi (DCA, Anexo I-D)', casas: 0, unidade: '%',
+        G('linhas', { indicadorAlvo: 'percentual_investimento_na_despesa', titulo: 'Investimentos como % da despesa total, 2013–2024', sub: 'Obras, instalações e equipamentos (grupo 4.4)', fonte: 'Siconfi (DCA, Anexo I-D)', casas: 0, unidade: '%',
           rotulos: A13, series: L5(A13, [[9, 17], [7, 24], [6, 8], [6, 7], [7, 8]], 71, 0.15) }),
         G('barrasH', { titulo: 'Investimento per capita, 2024', sub: 'R$ por habitante', fonte: 'Siconfi (DCA, Anexo I-D)', casas: 0, prefixo: true, unidade: 'R$ ', itens: H5([1320, 2050, 290, 250, 360]) }),
       ] },
