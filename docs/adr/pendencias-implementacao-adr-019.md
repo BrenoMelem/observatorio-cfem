@@ -1,7 +1,7 @@
 # Pendências de implementação do ADR-019 (front-end)
 
 **Status:** lista de trabalho da revisão do PR #70, para a pessoa do front-end; não altera o ADR-019 nem cria regra de negócio.
-**Data:** 04/12/2026; F7 a F11 fechados em 08/12/2026 (PR #82); F1 a F6 implementados e F17 a F22 abertos em 08/12/2026 (PRs #88, #89 e #91).
+**Data:** 04/12/2026; atualização de F17 a F22 em 09/12/2026. F7 a F11 fechados em 08/12/2026 (PR #82); F1 a F6 implementados em 08/12/2026 (PRs #88, #89 e #91).
 
 O PR #70 trouxe a pasta `frontend/` (React 19, TypeScript, Vite 6, Plotly) e o ADR-019, ainda proposto. Ele entrou na `develop` em 04/12/2026, por decisão do mantenedor, com as pendências abaixo. Na revisão, `npm ci`, `npm run typecheck` e `npm run build` passaram, e `npm audit` não achou vulnerabilidades. Desde 08/12/2026 (PR #82), o workflow `ci-frontend.yml` confere `frontend/`.
 
@@ -30,6 +30,8 @@ Sem elas, o front-end não cumpre RN-ENT-01 e RN-ENT-05. Item: PB-01, subtarefa 
 | F20 | Gráfico de investimento | A nota do gráfico repete o `metodo` da API inteiro, com nomes de campo e RN-xxx; o gráfico mostra só Parauapebas e Canaã, embora a API traga a razão da RI e as médias de grupo | Nota em linguagem do leitor (o método completo fica no CSV e no catálogo) e linhas de comparação com a RI e as médias | RN-ENT-05, RN-MOD-18 |
 | F21 | Gráficos ligados à API pelo título | `aplicarEconomica` e `aplicarSocial` reconhecem o gráfico por `titulo.startsWith(...)`; mudar um título em `dados*.js` desliga o gráfico da API sem aviso | Cada gráfico do protótipo declara o indicador da API que o alimenta, e um gráfico sem correspondência é visível na revisão | RN-ENT-01 |
 | F22 | SICONFI quase todo fora do front | Só `percentual_investimento_na_despesa` é usado. A API já publica a despesa por função (empenhada, liquidada e paga), a receita corrente (bruta e líquida do FUNDEB), a cota-parte do ICMS, o investimento pago e a CFEM declarada (receita, despesa com e sem fonte CFEM e percentuais), que alimentariam o explorador da despesa, a composição das receitas, o investimento per capita, o peso da CFEM na receita e os cards 3 e 4 da Home | Cada um desses gráficos lê a API com o filtro `indicador`, ou fica marcado como protótipo com o motivo | RN-ENT-01, RN-ENT-12, RN-CFE-24 |
+
+**Situação em 09/12/2026:** F17 a F21 foram implementados no PR #93, ainda aberto. O corte da cota em 2017/2018 recebeu teste de regressão neste trabalho; só considerar essas pendências fechadas depois da integração conferida na `develop`. F22 foi iniciado no PR #94, também aberto e dependente do #93. Na revisão com o pacote `pacote-2026-12-08-1413`, apareceram ausências por ano e município nas três etapas do explorador, apenas duas das cinco comparações disponíveis e nenhuma população adequada ao cálculo por habitante. O PR #94, sem correção, mostra zero em vez de ausência nesses casos e permite reescolher “por habitante”. A composição das receitas também podia tratar CFEM/ICMS ausentes como zero, e o gráfico de ICMS podia mostrar município focal ausente como 0%. Estes casos foram corrigidos e testados na branch de revisão `codex/revisao-integracao-economica-2026-12-09`; a situação de F22 continua **parcial**, pois investimento e despesa por habitante dependem de população publicada, e os demais indicadores/gráficos do escopo ainda precisam de correspondência explícita ou motivo de protótipo. Evidência: [conferência da dinâmica econômica](../registros/fontes-dinamica-economica-2026-12-09.md).
 
 ## 2. Bloqueiam a aprovação do ADR-019
 

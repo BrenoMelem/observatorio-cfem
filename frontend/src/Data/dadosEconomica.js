@@ -41,7 +41,7 @@ export function dadosEconomica() {
       { id: 'crescimento', titulo: 'Dinâmica econômica', pergunta: 'Quanto a economia cresceu e quanto ela depende da indústria extrativa?', graficos: [
         G('linhas', { indicadorAlvo: 'pib_municipal', titulo: 'Dinâmica econômica: PIB, 2010–2023', sub: 'Índice 2010 = 100, PIB a preços correntes', fonte: 'IBGE, PIB dos Municípios', casas: 0,
           rotulos: A10, series: L5(A10, [[100, 560], [100, 1450], [100, 260], [100, 240], [100, 230]], 11, 0.06) }, true),
-        G('linhas', { titulo: 'Participação no PIB da RI Carajás, 2010–2023', sub: '% do PIB da região', fonte: 'IBGE, PIB dos Municípios', casas: 0, unidade: '%',
+        G('linhas', { indicadorAlvo: 'participacao_pib_ri', titulo: 'Participação no PIB da RI Carajás, 2010–2023', sub: '% do PIB da região', fonte: 'IBGE, PIB dos Municípios', casas: 0, unidade: '%',
           rotulos: A10, series: [{ nome: 'Parauapebas', cor: '#2a78d6', valores: trilha(14, 52, 39, 5, 0.04) }, { nome: 'Canaã dos Carajás', cor: '#eb6834', valores: trilha(14, 6, 33, 9, 0.05) }] }),
         G('linhas', REAL(['P', 'C', 'RIm'], { titulo: 'PIB per capita, 2010–2023', sub: 'R$ mil por habitante, preços correntes', fonte: 'IBGE, PIB dos Municípios', casas: 0, prefixo: true, unidade: 'R$ ',
           rotulos: A10, series: RL(['P', 'C', 'RIm'], [[97.3, 131.1, 114.7, 114.4, 84.9, 58.9, 64.4, 91.1, 78.8, 110.4, 178.0, 227.4, 95.0, 98.6],

@@ -8,6 +8,7 @@ import { IBGE_CANAA, IBGE_PARAUAPEBAS } from "../../Utils/integracaoApi";
 import type { Observacao } from "../../Types/api";
 import {
   ATALHOS,
+  ativosDisponiveisExplorador,
   configPlotly,
   ETAPAS,
   expFigura,
@@ -36,7 +37,7 @@ interface ExploradorDespesaProps {
   onChangeExp: (atualizador: (prev: EstadoExplorador) => EstadoExplorador) => void;
   destacado: boolean;
   onCSV: () => void;
-  onPNG: () => void;
+  onPNG: (grafico?: Grafico, filtros?: EstadoFiltros, explorador?: EstadoExplorador) => void;
 }
 
 export function ExploradorDespesa({
@@ -120,6 +121,9 @@ export function ExploradorDespesa({
 
     const anosReais = [...anosSet].sort((a, b) => a - b);
     if (!anosReais.length) return g.dados;
+    const anosComuns = anosReais.filter((ano) =>
+      [0, 1].every((k) => mapa.has(`${k}:${ano}:total`)),
+    );
 
     return {
       ...g.dados,
@@ -127,6 +131,7 @@ export function ExploradorDespesa({
       indicadorApi: `despesa_funcao_${exp.etapa}`,
       fonte: dadoApi.fonte,
       anos: anosReais,
+      anoPadrao: anosComuns[anosComuns.length - 1] ?? anosReais[anosReais.length - 1],
       nota: "Valores reais declarados por Parauapebas e Canaã dos Carajás na DCA do SICONFI (Anexo I-E, sem intraorçamentárias), exibidos em R$ milhões ou % do total. O cálculo por habitante aguarda a publicação da população estimada na API. Método completo disponível no CSV.",
       valorTotalReais: (k: number, ano: number, cod: string) => mapa.get(`${k}:${ano}:${cod}`) ?? null,
     };
@@ -137,16 +142,17 @@ export function ExploradorDespesa({
   const desc = DESCRICOES[d.titulo] || "";
 
   const anos = d.anos || [];
-  const anoAtual = anos.includes(exp.ano) ? exp.ano : (anos[anos.length - 1] ?? 2024);
-  const expEfetivo: EstadoExplorador = { ...exp, ano: anoAtual };
-  const { funcs, total, ks, kOrd, b } = expLinhas(d, SER, estado.ativos, expEfetivo);
+  const anoAtual = anos.includes(exp.ano) ? exp.ano : (d.anoPadrao ?? anos[anos.length - 1] ?? 2024);
+  const medidaEfetiva = d.valorTotalReais && exp.medida === "pc" ? "total" : exp.medida;
+  const expEfetivo: EstadoExplorador = { ...exp, ano: anoAtual, medida: medidaEfetiva };
+  const ativosEfetivos = ativosDisponiveisExplorador(d, estado.ativos);
+  const estadoEfetivo: EstadoFiltros = { ...estado, ativos: ativosEfetivos };
+  const { funcs, total, ks, kOrd, b } = expLinhas(d, SER, ativosEfetivos, expEfetivo);
 
   const maxPorK: Record<number, number> = {};
   ks.forEach((k) => {
-    maxPorK[k] = Math.max(
-      ...funcs.map((x) => expMedir(d, k, anoAtual, x.f.cod, exp.medida, exp.etapa)),
-      1e-9,
-    );
+    maxPorK[k] = Math.max(...funcs.map((x) => expMedir(d, k, anoAtual, x.f.cod, medidaEfetiva, exp.etapa))
+      .filter((v): v is number => v !== null), 1e-9);
   });
 
   const selValida = expFuncao(d, exp.sel) ? exp.sel : (d.funcoes?.[0]?.cod ?? "12");
@@ -160,7 +166,7 @@ export function ExploradorDespesa({
       return;
     }
     registrarLocale();
-    const f = expFigura(gEfetivo, SER, estado, { ...expEfetivo, sel: selValida });
+    const f = expFigura(gEfetivo, SER, estadoEfetivo, { ...expEfetivo, sel: selValida });
     el.style.height = `${f.layout.height}px`;
     void Plotly.react(
       el,
@@ -168,7 +174,7 @@ export function ExploradorDespesa({
       f.layout,
       configPlotly(dimId, `evolucao ${expNome(d, selValida)}`),
     );
-  }, [g, d, SER, estado, exp.etapa, exp.medida, anoAtual, selValida, dimId, ks.length]);
+  }, [g, d, SER, estado, exp.etapa, medidaEfetiva, anoAtual, selValida, dimId, ks.length]);
 
   useEffect(() => {
     const el = graficoRef.current;
@@ -179,7 +185,7 @@ export function ExploradorDespesa({
   }, []);
 
   const etapaRotulo = ETAPAS.find((e) => e[0] === exp.etapa)?.[1] ?? "";
-  const medidaRotulo = MEDIDAS.find((m) => m[0] === exp.medida)?.[1] ?? "";
+  const medidaRotulo = MEDIDAS.find((m) => m[0] === medidaEfetiva)?.[1] ?? "";
 
   const seta = (k: number) => (kOrd === k ? (exp.ordem.desc ? " ↓" : " ↑") : "");
   const ariaSort = (k: number): "descending" | "ascending" | undefined =>
@@ -189,6 +195,9 @@ export function ExploradorDespesa({
     <article className={`cartao largo explorador${destacado ? " destaque" : ""}`} id={`cartao-${i}`}>
       <h3>{d.titulo}</h3>
       {d.sub && <p className="sub">{d.sub}</p>}
+      {d.valorTotalReais && (
+        <p className="nota">Nesta etapa, o pacote publicado permite comparar Parauapebas e Canaã dos Carajás. As outras comparações e a medida por habitante aguardam dados publicados.</p>
+      )}
 
       <div className="exp-controles" id={`exp-${i}`}>
         <div className="exp-segmentado" role="radiogroup" aria-label="Etapa da despesa">
@@ -208,11 +217,11 @@ export function ExploradorDespesa({
         <label>
           Medida{" "}
           <select
-            value={exp.medida}
+            value={medidaEfetiva}
             onChange={(e) => onChangeExp((p) => ({ ...p, medida: e.target.value as MedidaExp }))}
           >
             {MEDIDAS.map(([v, r]) => (
-              <option key={v} value={v}>
+              <option key={v} value={v} disabled={Boolean(d.valorTotalReais) && v === "pc"}>
                 {r}
               </option>
             ))}
@@ -329,14 +338,14 @@ export function ExploradorDespesa({
                         </span>
                       </th>
                       {ks.map((k) => {
-                        const v = expMedir(d, k, anoAtual, f.cod, exp.medida, exp.etapa);
+                        const v = expMedir(d, k, anoAtual, f.cod, medidaEfetiva, exp.etapa);
                         return (
                           <td key={k}>
-                            <span className="exp-valor">{expFmt(v, exp.medida)}</span>
+                            <span className="exp-valor">{expFmt(v, medidaEfetiva)}</span>
                             <span className="exp-barra">
                               <i
                                 style={{
-                                  width: `${Math.min(100, (v / maxPorK[k]) * 100).toFixed(1)}%`,
+                                  width: v === null ? "0%" : `${Math.min(100, (v / maxPorK[k]) * 100).toFixed(1)}%`,
                                   background: SER[k][1],
                                 }}
                               />
@@ -359,14 +368,14 @@ export function ExploradorDespesa({
                             </button>
                           </th>
                           {ks.map((k) => {
-                            const v = expMedir(d, k, anoAtual, s.cod, exp.medida, exp.etapa);
+                            const v = expMedir(d, k, anoAtual, s.cod, medidaEfetiva, exp.etapa);
                             return (
                               <td key={k}>
-                                <span className="exp-valor">{expFmt(v, exp.medida)}</span>
+                                <span className="exp-valor">{expFmt(v, medidaEfetiva)}</span>
                                 <span className="exp-barra">
                                   <i
                                     style={{
-                                      width: `${Math.min(100, (v / maxPorK[k]) * 100).toFixed(1)}%`,
+                                      width: v === null ? "0%" : `${Math.min(100, (v / maxPorK[k]) * 100).toFixed(1)}%`,
                                       background: SER[k][1],
                                     }}
                                   />
@@ -480,7 +489,7 @@ export function ExploradorDespesa({
             type="button"
             className="baixar"
             title="Baixar o gráfico de evolução como imagem PNG"
-            onClick={onPNG}
+            onClick={() => onPNG(gEfetivo, estadoEfetivo, expEfetivo)}
           >
             PNG
           </button>

@@ -85,7 +85,7 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
   const [exp, setExp] = useState<EstadoExplorador>({
     etapa: "liquidada",
     medida: "pc",
-    ano: 2024,
+    ano: 0,
     busca: "",
     abertos: new Set<string>(),
     sel: "12",
@@ -374,9 +374,9 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
                   alertar(`Não foi possível baixar: ${erro instanceof Error ? erro.message : String(erro)}`);
                 }
               };
-              const onPNG = async () => {
+              const onPNG = async (graficoAtual = g, filtrosAtuais = estado, exploradorAtual = exp) => {
                 try {
-                  await png(g, dimensaoId, SER, estado, exp);
+                  await png(graficoAtual, dimensaoId, SER, filtrosAtuais, exploradorAtual);
                 } catch (erro) {
                   alertar(`Não foi possível baixar: ${erro instanceof Error ? erro.message : String(erro)}`);
                 }
@@ -412,7 +412,7 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
                   estado={estado}
                   destacado={ehDestacado}
                   onCSV={onCSV}
-                  onPNG={onPNG}
+                  onPNG={() => { void onPNG(); }}
                 />
               );
             })}
