@@ -1,7 +1,7 @@
 # Pendências de implementação do ADR-019 (front-end)
 
 **Status:** lista de trabalho da revisão do PR #70, para a pessoa do front-end; não altera o ADR-019 nem cria regra de negócio.
-**Data:** 04/12/2026; atualização de F17 a F22 em 09/12/2026. F7 a F11 fechados em 08/12/2026 (PR #82); F1 a F6 implementados em 08/12/2026 (PRs #88, #89 e #91).
+**Data:** 04/12/2026; atualização de F17 a F22 em 09/12/2026. F7 a F11 fechados em 08/12/2026 (PR #82); F1 a F6 implementados em 08/12/2026 (PRs #88, #89 e #91). F12 feito e F15 em andamento em 09/12/2026 (PR #96).
 
 O PR #70 trouxe a pasta `frontend/` (React 19, TypeScript, Vite 6, Plotly) e o ADR-019, ainda proposto. Ele entrou na `develop` em 04/12/2026, por decisão do mantenedor, com as pendências abaixo. Na revisão, `npm ci`, `npm run typecheck` e `npm run build` passaram, e `npm audit` não achou vulnerabilidades. Desde 08/12/2026 (PR #82), o workflow `ci-frontend.yml` confere `frontend/`.
 
@@ -60,10 +60,10 @@ Sem item próprio no backlog; sugestão: PB-05 (navegação simples e acessível
 
 | # | Pendência | Pronto quando |
 | --- | --- | --- |
-| F12 | Pacote inicial de 5,3 MB (1,6 MB comprimido): Plotly, jsPDF e html2canvas carregam já na Home | Páginas carregadas sob demanda por rota e PDF por importação dinâmica; a Home não carrega Plotly nem jsPDF |
+| F12 | Pacote inicial de 5,3 MB (1,6 MB comprimido): Plotly, jsPDF e html2canvas carregam já na Home | Páginas carregadas sob demanda por rota e PDF por importação dinâmica; a Home não carrega Plotly nem jsPDF. **Feito no PR #96** (conferido no build de 09/12/2026): a Home carrega o núcleo (267 kB) e a própria página (79 kB); Plotly fica no bloco da página de dimensão (4,95 MB) e jsPDF (391 kB) e html2canvas (202 kB) só no clique em exportar |
 | F13 | Imagens pesadas: `public/img/mineracao.jpg` (4,6 MB) e `brazilian-amazon-banner.jpg` (1,3 MB) | Cada imagem com menos de 500 KB |
 | F14 | Ajustes de código: ano do explorador fixo (`exp.ano: 2024` em `DimensaoPage.tsx`, linha 54); `esc()` duplicado em `motor.ts` e `figuras.ts`; dados em `.js` com `.d.ts` escritos à mão, fora do modo estrito; o parâmetro `?sem=` da URL usa a posição da série, e links antigos quebram se a ordem mudar | Os quatro pontos resolvidos ou justificados |
-| F15 | O assistente põe HTML na tela com `dangerouslySetInnerHTML`, inclusive o guardado no navegador. Hoje o texto do usuário passa por `esc()` e o risco é baixo | Revisto quando o assistente passar a usar dados da API (decisão 9 do [mapa](README.md)) |
+| F15 | O assistente põe HTML na tela com `dangerouslySetInnerHTML`, inclusive o guardado no navegador. Hoje o texto do usuário passa por `esc()` e o risco é baixo | Revisto quando o assistente passar a usar dados da API (decisão 9 do [mapa](README.md)). **Em andamento no PR #96** (09/12/2026): o HTML passa por uma lista de tags e atributos permitidos, inclusive o guardado no navegador, mas a lista remove `data-pagina`, `data-texto`, `data-ref` e os ícones `<svg>` que o próprio assistente gera (`motor.ts`), e os cartões de sugestão e o botão "Ver gráfico" deixam de funcionar; corrigir antes de fechar |
 
 ## 5. Para a coordenação
 
