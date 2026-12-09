@@ -3,7 +3,13 @@ import { Link, useLocation } from "react-router-dom";
 import { useCabecalho, useEstilo } from "../../Hooks/useEstilo";
 import { HeroCanvas } from "../../Components/HeroCanvas/HeroCanvas";
 import { buscarDimensao, urlCsvDimensao } from "../../Services/api";
-import { extrairResumoCfemHome, formatarReaisAbreviado, type ResumoCfemHome } from "../../Utils/integracaoApi";
+import {
+  extrairResumoCfemHome,
+  extrairResumoHomeSiconfi,
+  formatarReaisAbreviado,
+  type ResumoCfemHome,
+  type ResumoHomeSiconfi,
+} from "../../Utils/integracaoApi";
 import homeCss from "./HomePage.css?inline";
 
 type SubmenuId = "observatorio" | "cfem" | "aplicacao" | "dimensoes" | null;
@@ -18,26 +24,37 @@ export function HomePage() {
   const [submenuAberto, setSubmenuAberto] = useState<SubmenuId>(null);
   const [gavetaAberta, setGavetaAberta] = useState(false);
   const [resumoCfem, setResumoCfem] = useState<ResumoCfemHome>({ disponivel: false });
+  const [resumoSiconfi, setResumoSiconfi] = useState<ResumoHomeSiconfi>({
+    receitaCfemDisponivel: false,
+    despesaDisponivel: false,
+  });
   const menuRef = useRef<HTMLElement>(null);
   const abrirMenuRef = useRef<HTMLButtonElement>(null);
   const faixaRef = useRef<HTMLElement>(null);
   const fundoFaixaRef = useRef<HTMLDivElement>(null);
   const { hash } = useLocation();
 
-  // Carrega resumo de CFEM pela API publicada filtrando só cfem_arrecadada (RN-ENT-01 / F4)
+  // Carrega resumo de CFEM e SICONFI (cards 1 a 4) pela API publicada com filtro indicador (RN-ENT-01 / F4 / F22)
   useEffect(() => {
     const controller = new AbortController();
-    buscarDimensao("economica", { periodicidade: "anual", indicador: "cfem_arrecadada" }, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setResumoCfem(extrairResumoCfemHome(res));
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setResumoCfem({ disponivel: false });
-        }
-      });
+    Promise.allSettled([
+      buscarDimensao(
+        "economica",
+        { periodicidade: "anual", indicador: ["cfem_arrecadada", "receita_cfem_declarada"] },
+        controller.signal,
+      ),
+      buscarDimensao(
+        "economica",
+        { periodicidade: "anual", indicador: "despesa_funcao_liquidada", categoria: "total" },
+        controller.signal,
+      ),
+    ]).then(([rCfem, rDesp]) => {
+      if (controller.signal.aborted) return;
+      const respCfem = rCfem.status === "fulfilled" ? rCfem.value : null;
+      const respDesp = rDesp.status === "fulfilled" ? rDesp.value : null;
+      setResumoCfem(respCfem ? extrairResumoCfemHome(respCfem) : { disponivel: false });
+      setResumoSiconfi(extrairResumoHomeSiconfi(respCfem, respDesp));
+    });
     return () => controller.abort();
   }, []);
 
@@ -753,23 +770,45 @@ export function HomePage() {
               <li className="degrau revelar">
                 <div className="degrau-topo">
                   <span className="degrau-n">3</span>
-                  <span className="selo breve">Protótipo</span>
+                  <span className={`selo${resumoSiconfi.receitaCfemDisponivel ? "" : " breve"}`}>
+                    {resumoSiconfi.receitaCfemDisponivel ? "API publicada" : "Via API"}
+                  </span>
                 </div>
                 <small>Quanto chegou de fato?</small>
                 <h3>Receita declarada</h3>
-                <span className="valor">Siconfi</span>
-                <p>Receita de CFEM registrada pelas prefeituras no Tesouro Nacional</p>
+                <span className="valor">
+                  {resumoSiconfi.receitaCfemDisponivel && resumoSiconfi.receitaCfemTotal !== undefined
+                    ? formatarReaisAbreviado(resumoSiconfi.receitaCfemTotal)
+                    : "Siconfi"}
+                </span>
+                <p>
+                  {resumoSiconfi.receitaCfemDisponivel &&
+                  resumoSiconfi.receitaCfemAnoInicio &&
+                  resumoSiconfi.receitaCfemAnoFim
+                    ? `CFEM declarada por Parauapebas e Canaã (${resumoSiconfi.receitaCfemAnoInicio}–${resumoSiconfi.receitaCfemAnoFim}) · Siconfi`
+                    : "Receita de CFEM registrada pelas prefeituras no Tesouro Nacional"}
+                </p>
                 <Link to="/dimensao-economica?tema=financas">Ver as receitas →</Link>
               </li>
               <li className="degrau revelar">
                 <div className="degrau-topo">
                   <span className="degrau-n">4</span>
-                  <span className="selo breve">Protótipo</span>
+                  <span className={`selo${resumoSiconfi.despesaDisponivel ? "" : " breve"}`}>
+                    {resumoSiconfi.despesaDisponivel ? "API publicada" : "Via API"}
+                  </span>
                 </div>
                 <small>Onde foi gasto?</small>
                 <h3>Despesa por função</h3>
-                <span className="valor">Siconfi</span>
-                <p>Funções e subfunções do orçamento municipal: saúde, educação, segurança…</p>
+                <span className="valor">
+                  {resumoSiconfi.despesaDisponivel && resumoSiconfi.despesaTotalUltimoAno !== undefined
+                    ? formatarReaisAbreviado(resumoSiconfi.despesaTotalUltimoAno)
+                    : "Siconfi"}
+                </span>
+                <p>
+                  {resumoSiconfi.despesaDisponivel && resumoSiconfi.despesaUltimoAno
+                    ? `Despesa liquidada total de Parauapebas e Canaã em ${resumoSiconfi.despesaUltimoAno} · Siconfi`
+                    : "Funções e subfunções do orçamento municipal: saúde, educação, segurança…"}
+                </p>
                 <Link to="/dimensao-economica?tema=gasto">Explorar as despesas →</Link>
               </li>
               <li className="degrau revelar">

@@ -126,6 +126,8 @@ export interface DadosGrafico {
   anos?: number[];
   pop?: number[][];
   valor?: (k: number, ano: number, cod: string, etapa: string) => number;
+  /** Quando preenchido pela API SICONFI, fornece valores totais em R$ nominais (F22). */
+  valorTotalReais?: (k: number, ano: number, cod: string, etapa: string) => number | null;
 }
 
 export interface Grafico {

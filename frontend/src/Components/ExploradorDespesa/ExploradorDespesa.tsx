@@ -1,8 +1,11 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Plotly from "plotly.js-dist-min";
 import { useAssistente } from "../Assistente/Assistente";
 import { DESCRICOES } from "../../Data/descricoes";
+import { buscarDimensao, urlCsvDimensao } from "../../Services/api";
+import { IBGE_CANAA, IBGE_PARAUAPEBAS } from "../../Utils/integracaoApi";
+import type { Observacao } from "../../Types/api";
 import {
   ATALHOS,
   configPlotly,
@@ -50,11 +53,88 @@ export function ExploradorDespesa({
   onPNG,
 }: ExploradorDespesaProps) {
   const { perguntar } = useAssistente();
-  const d = g.dados;
-  const desc = DESCRICOES[d.titulo] || "";
   const graficoRef = useRef<HTMLDivElement>(null);
   const [buscaDigitada, setBuscaDigitada] = useState(exp.busca);
   const timerBusca = useRef<number | null>(null);
+
+  // Carrega a etapa selecionada da despesa por função sob demanda (apenas Parauapebas e Canaã — F22)
+  const [cacheEtapas, setCacheEtapas] = useState<
+    Partial<Record<EtapaExp, { obs: Observacao[]; fonte: string; atualizado: string | null }>>
+  >({});
+  const medidaAjustadaRef = useRef(false);
+
+  useEffect(() => {
+    const etapa = exp.etapa;
+    if (cacheEtapas[etapa]) return;
+    const indicador = `despesa_funcao_${etapa}`;
+    const controller = new AbortController();
+
+    Promise.all([
+      buscarDimensao("economica", { periodicidade: "anual", indicador, municipio_id: IBGE_PARAUAPEBAS }, controller.signal),
+      buscarDimensao("economica", { periodicidade: "anual", indicador, municipio_id: IBGE_CANAA }, controller.signal),
+    ])
+      .then(([resP, resC]) => {
+        if (controller.signal.aborted) return;
+        const obs = [...resP.dados, ...resC.dados].filter((o) => o.indicador === indicador && o.valor !== null);
+        if (!obs.length) return;
+        const meta = resP.metadados[indicador] ?? resC.metadados[indicador];
+        const st = resP.status.find((s) => s.indicador === indicador) ?? resC.status.find((s) => s.indicador === indicador);
+        const dataIso = st?.atualizado_em?.slice(0, 10) ?? null;
+        const dataFmt = dataIso ? dataIso.split("-").reverse().join("/") : null;
+        setCacheEtapas((prev) => ({
+          ...prev,
+          [etapa]: {
+            obs,
+            fonte: meta ? (dataFmt ? `${meta.fonte} · atualizado em ${dataFmt}` : meta.fonte) : g.dados.fonte,
+            atualizado: dataFmt,
+          },
+        }));
+        if (!medidaAjustadaRef.current) {
+          medidaAjustadaRef.current = true;
+          onChangeExp((prev) => (prev.medida === "pc" ? { ...prev, medida: "total" } : prev));
+        }
+      })
+      .catch(() => {
+        /* fallback automático para o protótipo */
+      });
+
+    return () => controller.abort();
+  }, [exp.etapa, cacheEtapas, g.dados.fonte, onChangeExp]);
+
+  const dadosEfetivos = useMemo(() => {
+    const dadoApi = cacheEtapas[exp.etapa];
+    if (!dadoApi || !dadoApi.obs.length) return g.dados;
+
+    const mapa = new Map<string, number>();
+    const anosSet = new Set<number>();
+    for (const o of dadoApi.obs) {
+      if (!o.categoria || o.valor === null || o.valor === undefined) continue;
+      const k = o.municipio_id === IBGE_PARAUAPEBAS ? 0 : o.municipio_id === IBGE_CANAA ? 1 : -1;
+      if (k < 0) continue;
+      const num = typeof o.valor === "number" ? o.valor : Number(o.valor);
+      if (!Number.isFinite(num)) continue;
+      anosSet.add(o.ano);
+      const chave = `${k}:${o.ano}:${o.categoria}`;
+      mapa.set(chave, (mapa.get(chave) ?? 0) + num);
+    }
+
+    const anosReais = [...anosSet].sort((a, b) => a - b);
+    if (!anosReais.length) return g.dados;
+
+    return {
+      ...g.dados,
+      real: true,
+      indicadorApi: `despesa_funcao_${exp.etapa}`,
+      fonte: dadoApi.fonte,
+      anos: anosReais,
+      nota: "Valores reais declarados por Parauapebas e Canaã dos Carajás na DCA do SICONFI (Anexo I-E, sem intraorçamentárias), exibidos em R$ milhões ou % do total. O cálculo por habitante aguarda a publicação da população estimada na API. Método completo disponível no CSV.",
+      valorTotalReais: (k: number, ano: number, cod: string) => mapa.get(`${k}:${ano}:${cod}`) ?? null,
+    };
+  }, [cacheEtapas, exp.etapa, g.dados]);
+
+  const gEfetivo = useMemo(() => ({ ...g, dados: dadosEfetivos }), [g, dadosEfetivos]);
+  const d = dadosEfetivos;
+  const desc = DESCRICOES[d.titulo] || "";
 
   const anos = d.anos || [];
   const anoAtual = anos.includes(exp.ano) ? exp.ano : (anos[anos.length - 1] ?? 2024);
@@ -80,7 +160,7 @@ export function ExploradorDespesa({
       return;
     }
     registrarLocale();
-    const f = expFigura(g, SER, estado, { ...expEfetivo, sel: selValida });
+    const f = expFigura(gEfetivo, SER, estado, { ...expEfetivo, sel: selValida });
     el.style.height = `${f.layout.height}px`;
     void Plotly.react(
       el,
@@ -370,8 +450,29 @@ export function ExploradorDespesa({
           <button
             type="button"
             className="baixar"
-            title="Baixar a tabela de funções e subfunções em CSV"
-            onClick={onCSV}
+            title={
+              d.real && d.indicadorApi
+                ? "Baixar CSV oficial da API para esta etapa da despesa (com metadados)"
+                : "Baixar a tabela de funções e subfunções em CSV (protótipo)"
+            }
+            onClick={() => {
+              if (d.real && d.indicadorApi) {
+                const url = urlCsvDimensao(dimId, {
+                  ano_inicio: estado.de,
+                  ano_fim: estado.ate,
+                  periodicidade: "anual",
+                  indicador: d.indicadorApi,
+                });
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `observatorio-cfem_${dimId}_${d.indicadorApi}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                return;
+              }
+              onCSV();
+            }}
           >
             CSV
           </button>

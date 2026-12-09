@@ -3,6 +3,7 @@ import type { DadosDimensao, DimensaoId, Grafico, Serie } from "../Types/dimensa
 
 export const IBGE_PARAUAPEBAS = "1505536";
 export const IBGE_CANAA = "1502152";
+export const IBGE_MARABA = "1504208";
 
 /**
  * Filtros enxutos por dimensão para evitar baixar a dimensão inteira (RN-ENT-03).
@@ -18,6 +19,10 @@ export function filtrosApiPorDimensao(dimId: DimensaoId): FiltrosDimensao {
         "preco_cobre",
         "pib_municipal",
         "percentual_investimento_na_despesa",
+        "receita_corrente_bruta",
+        "cota_parte_icms",
+        "investimento_pago",
+        "receita_cfem_declarada",
       ],
     };
   }
@@ -391,6 +396,189 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
     };
   }
 
+  // 6. Peso da CFEM na receita corrente (SICONFI — F22)
+  if (alvo === "receita_cfem_declarada") {
+    const obsCfem = porInd.get("receita_cfem_declarada");
+    const obsRec = porInd.get("receita_corrente_bruta");
+    if (!obsCfem?.length || !obsRec?.length) return g;
+    const anosNum = [...new Set(obsCfem.filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA).map((o) => o.ano))].sort(
+      (a, b) => a - b,
+    );
+    if (!anosNum.length) return g;
+    const calcPct = (munId: string): Array<number | null> => {
+      const cfemVals = seriePorMunicipio(obsCfem, munId, anosNum);
+      const recVals = seriePorMunicipio(obsRec, munId, anosNum);
+      return anosNum.map((_, idx) => {
+        const c = cfemVals[idx];
+        const r = recVals[idx];
+        if (c === null || r === null || r <= 0) return null;
+        return (c / r) * 100;
+      });
+    };
+    const valsP = calcPct(IBGE_PARAUAPEBAS);
+    const valsC = calcPct(IBGE_CANAA);
+    if (!valsP.some((v) => v !== null) && !valsC.some((v) => v !== null)) return g;
+    const { fonte, edicao } = textoFonte(resposta, "receita_cfem_declarada", g.dados.fonte);
+    return {
+      ...g,
+      dados: {
+        ...g.dados,
+        titulo: `Peso da CFEM na receita corrente, ${anosNum[0]}–${anosNum[anosNum.length - 1]}`,
+        sub: "% da receita corrente bruta (CFEM declarada no SICONFI ÷ receita corrente bruta)",
+        fonte,
+        edicaoFonte: edicao,
+        real: true,
+        referenciaPalestra: false,
+        indicadorApi: "receita_cfem_declarada",
+        provisorio: temProvisorio(obsCfem) || temProvisorio(obsRec),
+        rotulos: anosNum.map(String),
+        series: [
+          { nome: "Parauapebas", cor: COR_PARAUAPEBAS, tracejado: false, valores: valsP },
+          { nome: "Canaã dos Carajás", cor: COR_CANAA, tracejado: false, valores: valsC },
+        ],
+        nota: "Calculado a partir da receita de CFEM declarada pelo município (MSC) dividida pela receita corrente bruta (DCA) publicadas no SICONFI. Anos sem ambos os valores permanecem vazios. Método completo disponível no CSV.",
+      },
+    };
+  }
+
+  // 7. Divisão do ICMS repassado aos municípios da RI Carajás (SICONFI — F22)
+  if (alvo === "cota_parte_icms") {
+    const obs = porInd.get("cota_parte_icms");
+    if (!obs?.length) return g;
+    const munObs = obs.filter((o) => o.nivel_territorial === "município" && parseValor(o) !== null);
+    if (!munObs.length) return g;
+    const ultimoAno = Math.max(...munObs.map((o) => o.ano));
+    const doAno = munObs.filter((o) => o.ano === ultimoAno);
+    const totalRI = doAno.reduce((s, o) => s + (parseValor(o) ?? 0), 0);
+    if (totalRI <= 0) return g;
+
+    const somaMun = (id: string) => doAno.filter((o) => o.municipio_id === id).reduce((s, o) => s + (parseValor(o) ?? 0), 0);
+    const vP = somaMun(IBGE_PARAUAPEBAS);
+    const vC = somaMun(IBGE_CANAA);
+    const vM = somaMun(IBGE_MARABA);
+    const vOutros = Math.max(0, totalRI - vP - vC - vM);
+    const outrosCount = doAno.filter(
+      (o) => o.municipio_id !== IBGE_PARAUAPEBAS && o.municipio_id !== IBGE_CANAA && o.municipio_id !== IBGE_MARABA,
+    ).length;
+
+    const { fonte, edicao } = textoFonte(resposta, "cota_parte_icms", g.dados.fonte);
+    return {
+      ...g,
+      dados: {
+        ...g.dados,
+        titulo: `Divisão do ICMS repassado aos municípios da RI Carajás, ${ultimoAno}`,
+        sub: `% do total da cota-parte do ICMS publicado na região (${doAno.length} municípios com DCA)`,
+        fonte,
+        edicaoFonte: edicao,
+        real: true,
+        referenciaPalestra: false,
+        indicadorApi: "cota_parte_icms",
+        provisorio: temProvisorio(doAno),
+        itens: [
+          { nome: "Parauapebas", cor: COR_PARAUAPEBAS, valor: (vP / totalRI) * 100 },
+          { nome: "Canaã dos Carajás", cor: COR_CANAA, valor: (vC / totalRI) * 100 },
+          { nome: "Marabá", cor: "#8a8f96", grupo: null, valor: (vM / totalRI) * 100 },
+          {
+            nome: `Outros ${outrosCount} municípios`,
+            cor: "#a3a29c",
+            grupo: null,
+            valor: (vOutros / totalRI) * 100,
+          },
+        ],
+        nota: `Participação percentual na soma da cota-parte do ICMS declarada na DCA do SICONFI pelos municípios da RI Carajás em ${ultimoAno}. Método completo disponível no CSV.`,
+      },
+    };
+  }
+
+  // 8. Composição das receitas correntes (último ano comum publicado — F22)
+  if (alvo === "receita_corrente_bruta") {
+    const obsRec = porInd.get("receita_corrente_bruta");
+    const obsIcms = porInd.get("cota_parte_icms");
+    const obsCfem = porInd.get("receita_cfem_declarada");
+    if (!obsRec?.length) return g;
+    const anosRec = [...new Set(obsRec.filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA).map((o) => o.ano))].sort(
+      (a, b) => a - b,
+    );
+    if (!anosRec.length) return g;
+    const ultimoAno = anosRec[anosRec.length - 1];
+
+    const montarLinha = (nome: string, munId: string) => {
+      const rec = seriePorMunicipio(obsRec, munId, [ultimoAno])[0];
+      if (rec === null || rec <= 0) return null;
+      const cfem = obsCfem ? (seriePorMunicipio(obsCfem, munId, [ultimoAno])[0] ?? 0) : 0;
+      const icms = obsIcms ? (seriePorMunicipio(obsIcms, munId, [ultimoAno])[0] ?? 0) : 0;
+      const pctCfem = Math.min(100, Math.max(0, (cfem / rec) * 100));
+      const pctIcms = Math.min(100 - pctCfem, Math.max(0, (icms / rec) * 100));
+      const pctOutras = Math.max(0, 100 - pctCfem - pctIcms);
+      return { nome, partes: [pctCfem, pctIcms, pctOutras] };
+    };
+
+    const linhas = [montarLinha("Parauapebas", IBGE_PARAUAPEBAS), montarLinha("Canaã dos Carajás", IBGE_CANAA)].filter(
+      (l): l is { nome: string; partes: number[] } => l !== null,
+    );
+    if (!linhas.length) return g;
+    const { fonte, edicao } = textoFonte(resposta, "receita_corrente_bruta", g.dados.fonte);
+    return {
+      ...g,
+      dados: {
+        ...g.dados,
+        titulo: `Composição das receitas correntes, ${ultimoAno}`,
+        sub: "% da receita corrente bruta (CFEM declarada, cota-parte do ICMS e demais receitas)",
+        fonte,
+        edicaoFonte: edicao,
+        real: true,
+        referenciaPalestra: false,
+        indicadorApi: "receita_corrente_bruta",
+        provisorio: temProvisorio(obsRec),
+        categorias: ["CFEM declarada", "Cota-parte do ICMS", "Outras receitas correntes"],
+        cores: ["#0f8a72", "#b88400", "#8a8f96"],
+        linhas,
+        nota: `Composição calculada a partir dos indicadores publicados no SICONFI para ${ultimoAno} (CFEM declarada, ICMS e receita corrente bruta). Demais receitas (FPM, tributos próprios, SUS/FUNDEB) aparecem agrupadas até sua publicação individual. Método completo disponível no CSV.`,
+      },
+    };
+  }
+
+  // 9. Investimento público pago (SICONFI — F22; per capita aguarda população publicada)
+  if (alvo === "investimento_pago") {
+    const obs = porInd.get("investimento_pago");
+    if (!obs?.length) return g;
+    const munObs = obs.filter((o) => o.nivel_territorial === "município" && parseValor(o) !== null);
+    if (!munObs.length) return g;
+    const ultimoAno = Math.max(...munObs.map((o) => o.ano));
+    const doAno = munObs.filter((o) => o.ano === ultimoAno);
+    const vP = seriePorMunicipio(doAno, IBGE_PARAUAPEBAS, [ultimoAno], 1e6)[0];
+    const vC = seriePorMunicipio(doAno, IBGE_CANAA, [ultimoAno], 1e6)[0];
+    if (vP === null && vC === null) return g;
+
+    const valsRI = doAno.map(parseValor).filter((v): v is number => v !== null);
+    const mediaRI = valsRI.length ? valsRI.reduce((s, x) => s + x, 0) / valsRI.length / 1e6 : null;
+
+    const { fonte, edicao } = textoFonte(resposta, "investimento_pago", g.dados.fonte);
+    return {
+      ...g,
+      dados: {
+        ...g.dados,
+        titulo: `Investimento público pago, ${ultimoAno}`,
+        sub: "R$ milhões no exercício (valores totais; cálculo per capita aguarda população publicada)",
+        fonte,
+        edicaoFonte: edicao,
+        real: true,
+        referenciaPalestra: false,
+        indicadorApi: "investimento_pago",
+        provisorio: temProvisorio(doAno),
+        casas: 1,
+        prefixo: true,
+        unidade: "R$ ",
+        itens: [
+          { nome: "Parauapebas", cor: COR_PARAUAPEBAS, valor: vP },
+          { nome: "Canaã dos Carajás", cor: COR_CANAA, valor: vC },
+          ...(mediaRI !== null ? [{ nome: "Média RI Carajás", cor: COR_RI, valor: mediaRI }] : []),
+        ],
+        nota: `Investimento pago (obras, instalações e equipamentos, grupo 4.4) declarado na DCA do SICONFI em ${ultimoAno}, em R$ milhões. O indicador por habitante será exibido assim que a população estimada for publicada na API. Método completo disponível no CSV.`,
+      },
+    };
+  }
+
   return g;
 }
 
@@ -528,6 +716,66 @@ export function extrairResumoCfemHome(resposta: RespostaDimensao): ResumoCfemHom
     provisorio: temProvisorio(obs),
     versaoDados: resposta.versao_dados,
   };
+}
+
+export interface ResumoHomeSiconfi {
+  receitaCfemDisponivel: boolean;
+  receitaCfemTotal?: number;
+  receitaCfemAnoInicio?: number;
+  receitaCfemAnoFim?: number;
+  despesaDisponivel: boolean;
+  despesaUltimoAno?: number;
+  despesaTotalUltimoAno?: number;
+}
+
+export function extrairResumoHomeSiconfi(
+  respReceita: RespostaDimensao | null,
+  respDespesa: RespostaDimensao | null,
+): ResumoHomeSiconfi {
+  const out: ResumoHomeSiconfi = {
+    receitaCfemDisponivel: false,
+    despesaDisponivel: false,
+  };
+
+  if (respReceita) {
+    const obsRec = respReceita.dados.filter(
+      (o) =>
+        o.indicador === "receita_cfem_declarada" &&
+        (o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA) &&
+        parseValor(o) !== null,
+    );
+    if (obsRec.length) {
+      const anos = [...new Set(obsRec.map((o) => o.ano))].sort((a, b) => a - b);
+      const total = obsRec.reduce((s, o) => s + (parseValor(o) ?? 0), 0);
+      if (total > 0) {
+        out.receitaCfemDisponivel = true;
+        out.receitaCfemTotal = total;
+        out.receitaCfemAnoInicio = anos[0];
+        out.receitaCfemAnoFim = anos[anos.length - 1];
+      }
+    }
+  }
+
+  if (respDespesa) {
+    const obsDesp = respDespesa.dados.filter(
+      (o) =>
+        o.indicador === "despesa_funcao_liquidada" &&
+        (o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA) &&
+        parseValor(o) !== null,
+    );
+    if (obsDesp.length) {
+      const ultimoAno = Math.max(...obsDesp.map((o) => o.ano));
+      const doAno = obsDesp.filter((o) => o.ano === ultimoAno);
+      const total = doAno.reduce((s, o) => s + (parseValor(o) ?? 0), 0);
+      if (total > 0) {
+        out.despesaDisponivel = true;
+        out.despesaUltimoAno = ultimoAno;
+        out.despesaTotalUltimoAno = total;
+      }
+    }
+  }
+
+  return out;
 }
 
 export function formatarReaisAbreviado(valor: number): string {
