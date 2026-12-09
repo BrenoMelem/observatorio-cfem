@@ -318,6 +318,8 @@ def test_medias_dos_grupos_sem_foco_com_zero_e_por_habitante(tmp_path: Path) -> 
         "1970.00"
     )  # (940 + 3000) / 2
     assert all(o.nivel_territorial == "grupo" and o.municipio_id is None for o in medias)
+    # RN-MOD-02: a média não tem edição própria; o número de municípios está em municipios_na_media.
+    assert all(o.edicao_fonte is None and o.municipios_na_media for o in medias)
     grupos = relatorio["grupos"]
     assert isinstance(grupos, dict) and grupos["mineradores_pa"]["2024"]["lista"] == ["1500107", "1505635"]
     fora = relatorio["fora_das_medias"]
