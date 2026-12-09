@@ -739,6 +739,15 @@ export function expMedir(
   medida: MedidaExp,
   etapa: EtapaExp,
 ): number {
+  if (d.valorTotalReais) {
+    const reais = d.valorTotalReais(k, ano, cod, etapa) ?? 0;
+    if (medida === "total") return reais / 1e6;
+    if (medida === "pct") {
+      const soma = (d.funcoes || []).reduce((a, f) => a + (d.valorTotalReais!(k, ano, f.cod, etapa) ?? 0), 0);
+      return soma > 0 ? (reais / soma) * 100 : 0;
+    }
+    return 0;
+  }
   const valorFn = d.valor!;
   const pc = valorFn(k, ano, cod, etapa);
   if (medida === "pc") return pc;
