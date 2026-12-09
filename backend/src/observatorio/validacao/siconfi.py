@@ -312,7 +312,7 @@ class _Media:
             natureza_valor="ausente" if valor is None else "zero real" if valor == 0 else "informado",
             estado_validacao=_estado(self.ano, self.lote),
             fonte="SICONFI, MSC e DCA dos municípios do grupo (média; conferência informativa: DCA Anexos I-C e I-E)",
-            edicao_fonte=f"média de {self.n} município(s)",
+            edicao_fonte=None,  # média de vários municípios: o número está em municipios_na_media
             atualizado_em=self.lote.coletado_em,
             versao_tratamento="1.1.0",
             categoria=categoria,
@@ -686,6 +686,7 @@ def _observacao_percentual(
     grupo: str | None = None,
     n: int | None = None,
     conferencia: str | None = None,
+    edicao: str | None = None,
 ) -> Observacao:
     aviso = None
     if nivel == "grupo" and n is not None and n < MINIMO_REPRESENTATIVO:
@@ -703,7 +704,7 @@ def _observacao_percentual(
         natureza_valor="zero real" if valor == 0 else "informado",
         estado_validacao="validado",
         fonte=FONTE_PERCENTUAL if nivel == "município" else f"{FONTE_PERCENTUAL}; razão das médias",
-        edicao_fonte=None if n is None else f"média de {n} município(s)",
+        edicao_fonte=edicao,
         atualizado_em=lote.coletado_em,
         versao_tratamento="1.0.0",
         conferencia=conferencia,
@@ -724,16 +725,22 @@ def percentual_investimento(
     (razão das médias), com o número de municípios e o aviso abaixo de 5.
     """
     pares = {**lote.investimento_brasil, **lote.investimento_despesa}
-    marcas = {
-        (o.municipio_id, o.ano): o.conferencia for o in receitas if o.indicador == INDICADOR_INVESTIMENTO
-    }
+    investimentos = [o for o in receitas if o.indicador == INDICADOR_INVESTIMENTO]
+    marcas = {(o.municipio_id, o.ano): o.conferencia for o in investimentos}
+    edicoes = {(o.municipio_id, o.ano): o.edicao_fonte for o in investimentos if o.edicao_fonte}
     saida: list[Observacao] = []
     ri_incompleta: list[int] = []
     for (codigo, ano), (investimento, despesa) in sorted(lote.investimento_despesa.items()):
         if codigo in MUNICIPIOS and (valor := percentual(investimento, despesa)) is not None:
             saida.append(
                 _observacao_percentual(
-                    lote, ano, valor, "município", codigo, conferencia=marcas.get((codigo, ano))
+                    lote,
+                    ano,
+                    valor,
+                    "município",
+                    codigo,
+                    conferencia=marcas.get((codigo, ano)),
+                    edicao=edicoes.get((codigo, ano)),
                 )
             )
     for ano in sorted({a for c, a in lote.investimento_despesa if c in MUNICIPIOS}):
@@ -744,7 +751,9 @@ def percentual_investimento(
         soma_inv = sum((par[0] for par in da_ri if par), ZERO)
         soma_desp = sum((par[1] for par in da_ri if par), ZERO)
         if (valor := percentual(soma_inv, soma_desp)) is not None:
-            saida.append(_observacao_percentual(lote, ano, valor, "RI"))
+            da_ri_edicoes = [e for c in MUNICIPIOS if (e := edicoes.get((c, ano)))]
+            mais_recente = max(da_ri_edicoes, key=lambda e: e.rsplit(" ", 1)[-1], default=None)
+            saida.append(_observacao_percentual(lote, ano, valor, "RI", edicao=mais_recente))
     membros: dict[tuple[str, int], list[str]] = {}
     for grupo, por_ano in grupos.items():
         if not isinstance(por_ano, dict):

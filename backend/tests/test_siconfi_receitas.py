@@ -197,6 +197,8 @@ def test_investimento_como_proporcao_da_despesa_amostra_real(tmp_path: Path) -> 
     municipio = next(o for o in percentuais if o.nivel_territorial == "município")
     assert (municipio.municipio_id, municipio.ano, municipio.valor) == (ENTE, ANO, Decimal("17.19"))
     assert municipio.unidade == "%" and municipio.conferencia == "conferido"
+    # RN-MOD-02: a edição é a da DCA do investimento, e não o número de municípios das médias.
+    assert municipio.edicao_fonte is not None and municipio.edicao_fonte.startswith("DCA ")
     # Só Piçarra tem a DCA I-D na API falsa: a RI fica de fora no ano, e as médias têm 1 município, com aviso.
     relatorio = resultado.relatorio["receitas"]
     assert isinstance(relatorio, dict)
@@ -204,6 +206,7 @@ def test_investimento_como_proporcao_da_despesa_amostra_real(tmp_path: Path) -> 
     grupos = {o.grupo: o for o in percentuais if o.nivel_territorial == "grupo"}
     assert {"municipios_pa", "mineradores_pa"} <= grupos.keys() and "municipios_br" not in grupos
     assert grupos["municipios_pa"].municipios_na_media == 1 and grupos["municipios_pa"].aviso
+    assert all(o.edicao_fonte is None for o in grupos.values())
 
 
 def test_ri_soma_sobre_soma_e_grupos_pela_razao_das_medias(tmp_path: Path) -> None:
