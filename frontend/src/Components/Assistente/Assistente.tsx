@@ -42,13 +42,89 @@ interface Geo {
   h: number;
 }
 
+const TAGS_PERMITIDAS = new Set([
+  "b",
+  "strong",
+  "i",
+  "em",
+  "u",
+  "br",
+  "p",
+  "ul",
+  "ol",
+  "li",
+  "div",
+  "span",
+  "small",
+  "button",
+  "a",
+  "code",
+]);
+
+const ATRIBUTOS_PERMITIDOS = new Set([
+  "class",
+  "type",
+  "href",
+  "title",
+  "aria-label",
+  "data-pergunta",
+  "data-ir",
+  "data-levar",
+  "data-dica",
+  "data-tema",
+  "data-i",
+]);
+
+function sanitizarHtmlAssistente(html: string): string {
+  if (!html || typeof DOMParser === "undefined") return html;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const limparNo = (no: Node): void => {
+    for (const filho of Array.from(no.childNodes)) {
+      if (filho.nodeType === Node.ELEMENT_NODE) {
+        const el = filho as Element;
+        const tag = el.tagName.toLowerCase();
+        if (!TAGS_PERMITIDAS.has(tag)) {
+          el.remove();
+          continue;
+        }
+        for (const attr of Array.from(el.attributes)) {
+          const nome = attr.name.toLowerCase();
+          if (!ATRIBUTOS_PERMITIDOS.has(nome)) {
+            el.removeAttribute(attr.name);
+            continue;
+          }
+          if (nome === "href") {
+            const val = attr.value.trim();
+            if (!/^(\/|#|https?:\/\/)/i.test(val)) {
+              el.removeAttribute("href");
+            }
+          }
+        }
+        limparNo(el);
+      } else if (filho.nodeType !== Node.TEXT_NODE) {
+        filho.remove();
+      }
+    }
+  };
+  limparNo(doc.body);
+  return doc.body.innerHTML;
+}
+
 function lerMemoria(): MemoriaAssistente {
   const padrao: MemoriaAssistente = { aberto: false, expandido: false, msgs: [], ultimo: null };
   try {
     const raw = sessionStorage.getItem(CHAVE);
     if (!raw) return padrao;
     const parsed = JSON.parse(raw) as Partial<MemoriaAssistente>;
-    return { ...padrao, ...parsed, msgs: Array.isArray(parsed.msgs) ? parsed.msgs : [] };
+    const msgs = Array.isArray(parsed.msgs)
+      ? parsed.msgs
+          .filter((m) => m && (m.p === "u" || m.p === "a"))
+          .map((m) => ({
+            ...m,
+            h: typeof m.h === "string" ? sanitizarHtmlAssistente(m.h) : m.h,
+          }))
+      : [];
+    return { ...padrao, ...parsed, msgs };
   } catch {
     return padrao;
   }
@@ -657,7 +733,7 @@ export function AssistenteProvider({ api, children }: AssistenteProviderProps) {
             <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
             <circle cx="12" cy="12" r="3" />
           </svg>
-          <span dangerouslySetInnerHTML={{ __html: ctxHtml }} />
+          <span dangerouslySetInnerHTML={{ __html: sanitizarHtmlAssistente(ctxHtml) }} />
         </div>
 
         <div
@@ -667,7 +743,7 @@ export function AssistenteProvider({ api, children }: AssistenteProviderProps) {
           aria-live="polite"
           aria-label="Conversa"
           onClick={onCliqueMsgs}
-          dangerouslySetInnerHTML={{ __html: msgsHtml }}
+          dangerouslySetInnerHTML={{ __html: sanitizarHtmlAssistente(msgsHtml) }}
         />
 
         <div className="ast-sugestoes" aria-label="Sugestões de perguntas">
