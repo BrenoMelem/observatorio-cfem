@@ -75,6 +75,8 @@ export interface DadosGrafico {
   titulo: string;
   sub?: string;
   fonte: string;
+  /** Indicador da API que alimenta este gráfico (declaração explícita no protótipo — F21 / RN-ENT-01). */
+  indicadorAlvo?: string;
   /** Verdadeiro somente quando a série foi alimentada pela API publicada (RN-ENT-01 / F3). */
   real?: boolean;
   /** Identificador do indicador na API quando o gráfico usa dados reais publicados (RN-ENT-03 / F5). */

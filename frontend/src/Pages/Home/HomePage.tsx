@@ -722,7 +722,7 @@ export function HomePage() {
                 </span>
                 <p>
                   {resumoCfem.disponivel && resumoCfem.anoInicio && resumoCfem.anoFim
-                    ? `Parauapebas e Canaã, ${resumoCfem.anoInicio} a ${resumoCfem.anoFim} · Agência Nacional de Mineração`
+                    ? `Parauapebas e Canaã · soma nominal dos anos fechados de ${resumoCfem.anoInicio} a ${resumoCfem.anoFim} · Agência Nacional de Mineração`
                     : "Parauapebas e Canaã · dados validados via API da camada publicada (ANM)"}
                 </p>
                 <Link to="/dimensao-economica?tema=precos">Ver a arrecadação →</Link>
@@ -739,9 +739,15 @@ export function HomePage() {
                 <span className="valor">
                   {resumoCfem.disponivel && resumoCfem.cotaEstimada60 !== undefined
                     ? formatarReaisAbreviado(resumoCfem.cotaEstimada60)
-                    : "60% da CFEM"}
+                    : "65% / 60% da CFEM"}
                 </span>
-                <p>60% do arrecadado · estimativa pela regra de distribuição da ANM</p>
+                <p>
+                  {resumoCfem.disponivel && resumoCfem.anoInicio && resumoCfem.anoFim
+                    ? resumoCfem.anoInicio <= 2017
+                      ? `65% até 2017 e 60% desde 2018 (${resumoCfem.anoInicio}–${resumoCfem.anoFim}) · estimativa pela regra legal`
+                      : `60% do arrecadado (${resumoCfem.anoInicio}–${resumoCfem.anoFim}) · estimativa pela regra vigente desde 2018`
+                    : "65% até 2017 e 60% a partir de 2018 · estimativa pela regra legal de repartição da CFEM"}
+                </p>
                 <Link to="/dimensao-economica?tema=financas">Ver a distribuição →</Link>
               </li>
               <li className="degrau revelar">

@@ -39,7 +39,7 @@ export function dadosSocial() {
 
     const secoes = [
       { id: 'populacao', titulo: 'Dinâmica populacional', pergunta: 'Quanto e como as cidades cresceram com a mineração? (Censo 2022)', graficos: [
-        G('linhas', REAL(['P', 'C', 'RIm'], { titulo: 'Evolução da população, 2000–2025', sub: 'Mil habitantes', fonte: 'IBGE, Censos e estimativas', casas: 1, unidade: ' mil',
+        G('linhas', REAL(['P', 'C', 'RIm'], { indicadorAlvo: 'populacao_estimada', titulo: 'Evolução da população, 2000–2025', sub: 'Mil habitantes', fonte: 'IBGE, Censos e estimativas', casas: 1, unidade: ' mil',
           rotulos: anos(2000, 2025), series: RL(['P', 'C', 'RIm'], [[71.6, 75.5, 78.3, 81.4, 88.5, 91.6, 95.2, 133.3, 145.3, 152.8, 153.9, 160.2, 166.3, 176.6, 183.4, 189.9, 196.3, 202.4, 202.9, 208.3, 213.6, 218.8, 266.4, null, null, 305.8], [10.9, 11.4, 11.8, 12.2, 13.0, 13.4, 13.9, 23.8, 26.1, 27.7, 26.7, 27.9, 29.1, 31.1, 32.4, 33.6, 34.9, 36.0, 36.0, 37.1, 38.1, 39.1, 77.1, null, null, 89.5], [33.4, 34.4, 35.3, 36.2, 38.2, 39.1, 40.1, 41.5, 43.3, 44.3, 47.4, 48.5, 49.5, 51.3, 52.4, 53.5, 54.6, 55.6, 56.2, 57.1, 58.0, 58.9, 63.5, null, null, 70.3]]) },
           'Até 2021 e em 2025 são estimativas do IBGE; 2022 é o Censo, por isso o salto de Canaã. A fonte não traz 2023 e 2024.'), true),
         G('barrasH', REAL(['P', 'C', 'RI'], { titulo: 'Crescimento médio anual da população, 2010–2022', sub: '% ao ano', fonte: 'IBGE', casas: 1, unidade: '%',
