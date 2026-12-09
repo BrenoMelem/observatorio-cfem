@@ -1,6 +1,7 @@
 # Plano de implantação: desempenho da API do produto
 
-**Status:** plano de trabalho para o mantenedor (responsável pela API), escrito em 09/12/2026; não altera ADR nem regra de negócio. As decisões D1 a D3, abaixo, são do mantenedor.
+**Status:** plano de trabalho para o mantenedor (responsável pela API), escrito em 09/12/2026; não altera ADR nem regra de negócio. As decisões D1 a D3, abaixo, são do mantenedor. Os itens são decididos um a um; a situação de cada um fica na seção da etapa.
+**Situação em 09/12/2026:** etapa 1 decidida e implementada (leitura em segundo plano); etapas 2 a 5 e D1 a D3 em aberto.
 **Diagnóstico:** [registro de 09/12/2026](../registros/desempenho-api-2026-12-09.md). A primeira requisição após iniciar a API leva ~11 a 13 s; três em paralelo, ~45 s cada; as seguintes, 120 a 190 ms cada.
 **Front-end:** o que cabe à pessoa do front-end (guardar respostas no `api.ts`) está em F25 de [pendencias-implementacao-adr-019.md](pendencias-implementacao-adr-019.md).
 
@@ -22,9 +23,10 @@ Sem mudar o contrato da API (OpenAPI), as respostas nem as garantias de RN-ENT-0
 Resolve as causas 1 e 2 do diagnóstico para quem abre o portal.
 
 - **Trava:** um `threading.Lock` em `_observacoes_da_versao` (`api/services/dimensoes.py`), com conferência dupla: quem chega enquanto outra thread lê espera e reaproveita a leitura, em vez de ler o pacote de novo. A trava é de thread, e não do `asyncio`, porque as rotas são funções síncronas, que o FastAPI roda num pool de threads.
-- **Pré-carga:** um `lifespan` em `api/main.py` chama `ler_pacote()` ao iniciar. Se o pacote for inválido (`PublicacaoInvalida`), a API sobe assim mesmo e `/saude` continua informando `publicacao_invalida`, como hoje; o erro vai para o log.
-- **Efeito colateral:** o processo leva ~11 s para iniciar (~5 s com a etapa 3). O deploy deve esperar `/saude` responder antes de mandar tráfego; com `--reload`, cada recarga paga esse tempo, mas na partida, e não na primeira requisição.
-- **Testes** (citando RN-ENT-01 e RN-VPU-01): (a) 8 threads chamam `ler_pacote` ao mesmo tempo, com `indicadores_publicados` substituído por uma versão que conta as chamadas e demora, e a leitura acontece uma vez; (b) o `TestClient` usado como gerenciador de contexto dispara a pré-carga; (c) pacote inválido na partida não impede a API de subir, e `/saude` responde `publicacao_invalida`.
+- **Leitura na partida, em segundo plano (decisão do mantenedor de 09/12/2026):** o `lifespan` de `api/main.py` começa a ler o pacote numa thread e a API aceita conexões na hora. Quem chega durante a leitura, inclusive `/saude`, espera a trava e usa a mesma leitura; assim, `/saude` só responde "pronto" com o pacote lido. Pacote inválido (`PublicacaoInvalida`) vai para o log, e `/saude` continua informando `publicacao_invalida`. Opção descartada: ler na partida com a API esperando a leitura terminar. Com um contêiner só e nada na frente da API (o ambiente do ADR-015 até haver a AWS), quem abrisse o portal durante a leitura veria erro; com a leitura em segundo plano, a pessoa espera e recebe os dados. Com balanceador, as duas funcionam, e a leitura em segundo plano prepara a D3.
+- **Para o ADR da hospedagem de produção:** a verificação de saúde do serviço (balanceador ou orquestrador) deve usar `/saude` com tempo limite maior que a leitura do pacote (~5 a 13 s em 09/12/2026, com 155 mil observações), senão o contêiner novo é dado como doente enquanto lê.
+- **Testes** (`backend/tests/test_carga_do_pacote.py`, citando RN-ENT-01 e RN-VPU-01): (a) 8 threads chamam `ler_pacote` ao mesmo tempo, com a leitura dos parquets trocada por uma que conta as chamadas e demora, e a leitura acontece uma vez; (b) com uma leitura de 1 s, a API sobe antes de ela terminar, e `/saude` espera e responde "pronto" sem ler de novo; (c) pacote inválido na partida não impede a API de subir, e `/saude` responde `publicacao_invalida`.
+- **Situação:** feito em 09/12/2026. Com o pacote real, as 2 consultas da Home logo após a partida caíram de ~9,2 s para ~4,4 s; as consultas com o pacote lido ficaram em ~70 ms, sem mudança, porque esse custo é da etapa 2 ([registro](../registros/desempenho-api-etapa-1-2026-12-09.md)).
 
 ### Etapa 2: guardar o `Pacote` montado, por versão
 
@@ -70,14 +72,16 @@ Cada PR sai da `develop` e volta para ela, com o CI do backend verde.
 
 ## Como medir
 
-Antes e depois de cada PR, com o mesmo pacote do diagnóstico:
+Antes e depois de cada PR, com o mesmo pacote do diagnóstico, usando as consultas que o portal faz. A dimensão econômica sem filtro devolve ~109 MB e leva ~4 s mesmo com o pacote lido (medido em 09/12/2026): não serve de medida do portal, que pede só os indicadores de que precisa (~989 KB na página econômica).
 
 ```
-OBS_PUBLICADO_DIR=output/observatorio/publicado uv run --project backend uvicorn observatorio.api.main:app
-# em outro terminal, logo que a API aceitar conexões:
-for i in 1 2 3; do curl -s -o /dev/null -w "%{time_total}\n" http://127.0.0.1:8000/api/v1/dimensoes/economica & done; wait
+OBS_PUBLICADO_DIR=output/observatorio/publicado uv run --project backend uvicorn observatorio.api.main:app &
+B=http://127.0.0.1:8000/api/v1/dimensoes/economica
+# logo que a API aceitar conexões: as 2 consultas da Home, em paralelo
+curl -s -o /dev/null -w "%{time_total}\n" "$B?periodicidade=anual&indicador=cfem_arrecadada&indicador=receita_cfem_declarada" & a=$!
+curl -s -o /dev/null -w "%{time_total}\n" "$B?periodicidade=anual&indicador=despesa_funcao_liquidada&categoria=total" & b=$!
+wait $a $b   # esperar só as consultas: um `wait` sem argumento esperaria também a API
 curl -s -o /dev/null -w "%{time_total}\n" http://127.0.0.1:8000/saude
-curl -s -o /dev/null -H "Accept-Encoding: gzip" -w "%{size_download}\n" http://127.0.0.1:8000/api/v1/dimensoes/economica
 ```
 
 O resultado de cada medição vai para um registro novo em `docs/registros/`, sem alterar o de 09/12/2026.

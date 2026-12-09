@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import threading
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -193,14 +194,27 @@ _LIDOS: dict[tuple[Path, str], list[Observacao]] = {}
 """Observações já lidas, por pasta e conteúdo do ponteiro. A versão é imutável e os hashes são conferidos a cada
 requisição em `resolver_pacote`; por isso a mesma chave dá os mesmos arquivos e a releitura dos parquets é dispensável."""
 
+_TRAVA_LEITURA = threading.Lock()
+"""As rotas são síncronas e rodam em threads: sem a trava, requisições simultâneas com a memória vazia leriam
+o pacote inteiro cada uma, disputando o mesmo processo (diagnóstico de 09/12/2026)."""
+
 
 def _observacoes_da_versao(pasta: Path, descricao: DescricaoPacote) -> list[Observacao]:
-    """RN-VPU-01: só reaproveita a leitura de uma versão cujos hashes acabaram de ser conferidos."""
+    """RN-VPU-01, RN-ENT-01: só reaproveita a leitura de uma versão cujos hashes acabaram de ser conferidos.
+
+    A leitura de uma versão acontece uma vez: quem chega enquanto outra thread lê espera e usa o mesmo resultado.
+    """
     chave = (pasta.resolve(), descricao.model_dump_json())
-    if chave not in _LIDOS:
-        _LIDOS.clear()  # só a versão em vigor fica na memória
-        _LIDOS[chave] = indicadores_publicados(pasta, descricao)
-    return _LIDOS[chave]
+    lidas = _LIDOS.get(chave)
+    if lidas is not None:
+        return lidas
+    with _TRAVA_LEITURA:
+        lidas = _LIDOS.get(chave)  # outra thread pode ter lido enquanto esta esperava
+        if lidas is None:
+            _LIDOS.clear()  # só a versão em vigor fica na memória
+            lidas = indicadores_publicados(pasta, descricao)
+            _LIDOS[chave] = lidas
+        return lidas
 
 
 def ler_pacote(pasta: Path | None = None) -> Pacote:
