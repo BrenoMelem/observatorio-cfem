@@ -1,0 +1,25 @@
+# Conferência de fontes da dinâmica econômica — 09/12/2026
+
+Este registro documenta evidência e a decisão do mantenedor de 09/12/2026. Não altera as regras de negócio.
+
+## PIB municipal, do Pará e do Brasil
+
+O pacote publicado na [release `pacote-2026-12-08-1413`](https://github.com/BrenoMelem/observatorio-cfem/releases/tag/pacote-2026-12-08-1413) contém `pib_municipal`: 168 observações, uma para cada um dos 12 municípios da RI Carajás e cada ano de 2010 a 2023, em mil reais nominais. A origem registrada é o SIDRA 5938, variável 37.
+
+A mesma variável e unidade estão disponíveis para [Pará](https://apisidra.ibge.gov.br/values/t/5938/n3/15/v/37/p/2010-2023?formato=json) e [Brasil](https://apisidra.ibge.gov.br/values/t/5938/n1/all/v/37/p/2010-2023?formato=json), 14 valores anuais em cada série. Exemplos de 2023: Pará, 254.546.511 mil reais; Brasil, 10.943.345.439 mil reais. A participação da RI no PIB de cada território (RN-IND-09) deve usar a soma dos 12 municípios do mesmo ano e o denominador correspondente. O modelo/API atual só representa município, RI, global e grupo; UF e Brasil precisam de contrato territorial próprio antes de publicar essas séries.
+
+O `vab_industria` do pacote também tem 168 observações, mas a variável 517 do SIDRA é **indústria total**. Não identifica indústria extrativa separadamente. O gráfico do protótipo que nomeia “Indústria extrativa” não pode ser alimentado por esse indicador sem nova decisão de fonte e método.
+
+## População e PIB per capita
+
+A [tabela SIDRA 6579, variável 9324, para os 12 municípios](https://apisidra.ibge.gov.br/values/t/6579/n6/1501576,1501758,1502152,1502772,1502954,1504208,1505494,1505536,1505635,1507151,1507458,1507508/v/9324/p/2010-2023?formato=json) tem 11 anos por município no intervalo 2010–2023: 2011–2021. Faltam 2010, 2022 e 2023. O IBGE [retirou 2022 do calendário de estimativas](https://www.ibge.gov.br/estatisticas/sociais/populacao/9103-estimativas-de-populacao.html) por causa do Censo e [não divulgou estimativa municipal para 2023](https://www.ibge.gov.br/comunicados/37510-conforme-previsto-em-lei-especifica-as-estimativas-das-populacoes-municipais-devem-ser-divulgadas-ate-31-de-agosto-do-ano-corrente). A [relação municipal de 2023](https://www.ibge.gov.br/estatisticas/sociais/populacao/37734-relacao-da-populacao-dos-municipios-para-publicacao-no-tcu.html) tem referência em 01/07/2022 e ajustes territoriais, não é estimativa de 2023.
+
+O [IBGE oferece PIB per capita já calculado na base do PIB dos Municípios 2010–2023](https://www.ibge.gov.br/estatisticas/economicas/contas-nacionais/9088-produto-interno-bruto-dos-municipios.html). As [notas técnicas da edição 2022–2023](https://biblioteca.ibge.gov.br/visualizacao/livros/liv102250_notas_tecnicas.pdf) explicam a quebra: estimativas nos anos anteriores, Censo 2022 na primeira apuração e, em 2023, a relação censitária ajustada a mudanças de limites. O [arquivo TXT oficial](https://ftp.ibge.gov.br/Pib_Municipios/2022_2023/base/base_de_dados_2010_2023_txt.zip) foi lido em 09/12/2026: contém os 12 códigos em todos os 14 anos (168 linhas). Para 2023, PIB per capita de Parauapebas = R$ 98.646,44 e de Canaã = R$ 215.643,17. O [layout do arquivo](https://ftp.ibge.gov.br/Pib_Municipios/2022_2023/base/base_de_dados_2010_2023_txt.zip) fornece PIB e PIB per capita, mas **não** uma coluna de população; não se deve anunciar o denominador inferido por divisão como população oficial publicada. **Decisão do mantenedor em 09/12/2026:** usar o valor oficial de PIB per capita de 2023 com ressalva explícita sobre a referência populacional de 2022. Publicar com edição e método por ponto (RN-MOD-13 e RN-MOD-17), sem rotular a relação censitária como população estimada de 2023. A publicação da série própria de população ainda exige os arquivos oficiais de estimativa e Censo/relação, com a data de referência de cada ano.
+
+## Pacote SICONFI e lacunas do explorador
+
+Na mesma release, as despesas por função têm cobertura distinta por etapa e município. Para Parauapebas: liquidada em 2018, 2019, 2021–2023; empenhada em 2018, 2021–2023; paga em 2019–2025. Para Canaã: liquidada e empenhada em 2018, 2021–2024; paga em 2019, 2021–2023 e 2025. Há anos em que só um dos dois municípios tem dado; as outras três comparações do protótipo não existem nesse conjunto de consultas. A ausência de uma observação não equivale a despesa zero (RN-MOD-10). O pacote traz categoria `total` para a despesa por função, que serve de denominador para a participação percentual.
+
+## Outras fontes sugeridas
+
+O [diretório CFEM da ANM](https://dadosabertos.anm.gov.br/CFEM/) publica os CSVs de arrecadação e distribuição; consultado em 09/12/2026. O [Painel Royalties do TCMPA](https://www.tcmpa.tc.br/raio-x-dos-municipios/painel-royalties/) apresenta visualizações de receita e despesa em Power BI. Ele é referência de comparação e investigação; antes de trocar a fonte primária ANM/SICONFI por dados do painel, é preciso verificar definições, filtros, período e possibilidade de extração e registrar decisão de fonte.

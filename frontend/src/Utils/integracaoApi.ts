@@ -4,6 +4,10 @@ import type { DadosDimensao, DimensaoId, Grafico, Serie } from "../Types/dimensa
 export const IBGE_PARAUAPEBAS = "1505536";
 export const IBGE_CANAA = "1502152";
 export const IBGE_MARABA = "1504208";
+const MUNICIPIOS_RI = [
+  "1501576", "1501758", IBGE_CANAA, "1502772", "1502954", IBGE_MARABA,
+  "1505494", IBGE_PARAUAPEBAS, "1505635", "1507151", "1507458", "1507508",
+] as const;
 
 /**
  * Filtros enxutos por dimensão para evitar baixar a dimensão inteira (RN-ENT-03).
@@ -311,6 +315,35 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
     };
   }
 
+  // Participação no PIB regional: exige os 12 municípios em cada ano (RN-IND-09, RN-MOD-18).
+  if (alvo === "participacao_pib_ri") {
+    const obs = porInd.get("pib_municipal");
+    if (!obs?.length) return g;
+    const anosNum = [...new Set(obs.map((o) => o.ano))].sort((a, b) => a - b);
+    const valores = (municipioId: string): Array<number | null> => anosNum.map((ano) => {
+      const doAno = obs.filter((o) => o.ano === ano && o.nivel_territorial === "município");
+      const porMunicipio = new Map(doAno.map((o) => [o.municipio_id, parseValor(o)]));
+      if (MUNICIPIOS_RI.some((id) => porMunicipio.get(id) === null || !porMunicipio.has(id))) return null;
+      const total = MUNICIPIOS_RI.reduce((s, id) => s + (porMunicipio.get(id) ?? 0), 0);
+      const valor = porMunicipio.get(municipioId);
+      return total > 0 && valor !== null && valor !== undefined ? valor / total * 100 : null;
+    });
+    const valsP = valores(IBGE_PARAUAPEBAS);
+    const valsC = valores(IBGE_CANAA);
+    if (!valsP.some((v) => v !== null) && !valsC.some((v) => v !== null)) return g;
+    const { fonte, edicao } = textoFonte(resposta, "pib_municipal", g.dados.fonte);
+    return { ...g, dados: { ...g.dados,
+      titulo: `Participação no PIB da RI Carajás, ${anosNum[0]}–${anosNum[anosNum.length - 1]}`,
+      fonte, edicaoFonte: edicao, real: true, referenciaPalestra: false,
+      indicadorApi: "pib_municipal", rotulos: anosNum.map(String),
+      series: [
+        { nome: "Parauapebas", cor: COR_PARAUAPEBAS, valores: valsP },
+        { nome: "Canaã dos Carajás", cor: COR_CANAA, valores: valsC },
+      ],
+      nota: "Participação de cada município na soma do PIB dos 12 municípios da RI Carajás, em mil reais nominais. O ano sem os 12 valores publicados permanece vazio. Método completo disponível no CSV.",
+    } };
+  }
+
   // 5. Investimentos como % da despesa total (SICONFI) — F20: inclui RI Carajás e médias de grupo + nota amigável
   if (alvo === "percentual_investimento_na_despesa") {
     const obs = porInd.get("percentual_investimento_na_despesa");
@@ -447,7 +480,13 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
     if (!obs?.length) return g;
     const munObs = obs.filter((o) => o.nivel_territorial === "município" && parseValor(o) !== null);
     if (!munObs.length) return g;
-    const ultimoAno = Math.max(...munObs.map((o) => o.ano));
+    const anosIcms = [...new Set(munObs.map((o) => o.ano))].sort((a, b) => b - a);
+    const ultimoAno = anosIcms.find((ano) =>
+      [IBGE_PARAUAPEBAS, IBGE_CANAA, IBGE_MARABA].every((id) =>
+        munObs.some((o) => o.ano === ano && o.municipio_id === id),
+      ),
+    );
+    if (ultimoAno === undefined) return g;
     const doAno = munObs.filter((o) => o.ano === ultimoAno);
     const totalRI = doAno.reduce((s, o) => s + (parseValor(o) ?? 0), 0);
     if (totalRI <= 0) return g;
@@ -496,20 +535,26 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
     const obsIcms = porInd.get("cota_parte_icms");
     const obsCfem = porInd.get("receita_cfem_declarada");
     if (!obsRec?.length) return g;
-    const anosRec = [...new Set(obsRec.filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA).map((o) => o.ano))].sort(
-      (a, b) => a - b,
+    if (!obsIcms?.length || !obsCfem?.length) return g;
+    const anosRec = [...new Set(obsRec.map((o) => o.ano))].sort((a, b) => b - a);
+    const ultimoAno = anosRec.find((ano) =>
+      [IBGE_PARAUAPEBAS, IBGE_CANAA].every((id) =>
+        [obsRec, obsCfem, obsIcms].every((lista) =>
+          lista.some((o) => o.ano === ano && o.municipio_id === id && parseValor(o) !== null),
+        ),
+      ),
     );
-    if (!anosRec.length) return g;
-    const ultimoAno = anosRec[anosRec.length - 1];
+    if (ultimoAno === undefined) return g;
 
     const montarLinha = (nome: string, munId: string) => {
       const rec = seriePorMunicipio(obsRec, munId, [ultimoAno])[0];
       if (rec === null || rec <= 0) return null;
-      const cfem = obsCfem ? (seriePorMunicipio(obsCfem, munId, [ultimoAno])[0] ?? 0) : 0;
-      const icms = obsIcms ? (seriePorMunicipio(obsIcms, munId, [ultimoAno])[0] ?? 0) : 0;
-      const pctCfem = Math.min(100, Math.max(0, (cfem / rec) * 100));
-      const pctIcms = Math.min(100 - pctCfem, Math.max(0, (icms / rec) * 100));
-      const pctOutras = Math.max(0, 100 - pctCfem - pctIcms);
+      const cfem = seriePorMunicipio(obsCfem, munId, [ultimoAno])[0];
+      const icms = seriePorMunicipio(obsIcms, munId, [ultimoAno])[0];
+      if (cfem === null || icms === null || cfem < 0 || icms < 0 || cfem + icms > rec) return null;
+      const pctCfem = (cfem / rec) * 100;
+      const pctIcms = (icms / rec) * 100;
+      const pctOutras = 100 - pctCfem - pctIcms;
       return { nome, partes: [pctCfem, pctIcms, pctOutras] };
     };
 

@@ -124,6 +124,7 @@ export interface DadosGrafico {
   // explorador da despesa
   funcoes?: FuncaoDespesa[];
   anos?: number[];
+  anoPadrao?: number;
   pop?: number[][];
   valor?: (k: number, ano: number, cod: string, etapa: string) => number;
   /** Quando preenchido pela API SICONFI, fornece valores totais em R$ nominais (F22). */

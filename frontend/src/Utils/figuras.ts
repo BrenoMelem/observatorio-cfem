@@ -720,6 +720,10 @@ export const ATALHOS: Record<string, [string, string]> = {
 export const ativosK = (SER: SerieDef[], ativos: boolean[]): number[] =>
   SER.map((_, k) => k).filter((k) => ativos[k]);
 
+/** O pacote SICONFI do explorador traz só Parauapebas e Canaã (RN-MOD-10). */
+export const ativosDisponiveisExplorador = (d: DadosGrafico, ativos: boolean[]): boolean[] =>
+  d.valorTotalReais ? ativos.map((ativo, k) => ativo && k < 2) : ativos;
+
 export const expFuncao = (d: DadosGrafico, cod: string): FuncaoDespesa | undefined =>
   (d.funcoes || []).find((f) => f.cod === cod || f.subs.some((s) => s.cod === cod));
 
@@ -738,15 +742,16 @@ export function expMedir(
   cod: string,
   medida: MedidaExp,
   etapa: EtapaExp,
-): number {
+): number | null {
   if (d.valorTotalReais) {
-    const reais = d.valorTotalReais(k, ano, cod, etapa) ?? 0;
+    const reais = d.valorTotalReais(k, ano, cod, etapa);
+    if (reais === null || medida === "pc") return null;
     if (medida === "total") return reais / 1e6;
     if (medida === "pct") {
-      const soma = (d.funcoes || []).reduce((a, f) => a + (d.valorTotalReais!(k, ano, f.cod, etapa) ?? 0), 0);
-      return soma > 0 ? (reais / soma) * 100 : 0;
+      const total = d.valorTotalReais(k, ano, "total", etapa);
+      return total !== null && total > 0 ? (reais / total) * 100 : null;
     }
-    return 0;
+    return null;
   }
   const valorFn = d.valor!;
   const pc = valorFn(k, ano, cod, etapa);
@@ -771,10 +776,17 @@ export function expLinhas(d: DadosGrafico, SER: SerieDef[], ativos: boolean[], e
   const b = semAcento(exp.busca.trim());
   const ks = ativosK(SER, ativos);
   const kOrd = exp.ordem.k === -1 ? -1 : ks.includes(exp.ordem.k) ? exp.ordem.k : ks[0];
-  const val = (cod: string) =>
-    kOrd === undefined || kOrd === -1 ? 0 : expMedir(d, kOrd, exp.ano, cod, exp.medida, exp.etapa);
-  const ord = (a: { cod: string }, c: { cod: string }) =>
-    kOrd === -1 ? a.cod.localeCompare(c.cod) * (exp.ordem.desc ? -1 : 1) : (val(c.cod) - val(a.cod)) * (exp.ordem.desc ? 1 : -1);
+  const val = (cod: string): number | null =>
+    kOrd === undefined || kOrd === -1 ? null : expMedir(d, kOrd, exp.ano, cod, exp.medida, exp.etapa);
+  const ord = (a: { cod: string }, c: { cod: string }): number => {
+    if (kOrd === -1) return a.cod.localeCompare(c.cod) * (exp.ordem.desc ? -1 : 1);
+    const va = val(a.cod);
+    const vc = val(c.cod);
+    if (va === null && vc === null) return a.cod.localeCompare(c.cod);
+    if (va === null) return 1;
+    if (vc === null) return -1;
+    return (vc - va) * (exp.ordem.desc ? 1 : -1);
+  };
 
   let funcs = (d.funcoes || [])
     .map((f) => {
