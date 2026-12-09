@@ -201,3 +201,20 @@ def test_status_lista_todo_o_manifesto_e_compara_datas_e_edicoes(
     populacao = status["populacao_estimada"]
     assert populacao["metadados"]["edicao"] == "10"  # 10 > 9, não pela ordem do texto
     assert populacao["atualizado_em"] == "2026-11-01T12:00:00+00:00"  # comparado como data
+
+
+def test_edicao_datada_vale_pela_data_e_nao_pelo_texto(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
+) -> None:
+    """RN-ENT-04: a edição do indicador é a mais recente; "DCA RE 2025…" não vence "DCA HO 2026…" pelo texto, e
+    uma média sem edição própria não entra na escolha."""
+    linhas = [
+        _observacao() | {"ano": 2024, "edicao_fonte": "DCA RE 2025-05-28T19:06:59Z"},
+        _observacao() | {"edicao_fonte": "DCA HO 2026-08-18T10:06:31Z; MSC sem status"},
+        _observacao() | {"ano": 2023, "edicao_fonte": None},
+    ]
+    cliente = _cliente(tmp_path, monkeypatch, manifesto, linhas)
+    status = {s["indicador"]: s for s in cliente.get("/api/v1/indicadores/status").json()}
+    assert (
+        status["populacao_estimada"]["metadados"]["edicao"] == "DCA HO 2026-08-18T10:06:31Z; MSC sem status"
+    )

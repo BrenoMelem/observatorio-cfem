@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -227,9 +228,15 @@ def ler_pacote(pasta: Path | None = None) -> Pacote:
     return Pacote(definicoes, populacao, versao)
 
 
-def _chave_edicao(edicao: str) -> tuple[int, int, str]:
-    """Edições numéricas comparadas como número ("10" > "9"); as demais, como texto."""
-    return (1, int(edicao), edicao) if edicao.isdigit() else (0, 0, edicao)
+_DATA_NA_EDICAO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?")
+
+
+def _chave_edicao(edicao: str) -> tuple[int, float, str]:
+    """Edições datadas comparadas pela data mais recente que trazem ("DCA HO 2026-08-18…" > "DCA RE 2025-05-28…",
+    e não pelo texto); numéricas, como número ("10" > "9"); as demais, como texto (RN-ENT-04)."""
+    if datas := _DATA_NA_EDICAO.findall(edicao):
+        return (2, max(_chave_data(d).timestamp() for d in datas), edicao)
+    return (1, float(edicao), edicao) if edicao.isdigit() else (0, 0.0, edicao)
 
 
 def _chave_data(texto: str) -> datetime:
