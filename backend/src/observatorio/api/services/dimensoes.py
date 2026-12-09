@@ -190,51 +190,62 @@ class Pacote:
         object.__setattr__(self, "por_indicador", dict(indice))
 
 
-_LIDOS: dict[tuple[Path, str], list[Observacao]] = {}
-"""Observações já lidas, por pasta e conteúdo do ponteiro. A versão é imutável e os hashes são conferidos a cada
-requisição em `resolver_pacote`; por isso a mesma chave dá os mesmos arquivos e a releitura dos parquets é dispensável."""
+_PACOTES: dict[tuple[Path, str], Pacote] = {}
+"""Pacote já montado, por pasta e conteúdo do ponteiro (etapa 2 do plano de desempenho, decisão de 09/12/2026).
+A versão é imutável e os hashes de todos os seus arquivos, inclusive o manifesto, o controle do assistente e o
+`populacao.json` quando existe, são conferidos a cada requisição em `resolver_pacote` (D1); por isso a mesma chave
+dá os mesmos arquivos e a remontagem é dispensável. Quem usa o `Pacote` não altera suas listas."""
 
 _TRAVA_LEITURA = threading.Lock()
 """As rotas são síncronas e rodam em threads: sem a trava, requisições simultâneas com a memória vazia leriam
 o pacote inteiro cada uma, disputando o mesmo processo (diagnóstico de 09/12/2026)."""
 
 
-def _observacoes_da_versao(pasta: Path, descricao: DescricaoPacote) -> list[Observacao]:
-    """RN-VPU-01, RN-ENT-01: só reaproveita a leitura de uma versão cujos hashes acabaram de ser conferidos.
+def _montar_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
+    """RN-VPU-01: lê e confere os parquets, o manifesto e o controle do assistente de uma versão."""
+    definicoes = manifesto_publicado(pasta)
+    populacao = populacao_publicada(pasta)
+    populacao.extend(indicadores_publicados(pasta, descricao))
+    try:
+        consumo = json.loads((pasta / "consumo_assistente.json").read_bytes())
+        if not isinstance(consumo, dict) or any(
+            not isinstance(v, dict)
+            or type(v.get("habilitado")) is not bool
+            or not isinstance(v.get("motivo"), str)
+            for v in consumo.values()
+        ):
+            raise ValueError("Controle inválido")
+    except (OSError, ValueError) as erro:
+        raise PublicacaoInvalida("Controle do assistente inválido") from erro
+    return Pacote(definicoes, populacao, descricao.versao, consumo)
 
-    A leitura de uma versão acontece uma vez: quem chega enquanto outra thread lê espera e usa o mesmo resultado.
+
+def _pacote_da_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
+    """RN-VPU-01, RN-ENT-01: só reaproveita o pacote de uma versão cujos hashes acabaram de ser conferidos.
+
+    A montagem de uma versão acontece uma vez: quem chega enquanto outra thread monta espera e usa o mesmo resultado.
     """
     chave = (pasta.resolve(), descricao.model_dump_json())
-    lidas = _LIDOS.get(chave)
-    if lidas is not None:
-        return lidas
+    pacote = _PACOTES.get(chave)
+    if pacote is not None:
+        return pacote
     with _TRAVA_LEITURA:
-        lidas = _LIDOS.get(chave)  # outra thread pode ter lido enquanto esta esperava
-        if lidas is None:
-            _LIDOS.clear()  # só a versão em vigor fica na memória
-            lidas = indicadores_publicados(pasta, descricao)
-            _LIDOS[chave] = lidas
-        return lidas
+        pacote = _PACOTES.get(chave)  # outra thread pode ter montado enquanto esta esperava
+        if pacote is None:
+            _PACOTES.clear()  # só a versão em vigor fica na memória
+            pacote = _montar_versao(pasta, descricao)
+            _PACOTES[chave] = pacote
+        return pacote
 
 
 def ler_pacote(pasta: Path | None = None) -> Pacote:
+    """RN-ENT-01: confere os hashes a cada requisição (D1, decisão de 09/12/2026) e usa o pacote já montado."""
     pasta, descricao = resolver_pacote(pasta)
+    if descricao:
+        return _pacote_da_versao(pasta, descricao)
+    # Formato da Fase 1, sem `pacote.json` nem hashes: pequeno, lido a cada requisição para não esconder uma troca.
     definicoes = manifesto_publicado(pasta)
     populacao = populacao_publicada(pasta)
-    if descricao:
-        populacao.extend(_observacoes_da_versao(pasta, descricao))
-        try:
-            consumo = json.loads((pasta / "consumo_assistente.json").read_bytes())
-            if not isinstance(consumo, dict) or any(
-                not isinstance(v, dict)
-                or type(v.get("habilitado")) is not bool
-                or not isinstance(v.get("motivo"), str)
-                for v in consumo.values()
-            ):
-                raise ValueError("Controle inválido")
-        except (OSError, ValueError) as erro:
-            raise PublicacaoInvalida("Controle do assistente inválido") from erro
-        return Pacote(definicoes, populacao, descricao.versao, consumo)
     conteudo = {"manifesto": definicoes, "populacao": [o.model_dump() for o in populacao]}
     versao = hashlib.sha256(
         json.dumps(conteudo, sort_keys=True, ensure_ascii=False, default=str).encode()

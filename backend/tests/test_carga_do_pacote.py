@@ -1,5 +1,6 @@
 """RN-ENT-01, RN-VPU-01: o pacote publicado é lido uma vez por versão, em segundo plano na partida e sob concorrência."""
 
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -10,7 +11,7 @@ from test_publicacao_cfem import lote_aprovado
 
 from observatorio.api.dtos.publicacao import Observacao
 from observatorio.api.main import app
-from observatorio.api.repositories.publicacao import indicadores_publicados
+from observatorio.api.repositories.publicacao import indicadores_publicados, manifesto_publicado
 from observatorio.api.services import dimensoes
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.publicacao.pacote import publicar
@@ -26,7 +27,7 @@ def _contar_leituras(monkeypatch: pytest.MonkeyPatch, espera: float = 0.0) -> li
         return indicadores_publicados(pasta, descricao)
 
     monkeypatch.setattr("observatorio.api.services.dimensoes.indicadores_publicados", lenta)
-    monkeypatch.setattr(dimensoes, "_LIDOS", {})
+    monkeypatch.setattr(dimensoes, "_PACOTES", {})
     return chamadas
 
 
@@ -72,9 +73,55 @@ def test_pacote_invalido_na_partida_nao_impede_a_api(
     versao = publicar(lote_aprovado(tmp_path), pasta, manifesto)
     (pasta / "versoes" / versao / "cfem_arrecadada.parquet").write_bytes(b"corrompido")
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
-    monkeypatch.setattr(dimensoes, "_LIDOS", {})
+    monkeypatch.setattr(dimensoes, "_PACOTES", {})
 
     with TestClient(app) as cliente:
         app.state.leitura_inicial.join(timeout=5)
         assert cliente.get("/saude").json()["estado"] == "publicacao_invalida"
         assert cliente.get("/api/v1/dimensoes/economica").status_code == 503
+
+
+def test_pacote_montado_e_reaproveitado(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-ENT-01: com a versão já montada, a requisição seguinte confere os hashes e não relê parquet nem manifesto."""
+    pasta = tmp_path / "publicado"
+    publicar(lote_aprovado(tmp_path), pasta, manifesto)
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    leituras = _contar_leituras(monkeypatch)
+    manifestos: list[int] = []
+
+    def contar_manifesto(pasta: Path | None = None) -> dict[str, dict[str, object]]:
+        manifestos.append(1)
+        return manifesto_publicado(pasta)
+
+    monkeypatch.setattr("observatorio.api.services.dimensoes.manifesto_publicado", contar_manifesto)
+
+    primeiro = dimensoes.ler_pacote()
+    segundo = dimensoes.ler_pacote()
+
+    assert segundo is primeiro
+    assert (len(leituras), len(manifestos)) == (1, 1)
+
+
+def test_troca_de_versao_aparece_na_requisicao_seguinte(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-ENT-01, RN-VPU-03: o pacote guardado vale só para a versão do ponteiro; uma versão nova é montada na hora."""
+    pasta = tmp_path / "publicado"
+    resultado = lote_aprovado(tmp_path)
+    antiga = publicar(resultado, pasta, manifesto)
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    _contar_leituras(monkeypatch)
+    assert dimensoes.ler_pacote().versao == antiga
+
+    definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
+    definicoes["cfem_arrecadada"]["limitacoes"] = "Texto revisado para o teste."
+    outro = tmp_path / "indicadores.json"
+    outro.write_text(json.dumps(definicoes, ensure_ascii=False), encoding="utf-8")
+    nova = publicar(resultado, pasta, outro)
+
+    pacote = dimensoes.ler_pacote()
+    assert nova != antiga
+    assert pacote.versao == nova
+    assert pacote.definicoes["cfem_arrecadada"]["limitacoes"] == "Texto revisado para o teste."

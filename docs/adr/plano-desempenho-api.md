@@ -1,7 +1,7 @@
 # Plano de implantação: desempenho da API do produto
 
 **Status:** plano de trabalho para o mantenedor (responsável pela API), escrito em 09/12/2026; não altera ADR nem regra de negócio. As decisões D1 a D3, abaixo, são do mantenedor. Os itens são decididos um a um; a situação de cada um fica na seção da etapa.
-**Situação em 09/12/2026:** etapa 1 decidida e implementada (leitura em segundo plano); etapas 2 a 5 e D1 a D3 em aberto.
+**Situação em 09/12/2026:** etapas 1 (leitura em segundo plano) e 2 (pacote montado guardado, com D1 = manter os hashes) decididas e implementadas; etapas 3 a 5, D2 e D3 em aberto.
 **Diagnóstico:** [registro de 09/12/2026](../registros/desempenho-api-2026-12-09.md). A primeira requisição após iniciar a API leva ~11 a 13 s; três em paralelo, ~45 s cada; as seguintes, 120 a 190 ms cada.
 **Front-end:** o que cabe à pessoa do front-end (guardar respostas no `api.ts`) está em F25 de [pendencias-implementacao-adr-019.md](pendencias-implementacao-adr-019.md).
 
@@ -30,13 +30,16 @@ Resolve as causas 1 e 2 do diagnóstico para quem abre o portal.
 
 ### Etapa 2: guardar o `Pacote` montado, por versão
 
-Resolve a causa 3: o custo fixo de ~150 ms por requisição.
+Resolve a causa 3: o custo fixo por requisição (~150 ms no diagnóstico; ~52 ms medidos em 09/12/2026 neste computador, sendo ~38 ms de remontagem do `Pacote` e ~14 ms de conferência dos hashes).
 
-- O cache passa a guardar o `Pacote` inteiro, com o índice `por_indicador`, o manifesto, a população e o `consumo_assistente.json`, e não só a lista de observações. A chave é a mesma de hoje: pasta resolvida e conteúdo do `pacote.json`. A troca de versão continua limpando o cache, para ficar só a versão em vigor na memória.
-- O `Pacote` passa a ser compartilhado entre requisições: as funções de consulta (`consultar`, `agregar_anos`, `_status`) não podem alterar suas listas. Hoje elas criam listas novas, mas um teste deve garantir isso: duas consultas seguidas devolvem o mesmo resultado, e o objeto guardado não muda.
-- A conferência dos hashes em `resolver_pacote` continua a cada requisição (~45 ms) até a decisão D1.
-- `populacao.json` (formato da Fase 1, fora da versão e sem hash no `pacote.json`) é lido a cada requisição hoje. Ao entrar no cache, a chave precisa incluir a data de modificação e o tamanho do arquivo, para que uma troca dele não fique invisível.
-- **Testes:** a segunda requisição não lê nenhum parquet nem o manifesto (contador de leituras); trocar o `pacote.json` para outra versão faz a requisição seguinte responder com a nova `versao_dados`; um arquivo da versão alterado em disco continua dando `publicacao_invalida` enquanto D1 mantiver a conferência.
+**Decisão do mantenedor de 09/12/2026:** guardar o `Pacote` montado e manter a conferência dos hashes a cada requisição (D1, opção a).
+
+- O cache (`_PACOTES` em `api/services/dimensoes.py`) guarda o `Pacote` inteiro, com o índice `por_indicador`, o manifesto, a população e o `consumo_assistente.json`, e não só a lista de observações. A chave é a mesma de antes: pasta resolvida e conteúdo do `pacote.json`. A troca de versão limpa o cache, para ficar só a versão em vigor na memória, e a montagem passa pela trava da etapa 1.
+- O `Pacote` é compartilhado entre requisições. As funções de consulta (`consultar`, `agregar_anos`, `_status`) criam listas novas e usam `model_copy`, sem alterar as do `Pacote` (conferido em 09/12/2026).
+- A conferência dos hashes em `resolver_pacote` continua a cada requisição (D1).
+- `populacao.json`: o plano previa pôr a data de modificação e o tamanho dele na chave. Na implementação, verificou-se que, quando ele existe numa versão, `publicar` e `montar` o incluem na lista de arquivos com hash; ele já é conferido a cada requisição, como o resto. O formato da Fase 1, sem `pacote.json` e sem hashes, é pequeno e continua lido a cada requisição, sem cache.
+- **Testes** (`backend/tests/test_carga_do_pacote.py`): a segunda leitura devolve o mesmo objeto, sem reler parquet nem manifesto; uma versão nova no ponteiro aparece na leitura seguinte, com o manifesto novo. A corrupção de um arquivo depois do cache continua dando 503 (`test_leitura_reaproveitada_confere_os_hashes`, já existente).
+- **Situação:** feito em 09/12/2026. Com o pacote lido, a consulta da Home caiu de ~70 para ~35 ms, a página econômica de ~87 para ~54 ms e `/saude` de ~55 para ~19 ms ([registro](../registros/desempenho-api-etapa-2-2026-12-09.md)).
 
 ### Etapa 3: primeira leitura mais rápida
 
@@ -58,7 +61,7 @@ Complementa o F25 do front-end. As respostas passam a levar `ETag` (versão do p
 
 | # | Decisão | Opções | Sugestão |
 | --- | --- | --- | --- |
-| D1 | Conferência dos hashes a cada requisição (RN-ENT-01) | (a) manter, ~45 ms por requisição; (b) conferir só quando o `pacote.json` muda (conteúdo, data de modificação e tamanho), confiando que a pasta `versoes/<versao>` é imutável | (a) nas etapas 1 e 2; reabrir (b) se os ~45 ms pesarem no servidor. Com (b), um arquivo alterado à mão dentro da versão passaria despercebido até a próxima troca de versão |
+| D1 | Conferência dos hashes a cada requisição (RN-ENT-01). **Decidida em 09/12/2026: manter (a)** | (a) manter, ~45 ms por requisição; (b) conferir só quando o `pacote.json` muda (conteúdo, data de modificação e tamanho), confiando que a pasta `versoes/<versao>` é imutável | (a) nas etapas 1 e 2; reabrir (b) se os ~45 ms pesarem no servidor. Com (b), um arquivo alterado à mão dentro da versão passaria despercebido até a próxima troca de versão |
 | D2 | Revalidação das observações pela API | (a) manter o pydantic completo, com a etapa 3a; (b) conferir no polars (etapa 3b); (c) confiar na validação feita na publicação e conferir na API só hashes e esquema | (a). A publicação já valida o lote, mas a API é a última barreira antes do leitor, e a etapa 1 tira esse custo da frente do usuário |
 | D3 | O que servir enquanto uma versão nova é lida | (a) quem chega espera a leitura (~11 s, ou ~5 s com 3a); (b) servir a versão anterior até a nova estar pronta, lida numa thread à parte | (b), em PR separado e depois das etapas 1 e 2. A resposta já informa `versao_dados`, então o leitor nunca recebe dados misturados; o custo é a memória de duas versões durante a troca |
 
