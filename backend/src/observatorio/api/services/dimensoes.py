@@ -303,9 +303,12 @@ def _status(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> Statu
     )
 
 
-def status_geral(pasta: Path | None = None) -> list[StatusIndicador]:
-    """Status de todos os indicadores do manifesto (RN-ENT-04), inclusive os que ainda não têm dimensão na API."""
-    pacote = ler_pacote(pasta)
+def status_geral(pasta: Path | None = None, pacote: Pacote | None = None) -> list[StatusIndicador]:
+    """Status de todos os indicadores do manifesto (RN-ENT-04), inclusive os que ainda não têm dimensão na API.
+
+    `pacote`: o já lido na mesma requisição, para não conferir os hashes duas vezes.
+    """
+    pacote = pacote or ler_pacote(pasta)
     mapeados = {id_ for ids in DIMENSOES.values() for id_ in ids}
     return [
         _status(
@@ -324,16 +327,18 @@ def consultar(
     periodicidade: Literal["mensal", "anual"] = "mensal",
     categoria: str | None = None,
     indicadores: list[str] | None = None,
+    pacote: Pacote | None = None,
 ) -> RespostaDimensao:
     """RN-MOD-19: consulta a dimensão e oculta séries globais sob filtro municipal.
 
     RN-ENT-03: `indicadores` restringe a resposta (observações, status e metadados) a indicadores da dimensão,
     para o consumidor não baixar a dimensão inteira; indicador de fora da dimensão é erro (`ValueError`).
+    `pacote`: o já lido na mesma requisição, para não conferir os hashes duas vezes.
     """
     fora = sorted(set(indicadores or ()) - set(DIMENSOES[dimensao]))
     if fora:
         raise ValueError(f"Indicador fora da dimensão {dimensao}: {', '.join(fora)}")
-    pacote = ler_pacote(pasta)
+    pacote = pacote or ler_pacote(pasta)
     faltantes = [id_ for id_ in DIMENSOES[dimensao] if id_ not in pacote.definicoes]
     if faltantes:
         raise PublicacaoInvalida(f"Manifesto de indicadores sem: {', '.join(faltantes)}")

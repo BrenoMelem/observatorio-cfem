@@ -1,7 +1,7 @@
 # Plano de implantação: desempenho da API do produto
 
 **Status:** plano de trabalho para o mantenedor (responsável pela API), escrito em 09/12/2026; não altera ADR nem regra de negócio. As decisões D1 a D3, abaixo, são do mantenedor. Os itens são decididos um a um; a situação de cada um fica na seção da etapa.
-**Situação em 09/12/2026:** etapas 1 (leitura em segundo plano) e 2 (pacote montado guardado, com D1 = manter os hashes) decididas e implementadas; etapa 3 descartada e D2 decidida (manter a validação completa); etapa 4 (gzip) decidida e implementada; etapa 5 e D3 em aberto.
+**Situação em 09/12/2026:** etapas 1 (leitura em segundo plano) e 2 (pacote montado guardado, com D1 = manter os hashes) decididas e implementadas; etapa 3 descartada e D2 decidida (manter a validação completa); etapas 4 (gzip) e 5 (ETag) decididas e implementadas; D3 em aberto.
 **Diagnóstico:** [registro de 09/12/2026](../registros/desempenho-api-2026-12-09.md). A primeira requisição após iniciar a API leva ~11 a 13 s; três em paralelo, ~45 s cada; as seguintes, 120 a 190 ms cada.
 **Front-end:** o que cabe à pessoa do front-end (guardar respostas no `api.ts`) está em F25 de [pendencias-implementacao-adr-019.md](pendencias-implementacao-adr-019.md).
 
@@ -57,9 +57,16 @@ Depois das etapas 1 e 2, a leitura só pesa na partida, em segundo plano, e na t
 - **Testes** (`backend/tests/test_compressao.py`): com `Accept-Encoding: gzip`, o JSON e o CSV da dimensão vêm com `Content-Encoding: gzip` e, descomprimidos, iguais aos sem compressão; `/saude`, abaixo de 1 KB, vem sem compressão.
 - **Situação:** feito em 09/12/2026. Com o pacote real: página econômica de 988.960 para 35.252 bytes (~49 para ~58 ms na mesma máquina); CFEM da Home de 154.548 para 9.636 bytes; CSV da CFEM de 103.788 para 2.846 bytes. O conteúdo descomprimido da página econômica é idêntico ao sem compressão (mesmo MD5).
 
-### Etapa 5 (opcional): revalidação barata pelo navegador
+### Etapa 5: revalidação barata pelo navegador
 
-Complementa o F25 do front-end. As respostas passam a levar `ETag` (versão do pacote mais os parâmetros da consulta) e `Cache-Control: no-cache`. O navegador pergunta de novo, mas recebe `304 Not Modified`, sem corpo, enquanto a versão não mudar. Só depois das etapas 1 e 2, porque o `ETag` depende da versão já resolvida.
+**Decisão do mantenedor de 09/12/2026:** `ETag` com `Cache-Control: no-cache`. O navegador guarda a resposta, mas sempre pergunta antes de usá-la; com o pacote igual, a API responde `304 Not Modified`, sem corpo, e um pacote novo aparece na hora. Opções descartadas: uma validade curta (o navegador nem perguntaria por alguns minutos, mas um pacote novo demoraria esse tempo para aparecer), descartar a etapa e adiá-la até o F25. A etapa complementa o F25 do front: o F25 cobre a navegação na mesma visita, e o `ETag` cobre recarregar a página e voltar depois, sem mudança no código do front.
+
+- **Rotas:** as dimensões em JSON e CSV e a situação dos indicadores. `/saude` fica de fora, porque deve sempre refletir o estado atual.
+- **Cálculo** (`api/controllers/dimensoes.py`): `ETag` fraco (`W/"..."`), resumo da versão do pacote, da rota, dos parâmetros e de um identificador gerado a cada partida da API. Esse identificador evita que, depois de um deploy que mude o formato da resposta, o navegador reaproveite a resposta antiga com o mesmo pacote; o custo é uma resposta inteira por consulta depois de cada reinício. Com várias instâncias, cada uma teria o seu `ETag`, o que só reduz o reaproveitamento.
+- **Ordem:** os erros de filtro (404 e 422) saem antes do `ETag`, como antes. Depois, o pacote é lido com os hashes conferidos (D1) e, só então, o `ETag` é comparado: um arquivo corrompido dá 503, nunca 304. O mesmo pacote lido segue para `consultar` e `status_geral`, para não conferir os hashes duas vezes.
+- **Contrato:** os esquemas não mudam. A rota de situação dos indicadores passou a declarar `response_model`, com o mesmo esquema, e a descrição da rota da dimensão cita o `ETag` (`docs/api/openapi-producao.yaml` atualizado).
+- **Testes** (`backend/tests/test_etag.py`): 304 sem corpo com o mesmo `ETag` nas três rotas; `ETag` diferente para parâmetros diferentes; `ETag` novo e resposta inteira depois da troca de versão; 503, e não 304, com arquivo corrompido; 404 e 422 mantidos mesmo com `If-None-Match: *`.
+- **Situação:** feito em 09/12/2026. Com o pacote real, na página econômica comprimida: resposta inteira ~60 ms e 35.252 bytes; repetição com o mesmo `ETag`, ~16 ms e 0 bytes.
 
 ## Decisões do mantenedor
 
@@ -73,9 +80,9 @@ Complementa o F25 do front-end. As respostas passam a levar `ETag` (versão do p
 
 Cada PR sai da `develop` e volta para ela, com o CI do backend verde.
 
-1. **PR A:** etapas 1, 2 e 4, na branch `perf/api-carga-unica` (09/12/2026), empilhada sobre o PR #97 do plano. Mexem nos mesmos arquivos (`api/services/dimensoes.py` e `api/main.py`), e juntas resolvem o que o leitor sente.
+1. **PR A:** etapas 1, 2, 4 e 5, na branch `perf/api-carga-unica` (09/12/2026), empilhada sobre o PR #97 do plano. Mexem nos mesmos arquivos (`api/services/dimensoes.py` e `api/main.py`), e juntas resolvem o que o leitor sente.
 2. **PR B:** etapa 3a. Descartada em 09/12/2026.
-3. **PR C**, se decidido: D3 (b) ou etapa 5.
+3. **PR C**, se decidido: D3 (b).
 
 ## Como medir
 
