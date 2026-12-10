@@ -1,7 +1,7 @@
 # Plano de implantação: desempenho da API do produto
 
 **Status:** plano de trabalho para o mantenedor (responsável pela API), escrito em 09/12/2026; não altera ADR nem regra de negócio. As decisões D1 a D3, abaixo, são do mantenedor. Os itens são decididos um a um; a situação de cada um fica na seção da etapa.
-**Situação em 09/12/2026:** etapas 1 (leitura em segundo plano) e 2 (pacote montado guardado, com D1 = manter os hashes) decididas e implementadas; etapas 3 a 5, D2 e D3 em aberto.
+**Situação em 09/12/2026:** etapas 1 (leitura em segundo plano) e 2 (pacote montado guardado, com D1 = manter os hashes) decididas e implementadas; etapa 3 descartada e D2 decidida (manter a validação completa); etapas 4 e 5 e D3 em aberto.
 **Diagnóstico:** [registro de 09/12/2026](../registros/desempenho-api-2026-12-09.md). A primeira requisição após iniciar a API leva ~11 a 13 s; três em paralelo, ~45 s cada; as seguintes, 120 a 190 ms cada.
 **Front-end:** o que cabe à pessoa do front-end (guardar respostas no `api.ts`) está em F25 de [pendencias-implementacao-adr-019.md](pendencias-implementacao-adr-019.md).
 
@@ -41,12 +41,13 @@ Resolve a causa 3: o custo fixo por requisição (~150 ms no diagnóstico; ~52 m
 - **Testes** (`backend/tests/test_carga_do_pacote.py`): a segunda leitura devolve o mesmo objeto, sem reler parquet nem manifesto; uma versão nova no ponteiro aparece na leitura seguinte, com o manifesto novo. A corrupção de um arquivo depois do cache continua dando 503 (`test_leitura_reaproveitada_confere_os_hashes`, já existente).
 - **Situação:** feito em 09/12/2026. Com o pacote lido, a consulta da Home caiu de ~70 para ~35 ms, a página econômica de ~87 para ~54 ms e `/saude` de ~55 para ~19 ms ([registro](../registros/desempenho-api-etapa-2-2026-12-09.md)).
 
-### Etapa 3: primeira leitura mais rápida
+### Etapa 3: primeira leitura mais rápida (descartada)
 
-Reduz o tempo de partida e de troca de versão. Não muda o que o leitor vê depois da etapa 1.
+**Decisão do mantenedor de 09/12/2026:** etapa descartada por falta de ganho medido; a API continua validando todas as observações (D2, opção a).
 
-- **3a (recomendada):** em `indicadores_publicados`, validar cada parquet numa só chamada, com `TypeAdapter(list[Observacao]).validate_python(tabela.to_dicts())`, no lugar do `model_validate` linha a linha. As regras continuam as mesmas, no mesmo `Observacao`. No teste da sessão de diagnóstico, a validação caiu de ~6,8 s para ~5,2 s. O teste de cada recusa que já existe (valor não finito, zero informado, chave duplicada, provisório fora do último ano) tem de continuar passando sem mudança.
-- **3b (só se ainda for preciso):** conferir as regras de `conferir_valor` em expressões do polars, sobre a tabela inteira, e criar os objetos com `model_construct`, sem validar de novo. O ganho é maior, mas a mesma regra passa a ter duas implementações, que podem divergir. Só vale com um teste que rode as duas sobre o pacote real e sobre casos inválidos e exija o mesmo resultado. Depende de D2.
+O plano previa duas opções: **3a**, validar cada parquet numa só chamada (`TypeAdapter(list[Observacao])`), e **3b**, conferir as regras de `conferir_valor` no polars e criar os objetos com `model_construct`. A medição de 09/12/2026 com o pacote real ([registro](../registros/desempenho-api-etapa-3-2026-12-09.md)) mostrou que nenhuma das duas acelera a leitura. O custo está em criar os 155 mil objetos (~2,8 s dos ~4,4 s), e não em validá-los: as regras de `conferir_valor` custam ~0,4 s, e criar os objetos sem validar (`model_construct`) foi até mais lento (~3,4 s). A 3a ficou dentro do ruído (3,28 contra 3,52 s e 2,88 contra 2,72 s), e o ganho de ~6,8 para ~5,2 s visto na sessão de diagnóstico não se reproduziu.
+
+Depois das etapas 1 e 2, a leitura só pesa na partida, em segundo plano, e na troca de versão (D3). Um ganho real exigiria não criar os objetos: manter as observações em tabelas do polars e criá-los só para a resposta. Isso reescreveria a camada de serviços e não foi registrado como item; fica em "Fora deste plano".
 
 ### Etapa 4: compressão gzip
 
@@ -62,7 +63,7 @@ Complementa o F25 do front-end. As respostas passam a levar `ETag` (versão do p
 | # | Decisão | Opções | Sugestão |
 | --- | --- | --- | --- |
 | D1 | Conferência dos hashes a cada requisição (RN-ENT-01). **Decidida em 09/12/2026: manter (a)** | (a) manter, ~45 ms por requisição; (b) conferir só quando o `pacote.json` muda (conteúdo, data de modificação e tamanho), confiando que a pasta `versoes/<versao>` é imutável | (a) nas etapas 1 e 2; reabrir (b) se os ~45 ms pesarem no servidor. Com (b), um arquivo alterado à mão dentro da versão passaria despercebido até a próxima troca de versão |
-| D2 | Revalidação das observações pela API | (a) manter o pydantic completo, com a etapa 3a; (b) conferir no polars (etapa 3b); (c) confiar na validação feita na publicação e conferir na API só hashes e esquema | (a). A publicação já valida o lote, mas a API é a última barreira antes do leitor, e a etapa 1 tira esse custo da frente do usuário |
+| D2 | Revalidação das observações pela API. **Decidida em 09/12/2026: manter (a)**, sem a etapa 3a, que não teve ganho medido | (a) manter o pydantic completo, com a etapa 3a; (b) conferir no polars (etapa 3b); (c) confiar na validação feita na publicação e conferir na API só hashes e esquema | (a). A publicação já valida o lote, mas a API é a última barreira antes do leitor, e a etapa 1 tira esse custo da frente do usuário |
 | D3 | O que servir enquanto uma versão nova é lida | (a) quem chega espera a leitura (~11 s, ou ~5 s com 3a); (b) servir a versão anterior até a nova estar pronta, lida numa thread à parte | (b), em PR separado e depois das etapas 1 e 2. A resposta já informa `versao_dados`, então o leitor nunca recebe dados misturados; o custo é a memória de duas versões durante a troca |
 
 ## Ordem e PRs
@@ -70,8 +71,8 @@ Complementa o F25 do front-end. As respostas passam a levar `ETag` (versão do p
 Cada PR sai da `develop` e volta para ela, com o CI do backend verde.
 
 1. **PR A:** etapas 1, 2 e 4. Mexem nos mesmos arquivos (`api/services/dimensoes.py` e `api/main.py`), e juntas resolvem o que o leitor sente.
-2. **PR B:** etapa 3a, em `api/repositories/publicacao.py`. Independente do PR A, pode correr em paralelo.
-3. **PR C**, se decidido: D3 (b), etapa 3b ou etapa 5.
+2. **PR B:** etapa 3a. Descartada em 09/12/2026.
+3. **PR C**, se decidido: D3 (b) ou etapa 5.
 
 ## Como medir
 
@@ -91,5 +92,6 @@ O resultado de cada medição vai para um registro novo em `docs/registros/`, se
 
 ## Fora deste plano
 
+- Manter as observações em tabelas do polars e criar os objetos só para a resposta: único caminho medido com ganho real na leitura (etapa 3), mas reescreve a camada de serviços. Rever se o pacote crescer a ponto de a partida ou a troca de versão voltarem a pesar.
 - Ler só os parquets pedidos em cada consulta, em vez do pacote inteiro: mudaria o modelo de leitura e a conferência do pacote como um todo, e a etapa 1 já tira esse custo da frente do leitor.
 - Vários workers do uvicorn: cada um teria a própria cópia do pacote na memória, e a pré-carga se multiplicaria. O `Dockerfile` usa um worker; rever junto com a hospedagem definitiva (ADR-015).
