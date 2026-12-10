@@ -42,11 +42,19 @@ def resolver_pacote(pasta: Path | None = None) -> tuple[Path, DescricaoPacote | 
         raise PublicacaoInvalida("Pacote publicado ilegível") from erro
     try:
         descricao = DescricaoPacote.model_validate_json(conteudo)
-        versao = raiz / "versoes" / descricao.versao
+    except ValueError as erro:
+        raise PublicacaoInvalida("Integridade do pacote publicado inválida") from erro
+    versao = raiz / "versoes" / descricao.versao
+    conferir_versao(versao, descricao)
+    return versao, descricao
+
+
+def conferir_versao(versao: Path, descricao: DescricaoPacote) -> None:
+    """RN-ENT-01: confere o SHA-256 de todos os arquivos de uma versão contra a descrição do pacote."""
+    try:
         for nome, resumo in descricao.arquivos.items():
             if hashlib.sha256((versao / nome).read_bytes()).hexdigest() != resumo:
                 raise ValueError("Hash divergente")
-        return versao, descricao
     except (OSError, ValueError) as erro:
         raise PublicacaoInvalida("Integridade do pacote publicado inválida") from erro
 

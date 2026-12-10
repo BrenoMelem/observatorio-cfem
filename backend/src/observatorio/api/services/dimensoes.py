@@ -2,7 +2,10 @@
 
 import hashlib
 import json
+import logging
 import re
+import threading
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -13,6 +16,7 @@ from typing import Literal
 from observatorio.api.dtos.publicacao import Metadados, Observacao, RespostaDimensao, StatusIndicador
 from observatorio.api.repositories.publicacao import (
     PublicacaoInvalida,
+    conferir_versao,
     indicadores_publicados,
     manifesto_publicado,
     populacao_publicada,
@@ -189,38 +193,150 @@ class Pacote:
         object.__setattr__(self, "por_indicador", dict(indice))
 
 
-_LIDOS: dict[tuple[Path, str], list[Observacao]] = {}
-"""Observações já lidas, por pasta e conteúdo do ponteiro. A versão é imutável e os hashes são conferidos a cada
-requisição em `resolver_pacote`; por isso a mesma chave dá os mesmos arquivos e a releitura dos parquets é dispensável."""
+_log = logging.getLogger(__name__)
+
+Chave = tuple[Path, str]
+"""Pasta da versão (resolvida) e conteúdo do ponteiro: a mesma chave dá os mesmos arquivos, porque a versão é imutável."""
+
+NOVA_TENTATIVA_S = 60.0
+"""Depois de uma falha, a versão responde 503 na hora por este tempo e só então é lida de novo (D3, 09/12/2026)."""
 
 
-def _observacoes_da_versao(pasta: Path, descricao: DescricaoPacote) -> list[Observacao]:
-    """RN-VPU-01: só reaproveita a leitura de uma versão cujos hashes acabaram de ser conferidos."""
+@dataclass(frozen=True)
+class _Versao:
+    raiz: Path
+    chave: Chave
+    pasta: Path
+    descricao: DescricaoPacote
+    pacote: Pacote
+
+
+@dataclass
+class _Memoria:
+    """O que a API guarda entre requisições (etapa 2 e D3 do plano de desempenho, decisões de 09/12/2026).
+
+    `em_vigor`: o `Pacote` montado da versão servida, com o índice, o manifesto, a população e o controle do
+    assistente. Quem usa o `Pacote` não altera suas listas. `lendo`: a versão nova sendo lida em segundo plano.
+    `falhas`: versões cuja leitura falhou, com o momento e o motivo.
+    """
+
+    em_vigor: _Versao | None = None
+    lendo: Chave | None = None
+    leitura: threading.Thread | None = None
+    falhas: dict[Chave, tuple[float, str]] = field(default_factory=dict)
+
+
+_ESTADO = _Memoria()
+
+_TRAVA_LEITURA = threading.Lock()
+"""As rotas são síncronas e rodam em threads: sem a trava, requisições simultâneas com a memória vazia leriam
+o pacote inteiro cada uma, disputando o mesmo processo (diagnóstico de 09/12/2026)."""
+
+
+def _montar_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
+    """RN-VPU-01: lê e confere os parquets, o manifesto e o controle do assistente de uma versão."""
+    definicoes = manifesto_publicado(pasta)
+    populacao = populacao_publicada(pasta)
+    populacao.extend(indicadores_publicados(pasta, descricao))
+    try:
+        consumo = json.loads((pasta / "consumo_assistente.json").read_bytes())
+        if not isinstance(consumo, dict) or any(
+            not isinstance(v, dict)
+            or type(v.get("habilitado")) is not bool
+            or not isinstance(v.get("motivo"), str)
+            for v in consumo.values()
+        ):
+            raise ValueError("Controle inválido")
+    except (OSError, ValueError) as erro:
+        raise PublicacaoInvalida("Controle do assistente inválido") from erro
+    return Pacote(definicoes, populacao, descricao.versao, consumo)
+
+
+def _montar_e_trocar(
+    estado: _Memoria, raiz: Path, chave: Chave, pasta: Path, descricao: DescricaoPacote
+) -> Pacote:
+    """Lê a versão com a trava tomada; quem chega espera. Falha fica guardada e responde 503 (D3)."""
+    estado.em_vigor = None  # libera a memória da versão anterior antes de ler
+    try:
+        pacote = _montar_versao(pasta, descricao)
+    except PublicacaoInvalida as erro:
+        estado.falhas[chave] = (time.monotonic(), str(erro))
+        raise
+    estado.em_vigor = _Versao(raiz, chave, pasta, descricao, pacote)
+    estado.falhas.pop(chave, None)
+    return pacote
+
+
+def _ler_em_segundo_plano(
+    estado: _Memoria, raiz: Path, chave: Chave, pasta: Path, descricao: DescricaoPacote
+) -> None:
+    """D3 (decisão de 09/12/2026): lê a versão nova sem a trava, enquanto a anterior continua sendo servida.
+
+    Qualquer falha encerra a leitura e passa a versão nova para 503; uma falha inesperada também sai no log.
+    """
+    pacote: Pacote | None = None
+    motivo = "Falha ao ler a versão nova do pacote"
+    try:
+        pacote = _montar_versao(pasta, descricao)
+    except PublicacaoInvalida as erro:
+        motivo = str(erro)
+    finally:
+        with _TRAVA_LEITURA:
+            if pacote is None:
+                _log.warning("Versão nova do pacote não carregada: %s", motivo)
+                estado.falhas[chave] = (time.monotonic(), motivo)
+            else:
+                estado.em_vigor = _Versao(raiz, chave, pasta, descricao, pacote)
+                estado.falhas.pop(chave, None)
+            estado.lendo = None
+
+
+def _pacote_da_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
+    """RN-VPU-01, RN-ENT-01: só reaproveita o pacote de uma versão cujos hashes acabaram de ser conferidos.
+
+    - Versão em vigor: devolve o `Pacote` guardado (etapa 2).
+    - Versão nova na mesma pasta publicada: começa a lê-la em segundo plano e, até ela ficar pronta, serve a
+      anterior, com os hashes dela conferidos agora (D1) e a `versao_dados` dela na resposta (D3).
+    - Nada para servir (partida, outra pasta) ou nova tentativa depois de uma falha: lê com a trava, e quem chega
+      espera a mesma leitura (etapa 1).
+    - Versão cuja leitura falhou há menos de `NOVA_TENTATIVA_S`: 503 na hora (D3).
+    """
     chave = (pasta.resolve(), descricao.model_dump_json())
-    if chave not in _LIDOS:
-        _LIDOS.clear()  # só a versão em vigor fica na memória
-        _LIDOS[chave] = indicadores_publicados(pasta, descricao)
-    return _LIDOS[chave]
+    raiz = chave[0].parent.parent  # <raiz>/versoes/<versao>
+    estado = _ESTADO
+    atual = estado.em_vigor
+    if atual is not None and atual.chave == chave:
+        return atual.pacote
+    with _TRAVA_LEITURA:
+        atual = estado.em_vigor
+        if atual is not None and atual.chave == chave:  # outra thread pode ter lido enquanto esta esperava
+            return atual.pacote
+        falha = estado.falhas.get(chave)
+        if falha is not None and time.monotonic() - falha[0] < NOVA_TENTATIVA_S:
+            raise PublicacaoInvalida(falha[1])
+        if atual is None or atual.raiz != raiz or falha is not None:
+            return _montar_e_trocar(estado, raiz, chave, pasta, descricao)
+        if estado.lendo != chave:
+            estado.lendo = chave
+            estado.leitura = threading.Thread(
+                target=_ler_em_segundo_plano,
+                args=(estado, raiz, chave, pasta, descricao),
+                name="leitura-da-versao-nova",
+                daemon=True,
+            )
+            estado.leitura.start()
+    conferir_versao(atual.pasta, atual.descricao)
+    return atual.pacote
 
 
 def ler_pacote(pasta: Path | None = None) -> Pacote:
+    """RN-ENT-01: confere os hashes a cada requisição (D1, decisão de 09/12/2026) e usa o pacote já montado."""
     pasta, descricao = resolver_pacote(pasta)
+    if descricao:
+        return _pacote_da_versao(pasta, descricao)
+    # Formato da Fase 1, sem `pacote.json` nem hashes: pequeno, lido a cada requisição para não esconder uma troca.
     definicoes = manifesto_publicado(pasta)
     populacao = populacao_publicada(pasta)
-    if descricao:
-        populacao.extend(_observacoes_da_versao(pasta, descricao))
-        try:
-            consumo = json.loads((pasta / "consumo_assistente.json").read_bytes())
-            if not isinstance(consumo, dict) or any(
-                not isinstance(v, dict)
-                or type(v.get("habilitado")) is not bool
-                or not isinstance(v.get("motivo"), str)
-                for v in consumo.values()
-            ):
-                raise ValueError("Controle inválido")
-        except (OSError, ValueError) as erro:
-            raise PublicacaoInvalida("Controle do assistente inválido") from erro
-        return Pacote(definicoes, populacao, descricao.versao, consumo)
     conteudo = {"manifesto": definicoes, "populacao": [o.model_dump() for o in populacao]}
     versao = hashlib.sha256(
         json.dumps(conteudo, sort_keys=True, ensure_ascii=False, default=str).encode()
@@ -278,9 +394,12 @@ def _status(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> Statu
     )
 
 
-def status_geral(pasta: Path | None = None) -> list[StatusIndicador]:
-    """Status de todos os indicadores do manifesto (RN-ENT-04), inclusive os que ainda não têm dimensão na API."""
-    pacote = ler_pacote(pasta)
+def status_geral(pasta: Path | None = None, pacote: Pacote | None = None) -> list[StatusIndicador]:
+    """Status de todos os indicadores do manifesto (RN-ENT-04), inclusive os que ainda não têm dimensão na API.
+
+    `pacote`: o já lido na mesma requisição, para não conferir os hashes duas vezes.
+    """
+    pacote = pacote or ler_pacote(pasta)
     mapeados = {id_ for ids in DIMENSOES.values() for id_ in ids}
     return [
         _status(
@@ -299,16 +418,18 @@ def consultar(
     periodicidade: Literal["mensal", "anual"] = "mensal",
     categoria: str | None = None,
     indicadores: list[str] | None = None,
+    pacote: Pacote | None = None,
 ) -> RespostaDimensao:
     """RN-MOD-19: consulta a dimensão e oculta séries globais sob filtro municipal.
 
     RN-ENT-03: `indicadores` restringe a resposta (observações, status e metadados) a indicadores da dimensão,
     para o consumidor não baixar a dimensão inteira; indicador de fora da dimensão é erro (`ValueError`).
+    `pacote`: o já lido na mesma requisição, para não conferir os hashes duas vezes.
     """
     fora = sorted(set(indicadores or ()) - set(DIMENSOES[dimensao]))
     if fora:
         raise ValueError(f"Indicador fora da dimensão {dimensao}: {', '.join(fora)}")
-    pacote = ler_pacote(pasta)
+    pacote = pacote or ler_pacote(pasta)
     faltantes = [id_ for id_ in DIMENSOES[dimensao] if id_ not in pacote.definicoes]
     if faltantes:
         raise PublicacaoInvalida(f"Manifesto de indicadores sem: {', '.join(faltantes)}")
