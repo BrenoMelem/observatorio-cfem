@@ -22,6 +22,7 @@ A documentação, em especial as regras de negócio, é a parte central do repos
 | Rodar o pipeline do PIB municipal (IBGE SIDRA) | [guias/pipeline-pib.md](guias/pipeline-pib.md) |
 | Ver o contrato da API do produto (para o front) | [api/openapi-producao.yaml](api/openapi-producao.yaml) |
 | Rodar o front-end e ver o que falta nele | [../frontend/README.md](../frontend/README.md) e [adr/pendencias-implementacao-adr-019.md](adr/pendencias-implementacao-adr-019.md) |
+| Ver o plano para a lentidão da API e o diagnóstico de 09/12/2026 | [adr/plano-desempenho-api.md](adr/plano-desempenho-api.md) e [registros/desempenho-api-2026-12-09.md](registros/desempenho-api-2026-12-09.md) |
 | Ver as rotas do protótipo do laboratório | [api/openapi.yaml](api/openapi.yaml) |
 
 ## Pastas
