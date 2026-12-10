@@ -1,6 +1,6 @@
 # Plano de implantação: desempenho da API do produto
 
-**Status:** plano de trabalho para o mantenedor (responsável pela API), escrito em 09/12/2026; não altera ADR nem regra de negócio. As decisões D1 a D3, abaixo, são do mantenedor.
+**Status:** proposta de plano de trabalho para o mantenedor (responsável pela API), escrita em 09/12/2026; não altera ADR nem regra de negócio. D1 a D3 são opções pendentes de escolha pelo mantenedor; as sugestões não são decisões.
 **Diagnóstico:** [registro de 09/12/2026](../registros/desempenho-api-2026-12-09.md). A primeira requisição após iniciar a API leva ~11 a 13 s; três em paralelo, ~45 s cada; as seguintes, 120 a 190 ms cada.
 **Front-end:** o que cabe à pessoa do front-end (guardar respostas no `api.ts`) está em F25 de [pendencias-implementacao-adr-019.md](pendencias-implementacao-adr-019.md).
 
@@ -9,8 +9,8 @@
 | Situação | Hoje | Meta |
 | --- | --- | --- |
 | Primeira requisição depois que `/saude` responde "pronto" | ~11 a 13 s | igual às seguintes |
-| 3 requisições paralelas logo após iniciar | ~45 s cada | no máximo uma leitura do pacote (~11 s, ou ~5 s com a etapa 3), e uma só leitura por versão |
-| Requisição com o pacote já lido | 120 a 190 ms | ≤ 50 ms com a conferência dos hashes (D1 mantida); poucos ms sem ela |
+| 3 requisições paralelas logo após iniciar | ~45 s cada | uma só conversão/validação do pacote por versão, com hashes ainda conferidos a cada requisição se D1(a) for escolhida |
+| Requisição com o pacote já lido | 120 a 190 ms | meta a medir: ≤ 50 ms com D1(a); sem essa conferência, medir novamente antes de prometer poucos ms |
 | Dimensão econômica pela rede | ~966 KiB | comprimida (gzip) |
 
 Sem mudar o contrato da API (OpenAPI), as respostas nem as garantias de RN-ENT-01 (só o pacote publicado, com integridade conferida), RN-VPU-01 e RN-CFE-11.
@@ -32,9 +32,9 @@ Resolve a causa 3: o custo fixo de ~150 ms por requisição.
 
 - O cache passa a guardar o `Pacote` inteiro, com o índice `por_indicador`, o manifesto, a população e o `consumo_assistente.json`, e não só a lista de observações. A chave é a mesma de hoje: pasta resolvida e conteúdo do `pacote.json`. A troca de versão continua limpando o cache, para ficar só a versão em vigor na memória.
 - O `Pacote` passa a ser compartilhado entre requisições: as funções de consulta (`consultar`, `agregar_anos`, `_status`) não podem alterar suas listas. Hoje elas criam listas novas, mas um teste deve garantir isso: duas consultas seguidas devolvem o mesmo resultado, e o objeto guardado não muda.
-- A conferência dos hashes em `resolver_pacote` continua a cada requisição (~45 ms) até a decisão D1.
-- `populacao.json` (formato da Fase 1, fora da versão e sem hash no `pacote.json`) é lido a cada requisição hoje. Ao entrar no cache, a chave precisa incluir a data de modificação e o tamanho do arquivo, para que uma troca dele não fique invisível.
-- **Testes:** a segunda requisição não lê nenhum parquet nem o manifesto (contador de leituras); trocar o `pacote.json` para outra versão faz a requisição seguinte responder com a nova `versao_dados`; um arquivo da versão alterado em disco continua dando `publicacao_invalida` enquanto D1 mantiver a conferência.
+- Se D1(a) for escolhida, `resolver_pacote` continua lendo os bytes de **todos** os arquivos da versão, inclusive `populacao.json`, e recalculando os hashes a cada requisição (~45 ms no diagnóstico). O cache evita reler os parquets para conversão e validação e evita reconstruir o manifesto e o índice; não elimina a leitura necessária aos hashes.
+- No pacote atual, `publicacao/pacote.py` põe `populacao.json` em `versoes/<versao>`; o `pacote.json` inclui o hash e `resolver_pacote` o confere. A leitura de `populacao.json` na raiz, sem `pacote.json`, é o **fallback legado da Fase 1**. Se esse modo também receber cache de `Pacote`, a chave precisa acompanhar alterações do manifesto e da população da raiz; tamanho e data de modificação, sozinhos, não dão a mesma garantia de integridade do pacote versionado.
+- **Testes:** na segunda requisição, contar separadamente leituras de bytes para hash e conversões/validações dos parquets e do manifesto; com D1(a), as primeiras continuam e as segundas não se repetem. Trocar o `pacote.json` faz a requisição seguinte responder com a nova `versao_dados`; alterar um arquivo da versão, inclusive `populacao.json`, continua dando `publicacao_invalida`. Testar separadamente o fallback sem ponteiro e mudanças em seus arquivos.
 
 ### Etapa 3: primeira leitura mais rápida
 
@@ -52,13 +52,15 @@ Reduz o tempo de partida e de troca de versão. Não muda o que o leitor vê dep
 
 Complementa o F25 do front-end. As respostas passam a levar `ETag` (versão do pacote mais os parâmetros da consulta) e `Cache-Control: no-cache`. O navegador pergunta de novo, mas recebe `304 Not Modified`, sem corpo, enquanto a versão não mudar. Só depois das etapas 1 e 2, porque o `ETag` depende da versão já resolvida.
 
-## Decisões do mantenedor
+## Escolhas pendentes do mantenedor
 
-| # | Decisão | Opções | Sugestão |
+| # | Ponto a decidir | Opções | Sugestão, ainda não aprovada |
 | --- | --- | --- | --- |
 | D1 | Conferência dos hashes a cada requisição (RN-ENT-01) | (a) manter, ~45 ms por requisição; (b) conferir só quando o `pacote.json` muda (conteúdo, data de modificação e tamanho), confiando que a pasta `versoes/<versao>` é imutável | (a) nas etapas 1 e 2; reabrir (b) se os ~45 ms pesarem no servidor. Com (b), um arquivo alterado à mão dentro da versão passaria despercebido até a próxima troca de versão |
 | D2 | Revalidação das observações pela API | (a) manter o pydantic completo, com a etapa 3a; (b) conferir no polars (etapa 3b); (c) confiar na validação feita na publicação e conferir na API só hashes e esquema | (a). A publicação já valida o lote, mas a API é a última barreira antes do leitor, e a etapa 1 tira esse custo da frente do usuário |
-| D3 | O que servir enquanto uma versão nova é lida | (a) quem chega espera a leitura (~11 s, ou ~5 s com 3a); (b) servir a versão anterior até a nova estar pronta, lida numa thread à parte | (b), em PR separado e depois das etapas 1 e 2. A resposta já informa `versao_dados`, então o leitor nunca recebe dados misturados; o custo é a memória de duas versões durante a troca |
+| D3 | O que servir enquanto uma versão nova é lida | (a) quem chega espera a leitura (~11 s, ou ~5 s com 3a); (b) servir temporariamente a versão anterior, já validada e imutável, até a nova estar pronta, lida numa thread à parte | Avaliar (b) em PR separado, depois das etapas 1 e 2. Exige manter duas versões na memória durante a troca, identificar `versao_dados` em cada resposta e decidir o limite temporal e o comportamento se a nova versão for inválida |
+
+D3(b) depende de interpretação explícita do mantenedor sobre RN-ENT-01: a versão anterior veio da camada publicada, mas após a troca do `pacote.json` já não é a versão apontada como atual. Se RN-ENT-01 exigir apenas a versão corrente, adotar D3(a). Se o mantenedor admitir a versão anterior durante uma janela limitada de troca, só servi-la enquanto sua integridade continuar conferida, sem misturar observações de versões, e identificar a versão efetivamente servida. Uma falha de validação da versão nova não deve transformar essa janela em atendimento antigo sem prazo.
 
 ## Ordem e PRs
 
@@ -66,7 +68,7 @@ Cada PR sai da `develop` e volta para ela, com o CI do backend verde.
 
 1. **PR A:** etapas 1, 2 e 4. Mexem nos mesmos arquivos (`api/services/dimensoes.py` e `api/main.py`), e juntas resolvem o que o leitor sente.
 2. **PR B:** etapa 3a, em `api/repositories/publicacao.py`. Independente do PR A, pode correr em paralelo.
-3. **PR C**, se decidido: D3 (b), etapa 3b ou etapa 5.
+3. **PR C**, somente após as escolhas correspondentes: D3(b), etapa 3b ou etapa 5.
 
 ## Como medir
 
