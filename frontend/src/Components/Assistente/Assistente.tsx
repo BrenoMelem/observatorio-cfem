@@ -59,6 +59,9 @@ const TAGS_PERMITIDAS = new Set([
   "button",
   "a",
   "code",
+  "svg",
+  "path",
+  "circle",
 ]);
 
 const ATRIBUTOS_PERMITIDOS = new Set([
@@ -73,9 +76,25 @@ const ATRIBUTOS_PERMITIDOS = new Set([
   "data-dica",
   "data-tema",
   "data-i",
+  "data-pagina",
+  "data-texto",
+  "data-ref",
+  "width",
+  "height",
+  "viewbox",
+  "fill",
+  "stroke",
+  "stroke-width",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "aria-hidden",
+  "d",
+  "cx",
+  "cy",
+  "r",
 ]);
 
-function sanitizarHtmlAssistente(html: string): string {
+export function sanitizarHtmlAssistente(html: string): string {
   if (!html || typeof DOMParser === "undefined") return html;
   const doc = new DOMParser().parseFromString(html, "text/html");
   const limparNo = (no: Node): void => {
