@@ -2,8 +2,10 @@
 
 import hashlib
 import json
+import logging
 import re
 import threading
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -14,6 +16,7 @@ from typing import Literal
 from observatorio.api.dtos.publicacao import Metadados, Observacao, RespostaDimensao, StatusIndicador
 from observatorio.api.repositories.publicacao import (
     PublicacaoInvalida,
+    conferir_versao,
     indicadores_publicados,
     manifesto_publicado,
     populacao_publicada,
@@ -190,11 +193,40 @@ class Pacote:
         object.__setattr__(self, "por_indicador", dict(indice))
 
 
-_PACOTES: dict[tuple[Path, str], Pacote] = {}
-"""Pacote já montado, por pasta e conteúdo do ponteiro (etapa 2 do plano de desempenho, decisão de 09/12/2026).
-A versão é imutável e os hashes de todos os seus arquivos, inclusive o manifesto, o controle do assistente e o
-`populacao.json` quando existe, são conferidos a cada requisição em `resolver_pacote` (D1); por isso a mesma chave
-dá os mesmos arquivos e a remontagem é dispensável. Quem usa o `Pacote` não altera suas listas."""
+_log = logging.getLogger(__name__)
+
+Chave = tuple[Path, str]
+"""Pasta da versão (resolvida) e conteúdo do ponteiro: a mesma chave dá os mesmos arquivos, porque a versão é imutável."""
+
+NOVA_TENTATIVA_S = 60.0
+"""Depois de uma falha, a versão responde 503 na hora por este tempo e só então é lida de novo (D3, 09/12/2026)."""
+
+
+@dataclass(frozen=True)
+class _Versao:
+    raiz: Path
+    chave: Chave
+    pasta: Path
+    descricao: DescricaoPacote
+    pacote: Pacote
+
+
+@dataclass
+class _Memoria:
+    """O que a API guarda entre requisições (etapa 2 e D3 do plano de desempenho, decisões de 09/12/2026).
+
+    `em_vigor`: o `Pacote` montado da versão servida, com o índice, o manifesto, a população e o controle do
+    assistente. Quem usa o `Pacote` não altera suas listas. `lendo`: a versão nova sendo lida em segundo plano.
+    `falhas`: versões cuja leitura falhou, com o momento e o motivo.
+    """
+
+    em_vigor: _Versao | None = None
+    lendo: Chave | None = None
+    leitura: threading.Thread | None = None
+    falhas: dict[Chave, tuple[float, str]] = field(default_factory=dict)
+
+
+_ESTADO = _Memoria()
 
 _TRAVA_LEITURA = threading.Lock()
 """As rotas são síncronas e rodam em threads: sem a trava, requisições simultâneas com a memória vazia leriam
@@ -220,22 +252,81 @@ def _montar_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
     return Pacote(definicoes, populacao, descricao.versao, consumo)
 
 
+def _montar_e_trocar(
+    estado: _Memoria, raiz: Path, chave: Chave, pasta: Path, descricao: DescricaoPacote
+) -> Pacote:
+    """Lê a versão com a trava tomada; quem chega espera. Falha fica guardada e responde 503 (D3)."""
+    estado.em_vigor = None  # libera a memória da versão anterior antes de ler
+    try:
+        pacote = _montar_versao(pasta, descricao)
+    except PublicacaoInvalida as erro:
+        estado.falhas[chave] = (time.monotonic(), str(erro))
+        raise
+    estado.em_vigor = _Versao(raiz, chave, pasta, descricao, pacote)
+    estado.falhas.pop(chave, None)
+    return pacote
+
+
+def _ler_em_segundo_plano(
+    estado: _Memoria, raiz: Path, chave: Chave, pasta: Path, descricao: DescricaoPacote
+) -> None:
+    """D3 (decisão de 09/12/2026): lê a versão nova sem a trava, enquanto a anterior continua sendo servida.
+
+    Qualquer falha encerra a leitura e passa a versão nova para 503; uma falha inesperada também sai no log.
+    """
+    pacote: Pacote | None = None
+    motivo = "Falha ao ler a versão nova do pacote"
+    try:
+        pacote = _montar_versao(pasta, descricao)
+    except PublicacaoInvalida as erro:
+        motivo = str(erro)
+    finally:
+        with _TRAVA_LEITURA:
+            if pacote is None:
+                _log.warning("Versão nova do pacote não carregada: %s", motivo)
+                estado.falhas[chave] = (time.monotonic(), motivo)
+            else:
+                estado.em_vigor = _Versao(raiz, chave, pasta, descricao, pacote)
+                estado.falhas.pop(chave, None)
+            estado.lendo = None
+
+
 def _pacote_da_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
     """RN-VPU-01, RN-ENT-01: só reaproveita o pacote de uma versão cujos hashes acabaram de ser conferidos.
 
-    A montagem de uma versão acontece uma vez: quem chega enquanto outra thread monta espera e usa o mesmo resultado.
+    - Versão em vigor: devolve o `Pacote` guardado (etapa 2).
+    - Versão nova na mesma pasta publicada: começa a lê-la em segundo plano e, até ela ficar pronta, serve a
+      anterior, com os hashes dela conferidos agora (D1) e a `versao_dados` dela na resposta (D3).
+    - Nada para servir (partida, outra pasta) ou nova tentativa depois de uma falha: lê com a trava, e quem chega
+      espera a mesma leitura (etapa 1).
+    - Versão cuja leitura falhou há menos de `NOVA_TENTATIVA_S`: 503 na hora (D3).
     """
     chave = (pasta.resolve(), descricao.model_dump_json())
-    pacote = _PACOTES.get(chave)
-    if pacote is not None:
-        return pacote
+    raiz = chave[0].parent.parent  # <raiz>/versoes/<versao>
+    estado = _ESTADO
+    atual = estado.em_vigor
+    if atual is not None and atual.chave == chave:
+        return atual.pacote
     with _TRAVA_LEITURA:
-        pacote = _PACOTES.get(chave)  # outra thread pode ter montado enquanto esta esperava
-        if pacote is None:
-            _PACOTES.clear()  # só a versão em vigor fica na memória
-            pacote = _montar_versao(pasta, descricao)
-            _PACOTES[chave] = pacote
-        return pacote
+        atual = estado.em_vigor
+        if atual is not None and atual.chave == chave:  # outra thread pode ter lido enquanto esta esperava
+            return atual.pacote
+        falha = estado.falhas.get(chave)
+        if falha is not None and time.monotonic() - falha[0] < NOVA_TENTATIVA_S:
+            raise PublicacaoInvalida(falha[1])
+        if atual is None or atual.raiz != raiz or falha is not None:
+            return _montar_e_trocar(estado, raiz, chave, pasta, descricao)
+        if estado.lendo != chave:
+            estado.lendo = chave
+            estado.leitura = threading.Thread(
+                target=_ler_em_segundo_plano,
+                args=(estado, raiz, chave, pasta, descricao),
+                name="leitura-da-versao-nova",
+                daemon=True,
+            )
+            estado.leitura.start()
+    conferir_versao(atual.pasta, atual.descricao)
+    return atual.pacote
 
 
 def ler_pacote(pasta: Path | None = None) -> Pacote:

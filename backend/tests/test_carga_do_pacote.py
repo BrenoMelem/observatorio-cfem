@@ -11,7 +11,11 @@ from test_publicacao_cfem import lote_aprovado
 
 from observatorio.api.dtos.publicacao import Observacao
 from observatorio.api.main import app
-from observatorio.api.repositories.publicacao import indicadores_publicados, manifesto_publicado
+from observatorio.api.repositories.publicacao import (
+    PublicacaoInvalida,
+    indicadores_publicados,
+    manifesto_publicado,
+)
 from observatorio.api.services import dimensoes
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.publicacao.pacote import publicar
@@ -27,7 +31,6 @@ def _contar_leituras(monkeypatch: pytest.MonkeyPatch, espera: float = 0.0) -> li
         return indicadores_publicados(pasta, descricao)
 
     monkeypatch.setattr("observatorio.api.services.dimensoes.indicadores_publicados", lenta)
-    monkeypatch.setattr(dimensoes, "_PACOTES", {})
     return chamadas
 
 
@@ -73,7 +76,6 @@ def test_pacote_invalido_na_partida_nao_impede_a_api(
     versao = publicar(lote_aprovado(tmp_path), pasta, manifesto)
     (pasta / "versoes" / versao / "cfem_arrecadada.parquet").write_bytes(b"corrompido")
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
-    monkeypatch.setattr(dimensoes, "_PACOTES", {})
 
     with TestClient(app) as cliente:
         app.state.leitura_inicial.join(timeout=5)
@@ -104,10 +106,25 @@ def test_pacote_montado_e_reaproveitado(
     assert (len(leituras), len(manifestos)) == (1, 1)
 
 
-def test_troca_de_versao_aparece_na_requisicao_seguinte(
+def _manifesto_revisado(tmp_path: Path, manifesto: Path) -> Path:
+    """Um manifesto com outro texto de limitações: publicado, gera uma versão nova do pacote."""
+    definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
+    definicoes["cfem_arrecadada"]["limitacoes"] = "Texto revisado para o teste."
+    outro = tmp_path / "indicadores.json"
+    outro.write_text(json.dumps(definicoes, ensure_ascii=False), encoding="utf-8")
+    return outro
+
+
+def _esperar_leitura() -> None:
+    leitura = dimensoes._ESTADO.leitura
+    if leitura is not None:
+        leitura.join(timeout=10)
+
+
+def test_troca_de_versao_aparece_quando_a_leitura_termina(
     tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RN-ENT-01, RN-VPU-03: o pacote guardado vale só para a versão do ponteiro; uma versão nova é montada na hora."""
+    """RN-ENT-01, RN-VPU-03: o pacote guardado vale só para a versão em vigor; a nova entra quando estiver lida."""
     pasta = tmp_path / "publicado"
     resultado = lote_aprovado(tmp_path)
     antiga = publicar(resultado, pasta, manifesto)
@@ -115,13 +132,84 @@ def test_troca_de_versao_aparece_na_requisicao_seguinte(
     _contar_leituras(monkeypatch)
     assert dimensoes.ler_pacote().versao == antiga
 
-    definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
-    definicoes["cfem_arrecadada"]["limitacoes"] = "Texto revisado para o teste."
-    outro = tmp_path / "indicadores.json"
-    outro.write_text(json.dumps(definicoes, ensure_ascii=False), encoding="utf-8")
-    nova = publicar(resultado, pasta, outro)
-
+    nova = publicar(resultado, pasta, _manifesto_revisado(tmp_path, manifesto))
+    dimensoes.ler_pacote()
+    _esperar_leitura()
     pacote = dimensoes.ler_pacote()
+
     assert nova != antiga
     assert pacote.versao == nova
     assert pacote.definicoes["cfem_arrecadada"]["limitacoes"] == "Texto revisado para o teste."
+
+
+def test_versao_anterior_servida_durante_a_leitura_da_nova(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D3 (decisão de 09/12/2026): com a versão nova sendo lida, a requisição recebe a anterior sem esperar."""
+    pasta = tmp_path / "publicado"
+    resultado = lote_aprovado(tmp_path)
+    antiga = publicar(resultado, pasta, manifesto)
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    leituras = _contar_leituras(monkeypatch, espera=1.0)
+    dimensoes.ler_pacote()
+    nova = publicar(resultado, pasta, _manifesto_revisado(tmp_path, manifesto))
+
+    inicio = time.monotonic()
+    durante = [dimensoes.ler_pacote().versao for _ in range(3)]
+    assert time.monotonic() - inicio < 0.9  # ninguém esperou a leitura de 1 s
+    _esperar_leitura()
+
+    assert durante == [antiga] * 3
+    assert dimensoes.ler_pacote().versao == nova
+    assert len(leituras) == 2  # uma leitura por versão, mesmo com três requisições durante a troca
+
+
+def test_versao_anterior_corrompida_durante_a_troca_responde_503(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-VPU-01, D1: a versão anterior servida durante a troca tem os hashes conferidos a cada requisição."""
+    pasta = tmp_path / "publicado"
+    resultado = lote_aprovado(tmp_path)
+    antiga = publicar(resultado, pasta, manifesto)
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    _contar_leituras(monkeypatch, espera=1.0)
+    dimensoes.ler_pacote()
+    publicar(resultado, pasta, _manifesto_revisado(tmp_path, manifesto))
+    (pasta / "versoes" / antiga / "cfem_arrecadada.parquet").write_bytes(b"corrompido")
+
+    with pytest.raises(PublicacaoInvalida):
+        dimensoes.ler_pacote()
+    _esperar_leitura()
+
+
+def test_versao_nova_invalida_responde_503_e_tenta_de_novo_depois(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D3 (decisão de 09/12/2026): versão nova inválida responde 503, sem reler a cada requisição, até a nova tentativa."""
+    pasta = tmp_path / "publicado"
+    resultado = lote_aprovado(tmp_path)
+    publicar(resultado, pasta, manifesto)
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    dimensoes.ler_pacote()
+    nova = publicar(resultado, pasta, _manifesto_revisado(tmp_path, manifesto))
+    tentativas: list[str] = []
+    quebrada = {"sim": True}
+
+    def leitura(pasta_versao: Path, descricao: DescricaoPacote) -> list[Observacao]:
+        tentativas.append(descricao.versao)
+        if quebrada["sim"]:
+            raise PublicacaoInvalida("Observações publicadas inválidas")
+        return indicadores_publicados(pasta_versao, descricao)
+
+    monkeypatch.setattr("observatorio.api.services.dimensoes.indicadores_publicados", leitura)
+    dimensoes.ler_pacote()  # ainda a anterior; a nova começa a ser lida e falha
+    _esperar_leitura()
+    for _ in range(3):
+        with pytest.raises(PublicacaoInvalida):
+            dimensoes.ler_pacote()
+    assert tentativas == [nova]  # as três requisições responderam 503 sem reler
+
+    quebrada["sim"] = False
+    monkeypatch.setattr(dimensoes, "NOVA_TENTATIVA_S", 0.0)
+    assert dimensoes.ler_pacote().versao == nova
+    assert tentativas == [nova, nova]

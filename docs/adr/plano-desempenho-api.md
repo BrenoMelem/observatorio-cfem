@@ -1,7 +1,7 @@
 # Plano de implantação: desempenho da API do produto
 
 **Status:** plano de trabalho para o mantenedor (responsável pela API), escrito em 09/12/2026; não altera ADR nem regra de negócio. As decisões D1 a D3, abaixo, são do mantenedor. Os itens são decididos um a um; a situação de cada um fica na seção da etapa.
-**Situação em 09/12/2026:** etapas 1 (leitura em segundo plano) e 2 (pacote montado guardado, com D1 = manter os hashes) decididas e implementadas; etapa 3 descartada e D2 decidida (manter a validação completa); etapas 4 (gzip) e 5 (ETag) decididas e implementadas; D3 em aberto.
+**Situação em 09/12/2026:** etapas 1 (leitura em segundo plano) e 2 (pacote montado guardado, com D1 = manter os hashes) decididas e implementadas; etapa 3 descartada e D2 decidida (manter a validação completa); etapas 4 (gzip) e 5 (ETag) decididas e implementadas; D3 decidida (servir a versão anterior durante a troca) e implementada. Todos os itens do plano estão resolvidos.
 **Diagnóstico:** [registro de 09/12/2026](../registros/desempenho-api-2026-12-09.md). A primeira requisição após iniciar a API leva ~11 a 13 s; três em paralelo, ~45 s cada; as seguintes, 120 a 190 ms cada.
 **Front-end:** o que cabe à pessoa do front-end (guardar respostas no `api.ts`) está em F25 de [pendencias-implementacao-adr-019.md](pendencias-implementacao-adr-019.md).
 
@@ -34,7 +34,7 @@ Resolve a causa 3: o custo fixo por requisição (~150 ms no diagnóstico; ~52 m
 
 **Decisão do mantenedor de 09/12/2026:** guardar o `Pacote` montado e manter a conferência dos hashes a cada requisição (D1, opção a).
 
-- O cache (`_PACOTES` em `api/services/dimensoes.py`) guarda o `Pacote` inteiro, com o índice `por_indicador`, o manifesto, a população e o `consumo_assistente.json`, e não só a lista de observações. A chave é a mesma de antes: pasta resolvida e conteúdo do `pacote.json`. A troca de versão limpa o cache, para ficar só a versão em vigor na memória, e a montagem passa pela trava da etapa 1.
+- O cache (`_PACOTES` em `api/services/dimensoes.py`; desde a D3, o campo `em_vigor` de `_Memoria`) guarda o `Pacote` inteiro, com o índice `por_indicador`, o manifesto, a população e o `consumo_assistente.json`, e não só a lista de observações. A chave é a mesma de antes: pasta resolvida e conteúdo do `pacote.json`. A troca de versão limpa o cache, para ficar só a versão em vigor na memória, e a montagem passa pela trava da etapa 1.
 - O `Pacote` é compartilhado entre requisições. As funções de consulta (`consultar`, `agregar_anos`, `_status`) criam listas novas e usam `model_copy`, sem alterar as do `Pacote` (conferido em 09/12/2026).
 - A conferência dos hashes em `resolver_pacote` continua a cada requisição (D1).
 - `populacao.json`: o plano previa pôr a data de modificação e o tamanho dele na chave. Na implementação, verificou-se que, quando ele existe numa versão, `publicar` e `montar` o incluem na lista de arquivos com hash; ele já é conferido a cada requisição, como o resto. O formato da Fase 1, sem `pacote.json` e sem hashes, é pequeno e continua lido a cada requisição, sem cache.
@@ -74,7 +74,17 @@ Depois das etapas 1 e 2, a leitura só pesa na partida, em segundo plano, e na t
 | --- | --- | --- | --- |
 | D1 | Conferência dos hashes a cada requisição (RN-ENT-01). **Decidida em 09/12/2026: manter (a)** | (a) manter, ~45 ms por requisição; (b) conferir só quando o `pacote.json` muda (conteúdo, data de modificação e tamanho), confiando que a pasta `versoes/<versao>` é imutável | (a) nas etapas 1 e 2; reabrir (b) se os ~45 ms pesarem no servidor. Com (b), um arquivo alterado à mão dentro da versão passaria despercebido até a próxima troca de versão |
 | D2 | Revalidação das observações pela API. **Decidida em 09/12/2026: manter (a)**, sem a etapa 3a, que não teve ganho medido | (a) manter o pydantic completo, com a etapa 3a; (b) conferir no polars (etapa 3b); (c) confiar na validação feita na publicação e conferir na API só hashes e esquema | (a). A publicação já valida o lote, mas a API é a última barreira antes do leitor, e a etapa 1 tira esse custo da frente do usuário |
-| D3 | O que servir enquanto uma versão nova é lida | (a) quem chega espera a leitura (~11 s, ou ~5 s com 3a); (b) servir a versão anterior até a nova estar pronta, lida numa thread à parte | (b), em PR separado e depois das etapas 1 e 2. A resposta já informa `versao_dados`, então o leitor nunca recebe dados misturados; o custo é a memória de duas versões durante a troca |
+| D3 | O que servir enquanto uma versão nova é lida. **Decidida em 09/12/2026: (b)**, e versão nova inválida responde 503; detalhes abaixo | (a) quem chega espera a leitura (~11 s, ou ~5 s com 3a); (b) servir a versão anterior até a nova estar pronta, lida numa thread à parte | (b), em PR separado e depois das etapas 1 e 2. A resposta já informa `versao_dados`, então o leitor nunca recebe dados misturados; o custo é a memória de duas versões durante a troca |
+
+### D3: troca de versão com a API rodando
+
+**Decisão do mantenedor de 09/12/2026:** quando o `pacote.json` passa a apontar para uma versão nova (o pacote entra por volume, ADR-015), a API continua servindo a versão anterior enquanto lê a nova em segundo plano, e troca quando a leitura termina. A versão anterior tem os hashes dela conferidos a cada requisição (D1), e a resposta traz a `versao_dados` dela, então nada sai misturado. Se a versão nova for inválida, a API passa a responder 503, e `/saude` informa `publicacao_invalida`, como antes: o ponteiro é a publicação (RN-ENT-01), e um ponteiro para um pacote inválido é erro de entrega que precisa aparecer. Opções descartadas: esperar a leitura, como antes, e adiar até o ADR da hospedagem de produção. A outra variante, manter a anterior quando a nova é inválida, foi descartada por esconder o problema (`/saude` diria "pronto").
+
+- **Onde** (`api/services/dimensoes.py`): `_Memoria` guarda a versão em vigor, a leitura em andamento e as falhas; `_pacote_da_versao` decide entre devolver a versão em vigor, servir a anterior e começar a ler a nova, ou ler com a trava. `conferir_versao` (`api/repositories/publicacao.py`) confere os hashes de uma versão já conhecida.
+- **Detalhes fixados na implementação, sem mudar a decisão:** (1) sem versão anterior (partida, ou pasta publicada diferente), a leitura é a da etapa 1: quem chega espera; (2) "anterior" só vale na mesma pasta publicada; (3) a falha da versão nova fica guardada, e as requisições respondem 503 na hora, sem reler o pacote inteiro a cada uma; uma nova tentativa acontece depois de 60 s (`NOVA_TENTATIVA_S`, valor proposto na implementação), para que um erro passageiro de disco não deixe a API em 503 até reiniciar; (4) a pasta da versão anterior continua no disco depois da troca, porque nem a publicação nem a extração apagam versões, e por isso os hashes dela podem ser conferidos.
+- **Custo:** durante a troca, as duas versões ficam na memória (~720 MB com uma versão, medidos em 09/12/2026; o pico com duas é uma estimativa, de ~1,3 GB). Durante a leitura, as requisições ficam mais lentas (0,65 a 1,16 s no teste, contra ~35 ms), porque a leitura disputa o processador do mesmo processo Python (GIL); ninguém espera a leitura inteira, e ninguém recebe erro.
+- **Testes:** `backend/tests/test_carga_do_pacote.py` (a anterior é servida sem espera durante a leitura de 1 s, com uma leitura por versão; anterior corrompida durante a troca dá 503; nova inválida dá 503 sem reler e, depois da nova tentativa, entra). Os testes que publicam duas versões na mesma pasta e consultam em seguida (`test_demo_contrato.py`, `test_siconfi.py`, `test_etag.py`) passaram a esperar a leitura da versão nova (`tests/apoio_api.py`). Cada teste começa com a memória da API limpa (`conftest.py`).
+- **Situação:** feito em 09/12/2026. Numa cópia do pacote real, com uma versão nova posta no ponteiro, a API serviu a anterior por ~6 s e passou à nova sem erro ([registro](../registros/desempenho-api-d3-2026-12-09.md)).
 
 ## Ordem e PRs
 
@@ -82,7 +92,7 @@ Cada PR sai da `develop` e volta para ela, com o CI do backend verde.
 
 1. **PR A:** etapas 1, 2, 4 e 5, na branch `perf/api-carga-unica` (09/12/2026), empilhada sobre o PR #97 do plano. Mexem nos mesmos arquivos (`api/services/dimensoes.py` e `api/main.py`), e juntas resolvem o que o leitor sente.
 2. **PR B:** etapa 3a. Descartada em 09/12/2026.
-3. **PR C**, se decidido: D3 (b).
+3. **D3**, decidida em 09/12/2026, entrou na mesma branch do PR A, que já tinha a leitura em segundo plano da etapa 1.
 
 ## Como medir
 

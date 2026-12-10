@@ -5,6 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from apoio_api import esperar_versao_nova
 from fastapi.testclient import TestClient
 from test_publicacao_cfem import lote_aprovado
 
@@ -26,6 +27,7 @@ def test_ano_so_com_doze_meses(tmp_path: Path, manifesto: Path, monkeypatch: pyt
         resultado.observacoes[0].model_copy(update={"mes": m, "valor": Decimal("0.01")}) for m in range(1, 13)
     )
     publicar(replace(resultado, observacoes=meses), pasta, manifesto)
+    esperar_versao_nova()
     corpo = cliente.get("/api/v1/dimensoes/economica?periodicidade=anual").json()
     assert corpo["dados"][0]["valor"] == "0.12"
     assert corpo["dados"][0]["mes"] is None

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from test_publicacao_cfem import lote_aprovado
 
 from observatorio.api.main import app
+from observatorio.api.services import dimensoes
 from observatorio.publicacao.pacote import publicar
 
 ROTAS = ["/api/v1/dimensoes/economica", "/api/v1/dimensoes/economica.csv", "/api/v1/indicadores/status"]
@@ -60,6 +61,10 @@ def test_versao_nova_muda_o_etag(pasta: Path, tmp_path: Path, manifesto: Path) -
     outro = tmp_path / "indicadores.json"
     outro.write_text(json.dumps(definicoes, ensure_ascii=False), encoding="utf-8")
     publicar(lote_aprovado(tmp_path), pasta, outro)
+    assert cliente.get("/api/v1/dimensoes/economica", headers={"If-None-Match": antigo}).status_code == 304
+    leitura = dimensoes._ESTADO.leitura  # D3: a anterior é servida até a nova estar lida
+    assert leitura is not None
+    leitura.join(timeout=10)
     nova = cliente.get("/api/v1/dimensoes/economica", headers={"If-None-Match": antigo})
 
     assert nova.status_code == 200
