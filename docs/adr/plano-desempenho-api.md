@@ -1,7 +1,7 @@
 # Plano de implantação: desempenho da API do produto
 
 **Status:** plano de trabalho para o mantenedor (responsável pela API), escrito em 09/12/2026; não altera ADR nem regra de negócio. As decisões D1 a D3, abaixo, são do mantenedor. Os itens são decididos um a um; a situação de cada um fica na seção da etapa.
-**Situação em 09/12/2026:** etapas 1 (leitura em segundo plano) e 2 (pacote montado guardado, com D1 = manter os hashes) decididas e implementadas; etapa 3 descartada e D2 decidida (manter a validação completa); etapas 4 e 5 e D3 em aberto.
+**Situação em 09/12/2026:** etapas 1 (leitura em segundo plano) e 2 (pacote montado guardado, com D1 = manter os hashes) decididas e implementadas; etapa 3 descartada e D2 decidida (manter a validação completa); etapa 4 (gzip) decidida e implementada; etapa 5 e D3 em aberto.
 **Diagnóstico:** [registro de 09/12/2026](../registros/desempenho-api-2026-12-09.md). A primeira requisição após iniciar a API leva ~11 a 13 s; três em paralelo, ~45 s cada; as seguintes, 120 a 190 ms cada.
 **Front-end:** o que cabe à pessoa do front-end (guardar respostas no `api.ts`) está em F25 de [pendencias-implementacao-adr-019.md](pendencias-implementacao-adr-019.md).
 
@@ -51,8 +51,11 @@ Depois das etapas 1 e 2, a leitura só pesa na partida, em segundo plano, e na t
 
 ### Etapa 4: compressão gzip
 
-- `GZipMiddleware` do Starlette em `api/main.py`, com `minimum_size` de 1 KiB, para o JSON e o CSV das dimensões. Se a hospedagem definitiva (ADR-015) puser um proxy que já comprime, a compressão na aplicação pode sair; até lá, ela não atrapalha.
-- **Teste:** com `Accept-Encoding: gzip`, a dimensão econômica volta com `Content-Encoding: gzip` e o mesmo conteúdo depois de descomprimido; sem o cabeçalho, volta sem compressão.
+**Decisão do mantenedor de 09/12/2026:** compressão na própria API, com o `GZipMiddleware` do Starlette em `api/main.py`, nível 5, para respostas acima de 1 KB. Opções descartadas: o nível 9, padrão do Starlette, ~2 KB menor na página econômica com o dobro do processador (~19 contra ~10 ms); e deixar a compressão para a hospedagem de produção, porque não está conferido se o serviço da AWS comprimirá, e a homologação ficaria sem ela.
+
+- **Por que não atrapalha** (conferido em 09/12/2026): comprimir custa ~10 ms na maior resposta do portal, e o Starlette comprime as respostas acima de 128 KiB numa thread à parte, sem travar as outras. O navegador, o `fetch` do front e o proxy do Vite descomprimem sozinhos, e o CSV baixado sai sem compressão. Quem não pede gzip recebe como antes. O ataque conhecido contra compressão (BREACH) depende de um segredo na resposta junto com texto do usuário e não se aplica a uma API pública sem login. Se um proxy entrar na frente da API, em geral ele não recomprime uma resposta já comprimida (não conferido para a AWS).
+- **Testes** (`backend/tests/test_compressao.py`): com `Accept-Encoding: gzip`, o JSON e o CSV da dimensão vêm com `Content-Encoding: gzip` e, descomprimidos, iguais aos sem compressão; `/saude`, abaixo de 1 KB, vem sem compressão.
+- **Situação:** feito em 09/12/2026. Com o pacote real: página econômica de 988.960 para 35.252 bytes (~49 para ~58 ms na mesma máquina); CFEM da Home de 154.548 para 9.636 bytes; CSV da CFEM de 103.788 para 2.846 bytes. O conteúdo descomprimido da página econômica é idêntico ao sem compressão (mesmo MD5).
 
 ### Etapa 5 (opcional): revalidação barata pelo navegador
 
@@ -70,7 +73,7 @@ Complementa o F25 do front-end. As respostas passam a levar `ETag` (versão do p
 
 Cada PR sai da `develop` e volta para ela, com o CI do backend verde.
 
-1. **PR A:** etapas 1, 2 e 4. Mexem nos mesmos arquivos (`api/services/dimensoes.py` e `api/main.py`), e juntas resolvem o que o leitor sente.
+1. **PR A:** etapas 1, 2 e 4, na branch `perf/api-carga-unica` (09/12/2026), empilhada sobre o PR #97 do plano. Mexem nos mesmos arquivos (`api/services/dimensoes.py` e `api/main.py`), e juntas resolvem o que o leitor sente.
 2. **PR B:** etapa 3a. Descartada em 09/12/2026.
 3. **PR C**, se decidido: D3 (b) ou etapa 5.
 

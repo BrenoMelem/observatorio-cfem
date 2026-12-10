@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from observatorio import config
 from observatorio.api.controllers.dimensoes import router
@@ -65,6 +66,9 @@ app = FastAPI(
     openapi_tags=TAGS,
 )
 app.include_router(router)
+# Compressão gzip (decisão do mantenedor de 09/12/2026, etapa 4 do plano de desempenho): a página econômica cai de
+# ~989 KB para ~35 KB. Nível 5: quase o tamanho do nível 9 com metade do processador. Quem não pede gzip recebe sem.
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 if config.carregar().cors_origens:
     app.add_middleware(
         CORSMiddleware,
