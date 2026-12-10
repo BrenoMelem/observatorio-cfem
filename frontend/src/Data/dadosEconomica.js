@@ -39,9 +39,9 @@ export function dadosEconomica() {
 
     const secoes = [
       { id: 'crescimento', titulo: 'Dinâmica econômica', pergunta: 'Quanto a economia cresceu e quanto ela depende da indústria extrativa?', graficos: [
-        G('linhas', { titulo: 'Dinâmica econômica: PIB, 2010–2023', sub: 'Índice 2010 = 100, PIB a preços correntes', fonte: 'IBGE, PIB dos Municípios', casas: 0,
+        G('linhas', { indicadorAlvo: 'pib_municipal', titulo: 'Dinâmica econômica: PIB, 2010–2023', sub: 'Índice 2010 = 100, PIB a preços correntes', fonte: 'IBGE, PIB dos Municípios', casas: 0,
           rotulos: A10, series: L5(A10, [[100, 560], [100, 1450], [100, 260], [100, 240], [100, 230]], 11, 0.06) }, true),
-        G('linhas', { titulo: 'Participação no PIB da RI Carajás, 2010–2023', sub: '% do PIB da região', fonte: 'IBGE, PIB dos Municípios', casas: 0, unidade: '%',
+        G('linhas', { indicadorAlvo: 'participacao_pib_ri', titulo: 'Participação no PIB da RI Carajás, 2010–2023', sub: '% do PIB da região', fonte: 'IBGE, PIB dos Municípios', casas: 0, unidade: '%',
           rotulos: A10, series: [{ nome: 'Parauapebas', cor: '#2a78d6', valores: trilha(14, 52, 39, 5, 0.04) }, { nome: 'Canaã dos Carajás', cor: '#eb6834', valores: trilha(14, 6, 33, 9, 0.05) }] }),
         G('linhas', REAL(['P', 'C', 'RIm'], { titulo: 'PIB per capita, 2010–2023', sub: 'R$ mil por habitante, preços correntes', fonte: 'IBGE, PIB dos Municípios', casas: 0, prefixo: true, unidade: 'R$ ',
           rotulos: A10, series: RL(['P', 'C', 'RIm'], [[97.3, 131.1, 114.7, 114.4, 84.9, 58.9, 64.4, 91.1, 78.8, 110.4, 178.0, 227.4, 95.0, 98.6],
@@ -52,11 +52,11 @@ export function dadosEconomica() {
           linhas: C5([[71, 4, 16, 7, 2], [83, 3, 9, 4, 1], [22, 8, 38, 24, 8], [26, 7, 35, 23, 9], [2, 19, 59, 14, 6]]) }, true),
       ] },
       { id: 'precos', titulo: 'Preços do minério e do cobre', pergunta: 'Quanto a arrecadação local depende dos preços internacionais das commodities?', graficos: [
-        G('linhas', { titulo: 'Preço do minério de ferro, 1985–2025', sub: 'US$ por tonelada, média anual', fonte: 'Banco Mundial (Pink Sheet)', casas: 0, prefixo: true, unidade: 'US$ ',
+        G('linhas', { indicadorAlvo: 'preco_minerio_ferro_spot', titulo: 'Preço do minério de ferro, 1985–2025', sub: 'US$ por tonelada, média anual', fonte: 'Banco Mundial (Pink Sheet)', casas: 0, prefixo: true, unidade: 'US$ ',
           rotulos: anos(1985, 2025), series: [{ nome: 'Minério de ferro', cor: '#8a6d4b', valores: curva(1985, 2025, { 1985: 25, 2003: 32, 2008: 140, 2011: 168, 2015: 56, 2019: 94, 2021: 160, 2023: 120, 2025: 102 }, 3) }] }, true),
-        G('linhas', { titulo: 'Preço do cobre, 2000–2026', sub: 'US$ por tonelada, média anual', fonte: 'Banco Mundial (Pink Sheet)', casas: 0, prefixo: true, unidade: 'US$ ',
+        G('linhas', { indicadorAlvo: 'preco_cobre', titulo: 'Preço do cobre, 2000–2026', sub: 'US$ por tonelada, média anual', fonte: 'Banco Mundial (Pink Sheet)', casas: 0, prefixo: true, unidade: 'US$ ',
           rotulos: anos(2000, 2026), series: [{ nome: 'Cobre', cor: '#b5651d', valores: curva(2000, 2026, { 2000: 1800, 2006: 6700, 2008: 7000, 2009: 5100, 2011: 8800, 2016: 4900, 2021: 9300, 2024: 9100, 2026: 10200 }, 13) }] }),
-        G('linhas', { titulo: 'Cota municipal da CFEM, 2013–2025', sub: 'R$ milhões por ano (estimativa pela regra da ANM)', fonte: 'ANM e Observatório da CFEM', casas: 0, prefixo: true, unidade: 'R$ ',
+        G('linhas', { indicadorAlvo: 'cfem_arrecadada', titulo: 'Cota municipal da CFEM, 2013–2025', sub: 'R$ milhões por ano (estimativa pela regra da ANM)', fonte: 'ANM e Observatório da CFEM', casas: 0, prefixo: true, unidade: 'R$ ',
           rotulos: anos(2013, 2025), series: L5(anos(2013, 2025), [[160, 660], [9, 750], [25, 150], [8, 30], [0.4, 0.8]], 31, 0.18) }),
       ] },
       { id: 'financas', titulo: 'Finanças municipais', pergunta: 'De onde vem o dinheiro das prefeituras e quanto ele depende da CFEM?', graficos: [
@@ -64,16 +64,16 @@ export function dadosEconomica() {
           categorias: ['CFEM', 'ICMS', 'IPTU', 'ISSQN', 'Outras'], cores: ['#0f8a72', '#b88400', '#7c914b', '#c0407a', '#8a8f96'],
           linhas: [{ nome: '2013', partes: [13.55, 25.22, 0.27, 29.97, 30.99] }, { nome: '2014', partes: [8.0, 26.94, 0.29, 37.84, 26.93] }, { nome: '2015', partes: [7.02, 20.44, 0.4, 47.41, 24.73] }, { nome: '2016', partes: [5.67, 18.78, 0.49, 45.93, 29.13] }, { nome: '2017', partes: [15.1, 20.03, 0.49, 27.2, 37.18] }, { nome: '2018', partes: [48.7, 12.99, 0.48, 11.75, 26.08] }, { nome: '2019', partes: [63.45, 11.08, 0.36, 6.93, 18.18] }, { nome: '2020', partes: [64.24, 15.64, 0.22, 4.34, 15.57] }, { nome: '2021', partes: [65.95, 16.43, 0.26, 3.52, 13.84] }, { nome: '2022', partes: [39.85, 29.0, 0.23, 13.79, 17.13] }, { nome: '2023', partes: [31.79, 39.98, 0.27, 13.98, 13.97] }, { nome: '2024', partes: [35.45, 31.21, 0.27, 18.2, 14.87] }],
           nota: 'A CFEM passou de 13,6% da receita corrente em 2013 para 35,5% em 2024; o IPTU nunca passou de 0,5%.' }, true),
-        G('composicao', { titulo: 'Composição das receitas correntes, 2024', sub: '% da receita corrente', fonte: 'Siconfi (DCA, Anexo I-C)',
+        G('composicao', { indicadorAlvo: 'receita_corrente_bruta', titulo: 'Composição das receitas correntes, 2024', sub: '% da receita corrente', fonte: 'Siconfi (DCA, Anexo I-C)',
           categorias: ['CFEM', 'Cota-parte do ICMS', 'FPM', 'Impostos próprios', 'SUS e FUNDEB', 'Outras'],
           linhas: C5([[38, 24, 7, 9, 13, 9], [46, 21, 6, 8, 11, 8], [9, 14, 31, 6, 28, 12], [7, 13, 33, 5, 30, 12], [0.5, 19, 18, 21, 27, 14.5]]) }),
-        G('barrasH', { real: true, titulo: 'Divisão do ICMS repassado aos municípios da RI Carajás, 2023', sub: '% do total recebido pela região', fonte: 'FAPESPA, via ' + PAL, casas: 0, unidade: '%',
+        G('barrasH', { indicadorAlvo: 'cota_parte_icms', real: true, titulo: 'Divisão do ICMS repassado aos municípios da RI Carajás, 2023', sub: '% do total recebido pela região', fonte: 'FAPESPA, via ' + PAL, casas: 0, unidade: '%',
           itens: [{ nome: 'Parauapebas', cor: '#2a78d6', valor: 45 }, { nome: 'Canaã dos Carajás', cor: '#eb6834', valor: 30 }, { nome: 'Marabá', cor: '#8a8f96', valor: 19 }, { nome: 'Outros 9 municípios', cor: '#8a8f96', valor: 6 }],
           nota: 'A RI Carajás recebe 33% de todo o ICMS repassado aos municípios do Pará.' }),
         G('barras', REAL(['P', 'C', 'RI', 'PA'], { titulo: 'Impostos próprios, 2023', sub: 'Como proporção do PIB e da receita corrente (%)', fonte: 'Siconfi e IBGE', casas: 1, unidade: '%',
           categorias: ['% do PIB', '% da receita corrente'], series: RL(['P', 'C', 'RI', 'PA'], [[2.8, 14], [1.5, 12], [3.5, 13], [8.7, 49]]) },
           'PIB alto não vira arrecadação própria: os mineradores ficam muito abaixo da média do Pará.')),
-        G('linhas', REAL(['C'], { titulo: 'Peso da CFEM na receita corrente, 2013–2024', sub: '% da receita corrente', fonte: 'Siconfi/FINBRA (DCA)', casas: 0, unidade: '%',
+        G('linhas', REAL(['C'], { indicadorAlvo: 'receita_cfem_declarada', titulo: 'Peso da CFEM na receita corrente, 2013–2024', sub: '% da receita corrente', fonte: 'Siconfi/FINBRA (DCA)', casas: 0, unidade: '%',
           rotulos: A13, series: RL(['C'], [[13.55, 8.00, 7.02, 5.67, 15.10, 48.70, 63.45, 64.24, 65.95, 39.85, 31.79, 35.45]]) })),
       ] },
       { id: 'gasto', titulo: 'Investimento público e despesa por função', pergunta: 'Em que as prefeituras gastam, por habitante, e quanto vira investimento?', cruzamento: true, graficos: [
@@ -85,9 +85,9 @@ export function dadosEconomica() {
           rotulos: A13, series: L5(A13, [[480, 1450], [260, 2130], [180, 410], [160, 370], [260, 520]], 51, 0.1) }),
         G('linhas', REAL(['C', 'MIN', 'NMIN'], { titulo: 'Agricultura: despesa per capita (função 20), 2013–2024', sub: 'R$ por habitante', fonte: 'Siconfi', casas: 0, prefixo: true, unidade: 'R$ ',
           rotulos: A13, series: RL(['C', 'MIN', 'NMIN'], [[163, 23, 14, 13, 36, 49, 222, 410, 366, 463, 411, 603], [107, 108, 61, 55, 54, 58, 132, 123, 58, 64, 72, 64], [28, 72, 79, 47, 69, 51, 54, 54, 49, 72, 74, 65]]) })),
-        G('linhas', { titulo: 'Investimentos como % da despesa total, 2013–2024', sub: 'Obras, instalações e equipamentos (grupo 4.4)', fonte: 'Siconfi (DCA, Anexo I-D)', casas: 0, unidade: '%',
+        G('linhas', { indicadorAlvo: 'percentual_investimento_na_despesa', titulo: 'Investimentos como % da despesa total, 2013–2024', sub: 'Obras, instalações e equipamentos (grupo 4.4)', fonte: 'Siconfi (DCA, Anexo I-D)', casas: 0, unidade: '%',
           rotulos: A13, series: L5(A13, [[9, 17], [7, 24], [6, 8], [6, 7], [7, 8]], 71, 0.15) }),
-        G('barrasH', { titulo: 'Investimento per capita, 2024', sub: 'R$ por habitante', fonte: 'Siconfi (DCA, Anexo I-D)', casas: 0, prefixo: true, unidade: 'R$ ', itens: H5([1320, 2050, 290, 250, 360]) }),
+        G('barrasH', { indicadorAlvo: 'investimento_pago', titulo: 'Investimento per capita, 2024', sub: 'R$ por habitante', fonte: 'Siconfi (DCA, Anexo I-D)', casas: 0, prefixo: true, unidade: 'R$ ', itens: H5([1320, 2050, 290, 250, 360]) }),
       ] },
     ];
 
@@ -152,6 +152,7 @@ export function dadosEconomica() {
       return out;
     }));
     const explorador = { tipo: 'explorador', largo: true, dados: {
+      indicadorAlvo: 'despesa_funcao_liquidada',
       titulo: 'Explorador da despesa por função e subfunção', sub: 'Escolha a etapa, a medida e o ano; abra uma função para ver as subfunções e clique numa linha para ver a evolução',
       fonte: 'Siconfi (DCA, Anexo I-E)',
       nota: 'Lista de funções e subfunções conforme a Portaria 42/1999. Os valores ainda são fictícios: serão trocados pela despesa declarada pelos municípios na DCA do Siconfi.',

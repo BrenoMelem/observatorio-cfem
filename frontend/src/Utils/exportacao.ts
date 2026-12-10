@@ -304,11 +304,14 @@ export async function gerarPDF(opts: {
           y = M;
         }
         cab();
-        const funcs = [...(d.funcoes || [])].sort(
-          (a, c) =>
-            expMedir(d, ks[0] ?? 0, exp.ano, c.cod, exp.medida, exp.etapa) -
-            expMedir(d, ks[0] ?? 0, exp.ano, a.cod, exp.medida, exp.etapa),
-        );
+        const funcs = [...(d.funcoes || [])].sort((a, c) => {
+          const vc = expMedir(d, ks[0] ?? 0, exp.ano, c.cod, exp.medida, exp.etapa);
+          const va = expMedir(d, ks[0] ?? 0, exp.ano, a.cod, exp.medida, exp.etapa);
+          if (vc === null && va === null) return 0;
+          if (vc === null) return 1;
+          if (va === null) return -1;
+          return vc - va;
+        });
         for (const f of funcs) {
           if (y + lh > BASE) {
             doc.addPage();

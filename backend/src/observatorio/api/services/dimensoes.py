@@ -2,8 +2,9 @@
 
 import hashlib
 import json
+import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -17,6 +18,7 @@ from observatorio.api.repositories.publicacao import (
     populacao_publicada,
     resolver_pacote,
 )
+from observatorio.modelo.pacote import DescricaoPacote
 
 DIMENSOES = {
     "social": (
@@ -178,6 +180,27 @@ class Pacote:
     populacao: list[Observacao]
     versao: str
     consumo: dict[str, dict[str, object]] | None = None
+    por_indicador: dict[str, list[Observacao]] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        indice: dict[str, list[Observacao]] = defaultdict(list)
+        for observacao in self.populacao:
+            indice[observacao.indicador].append(observacao)
+        object.__setattr__(self, "por_indicador", dict(indice))
+
+
+_LIDOS: dict[tuple[Path, str], list[Observacao]] = {}
+"""Observações já lidas, por pasta e conteúdo do ponteiro. A versão é imutável e os hashes são conferidos a cada
+requisição em `resolver_pacote`; por isso a mesma chave dá os mesmos arquivos e a releitura dos parquets é dispensável."""
+
+
+def _observacoes_da_versao(pasta: Path, descricao: DescricaoPacote) -> list[Observacao]:
+    """RN-VPU-01: só reaproveita a leitura de uma versão cujos hashes acabaram de ser conferidos."""
+    chave = (pasta.resolve(), descricao.model_dump_json())
+    if chave not in _LIDOS:
+        _LIDOS.clear()  # só a versão em vigor fica na memória
+        _LIDOS[chave] = indicadores_publicados(pasta, descricao)
+    return _LIDOS[chave]
 
 
 def ler_pacote(pasta: Path | None = None) -> Pacote:
@@ -185,7 +208,7 @@ def ler_pacote(pasta: Path | None = None) -> Pacote:
     definicoes = manifesto_publicado(pasta)
     populacao = populacao_publicada(pasta)
     if descricao:
-        populacao.extend(indicadores_publicados(pasta, descricao))
+        populacao.extend(_observacoes_da_versao(pasta, descricao))
         try:
             consumo = json.loads((pasta / "consumo_assistente.json").read_bytes())
             if not isinstance(consumo, dict) or any(
@@ -205,9 +228,15 @@ def ler_pacote(pasta: Path | None = None) -> Pacote:
     return Pacote(definicoes, populacao, versao)
 
 
-def _chave_edicao(edicao: str) -> tuple[int, int, str]:
-    """Edições numéricas comparadas como número ("10" > "9"); as demais, como texto."""
-    return (1, int(edicao), edicao) if edicao.isdigit() else (0, 0, edicao)
+_DATA_NA_EDICAO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?")
+
+
+def _chave_edicao(edicao: str) -> tuple[int, float, str]:
+    """Edições datadas comparadas pela data mais recente que trazem ("DCA HO 2026-08-18…" > "DCA RE 2025-05-28…",
+    e não pelo texto); numéricas, como número ("10" > "9"); as demais, como texto (RN-ENT-04)."""
+    if datas := _DATA_NA_EDICAO.findall(edicao):
+        return (2, max(_chave_data(d).timestamp() for d in datas), edicao)
+    return (1, float(edicao), edicao) if edicao.isdigit() else (0, 0.0, edicao)
 
 
 def _chave_data(texto: str) -> datetime:
@@ -218,7 +247,7 @@ def _chave_data(texto: str) -> datetime:
 
 def _metadados(id_: str, pacote: Pacote) -> Metadados:
     definicao = pacote.definicoes[id_]
-    edicoes = [o.edicao_fonte for o in pacote.populacao if o.indicador == id_ and o.edicao_fonte]
+    edicoes = [o.edicao_fonte for o in pacote.por_indicador.get(id_, []) if o.edicao_fonte]
     return Metadados(
         fonte=str(definicao["fonte"]),
         metodo=str(definicao["metodo"]),
@@ -228,7 +257,7 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
 
 
 def _status(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
-    originais = [o for o in pacote.populacao if o.indicador == id_]
+    originais = pacote.por_indicador.get(id_, [])
     datas = [o.atualizado_em for o in originais if o.atualizado_em]
     try:
         atualizado_em = max(datas, key=_chave_data, default=None)
@@ -269,14 +298,22 @@ def consultar(
     pasta: Path | None = None,
     periodicidade: Literal["mensal", "anual"] = "mensal",
     categoria: str | None = None,
+    indicadores: list[str] | None = None,
 ) -> RespostaDimensao:
-    """RN-MOD-19: consulta a dimensão e oculta séries globais sob filtro municipal."""
+    """RN-MOD-19: consulta a dimensão e oculta séries globais sob filtro municipal.
+
+    RN-ENT-03: `indicadores` restringe a resposta (observações, status e metadados) a indicadores da dimensão,
+    para o consumidor não baixar a dimensão inteira; indicador de fora da dimensão é erro (`ValueError`).
+    """
+    fora = sorted(set(indicadores or ()) - set(DIMENSOES[dimensao]))
+    if fora:
+        raise ValueError(f"Indicador fora da dimensão {dimensao}: {', '.join(fora)}")
     pacote = ler_pacote(pasta)
-    permitidos = DIMENSOES[dimensao]
-    faltantes = [id_ for id_ in permitidos if id_ not in pacote.definicoes]
+    faltantes = [id_ for id_ in DIMENSOES[dimensao] if id_ not in pacote.definicoes]
     if faltantes:
         raise PublicacaoInvalida(f"Manifesto de indicadores sem: {', '.join(faltantes)}")
-    todas = [o for o in pacote.populacao if o.indicador in permitidos]
+    permitidos = tuple(id_ for id_ in DIMENSOES[dimensao] if not indicadores or id_ in indicadores)
+    todas = [o for id_ in permitidos for o in pacote.por_indicador.get(id_, [])]
     # O filtro só afeta observações; status informa a publicação inteira, mesmo sem pontos no recorte.
     linhas = [
         o
@@ -338,6 +375,7 @@ def consultar(
             "ano_fim": ano_fim,
             "periodicidade": periodicidade,
             "categoria": categoria,
+            "indicador": ",".join(permitidos) if indicadores else None,
         },
         versao_dados=pacote.versao,
         notas=notas,

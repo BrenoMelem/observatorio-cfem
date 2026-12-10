@@ -6,11 +6,15 @@ import { CabecalhoDimensao, TopoDimensao } from "../../Components/CabecalhoDimen
 import { CartaoGrafico } from "../../Components/CartaoGrafico/CartaoGrafico";
 import { ExploradorDespesa } from "../../Components/ExploradorDespesa/ExploradorDespesa";
 import { RodapeDimensao } from "../../Components/RodapeDimensao/RodapeDimensao";
+import { StatusApiDimensao } from "../../Components/StatusApiDimensao/StatusApiDimensao";
 import { DESCRICOES } from "../../Data/descricoes";
 import { META_DIMENSOES } from "../../Data/metaDimensoes";
 import { useCabecalho, useEstilo } from "../../Hooks/useEstilo";
+import { buscarDimensao, urlCsvDimensao } from "../../Services/api";
+import type { RespostaDimensao } from "../../Types/api";
 import type { ApiDimensao, DimensaoId, Grafico, Secao } from "../../Types/dimensao";
 import { baixar, gerarPDF, png, tabela } from "../../Utils/exportacao";
+import { aplicarDadosDaApi, filtrosApiPorDimensao, sanitizarDadosPrototipo } from "../../Utils/integracaoApi";
 import {
   anosDaDimensao,
   anoUnico,
@@ -32,7 +36,37 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
   useCabecalho(meta.titleDoc, meta.metaDesc);
 
   const [searchParams] = useSearchParams();
-  const { SER, secoes: SECOES } = useMemo(() => meta.carregarDados(), [meta]);
+  const baseSanitizada = useMemo(() => sanitizarDadosPrototipo(meta.carregarDados()), [meta]);
+  const [respostaApi, setRespostaApi] = useState<RespostaDimensao | null>(null);
+  const [carregandoApi, setCarregandoApi] = useState(true);
+  const [erroApi, setErroApi] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setCarregandoApi(true);
+    setErroApi(null);
+    setRespostaApi(null);
+
+    buscarDimensao(dimensaoId, filtrosApiPorDimensao(dimensaoId), controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setRespostaApi(res);
+          setCarregandoApi(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setErroApi(err instanceof Error ? err.message : String(err));
+        setCarregandoApi(false);
+      });
+
+    return () => controller.abort();
+  }, [dimensaoId]);
+
+  const { SER, secoes: SECOES } = useMemo(
+    () => (respostaApi ? aplicarDadosDaApi(dimensaoId, baseSanitizada, respostaApi) : baseSanitizada),
+    [dimensaoId, baseSanitizada, respostaApi],
+  );
   const ANOS = useMemo(() => anosDaDimensao(SECOES), [SECOES]);
 
   const [estado, setEstado] = useState<EstadoFiltros>(() => {
@@ -51,7 +85,7 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
   const [exp, setExp] = useState<EstadoExplorador>({
     etapa: "liquidada",
     medida: "pc",
-    ano: 2024,
+    ano: 0,
     busca: "",
     abertos: new Set<string>(),
     sel: "12",
@@ -253,6 +287,8 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
           pdfTextoBtn={pdfTextoBtn}
         />
 
+        <StatusApiDimensao carregando={carregandoApi} erro={erroApi} resposta={respostaApi} />
+
         <p className="aviso" id="aviso" role="alert" hidden={!aviso}>
           {aviso}
         </p>
@@ -314,6 +350,21 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
               const ehDestacado = destacado !== null && destacado.tema === temaAtual.id && destacado.i === i;
               const onCSV = () => {
                 try {
+                  if (g.dados.real && g.dados.indicadorApi) {
+                    const url = urlCsvDimensao(dimensaoId, {
+                      ano_inicio: estado.de,
+                      ano_fim: estado.ate,
+                      periodicidade: "anual",
+                      indicador: g.dados.indicadorApi,
+                    });
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `observatorio-cfem_${dimensaoId}_${g.dados.indicadorApi}.csv`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    return;
+                  }
                   baixar(
                     `observatorio-cfem_${dimensaoId}_${slug(g.dados.titulo)}.csv`,
                     tabela(g, SER, estado, exp),
@@ -323,9 +374,9 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
                   alertar(`Não foi possível baixar: ${erro instanceof Error ? erro.message : String(erro)}`);
                 }
               };
-              const onPNG = async () => {
+              const onPNG = async (graficoAtual = g, filtrosAtuais = estado, exploradorAtual = exp) => {
                 try {
-                  await png(g, dimensaoId, SER, estado, exp);
+                  await png(graficoAtual, dimensaoId, SER, filtrosAtuais, exploradorAtual);
                 } catch (erro) {
                   alertar(`Não foi possível baixar: ${erro instanceof Error ? erro.message : String(erro)}`);
                 }
@@ -361,7 +412,7 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
                   estado={estado}
                   destacado={ehDestacado}
                   onCSV={onCSV}
-                  onPNG={onPNG}
+                  onPNG={() => { void onPNG(); }}
                 />
               );
             })}

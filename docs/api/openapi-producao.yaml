@@ -100,6 +100,25 @@ paths:
           title: Categoria
         description: 'Código da categoria dentro do indicador (RN-MOD-03): na despesa por função, `12` (função),
           `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`. Omitido: todas as categorias.'
+      - name: indicador
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+            Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
+            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
+          examples:
+          - - cfem_arrecadada
+            - pib_municipal
+          title: Indicador
+        description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+          Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
+          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
       responses:
         '200':
           description: CSV em UTF-8 com BOM, separado por ponto e vírgula. Cada linha traz fonte, edição, método
@@ -223,6 +242,25 @@ paths:
           title: Categoria
         description: 'Código da categoria dentro do indicador (RN-MOD-03): na despesa por função, `12` (função),
           `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`. Omitido: todas as categorias.'
+      - name: indicador
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+            Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
+            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
+          examples:
+          - - cfem_arrecadada
+            - pib_municipal
+          title: Indicador
+        description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+          Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
+          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
       responses:
         '200':
           description: Successful Response
@@ -320,7 +358,10 @@ components:
           - type: string
           - type: 'null'
           title: Edicao
-          description: Edição mais recente da fonte entre as observações publicadas; nula sem publicação.
+          description: 'Edição mais recente da fonte entre as observações publicadas; nula sem publicação. É um
+            identificador de proveniência (RN-FON-13), não um rótulo: na ANM, no Pink Sheet e no IBGE é o SHA-256
+            do arquivo ou da resposta lida; no SICONFI, as datas de entrega dos demonstrativos. Para exibir quando
+            o dado mudou, use `atualizado_em` do status.'
         metodo:
           type: string
           title: Metodo

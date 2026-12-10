@@ -1,10 +1,14 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Plotly from "plotly.js-dist-min";
 import { useAssistente } from "../Assistente/Assistente";
 import { DESCRICOES } from "../../Data/descricoes";
+import { buscarDimensao, urlCsvDimensao } from "../../Services/api";
+import { IBGE_CANAA, IBGE_PARAUAPEBAS } from "../../Utils/integracaoApi";
+import type { Observacao } from "../../Types/api";
 import {
   ATALHOS,
+  ativosDisponiveisExplorador,
   configPlotly,
   ETAPAS,
   expFigura,
@@ -33,7 +37,7 @@ interface ExploradorDespesaProps {
   onChangeExp: (atualizador: (prev: EstadoExplorador) => EstadoExplorador) => void;
   destacado: boolean;
   onCSV: () => void;
-  onPNG: () => void;
+  onPNG: (grafico?: Grafico, filtros?: EstadoFiltros, explorador?: EstadoExplorador) => void;
 }
 
 export function ExploradorDespesa({
@@ -50,23 +54,105 @@ export function ExploradorDespesa({
   onPNG,
 }: ExploradorDespesaProps) {
   const { perguntar } = useAssistente();
-  const d = g.dados;
-  const desc = DESCRICOES[d.titulo] || "";
   const graficoRef = useRef<HTMLDivElement>(null);
   const [buscaDigitada, setBuscaDigitada] = useState(exp.busca);
   const timerBusca = useRef<number | null>(null);
 
+  // Carrega a etapa selecionada da despesa por função sob demanda (apenas Parauapebas e Canaã — F22)
+  const [cacheEtapas, setCacheEtapas] = useState<
+    Partial<Record<EtapaExp, { obs: Observacao[]; fonte: string; atualizado: string | null }>>
+  >({});
+  const medidaAjustadaRef = useRef(false);
+
+  useEffect(() => {
+    const etapa = exp.etapa;
+    if (cacheEtapas[etapa]) return;
+    const indicador = `despesa_funcao_${etapa}`;
+    const controller = new AbortController();
+
+    Promise.all([
+      buscarDimensao("economica", { periodicidade: "anual", indicador, municipio_id: IBGE_PARAUAPEBAS }, controller.signal),
+      buscarDimensao("economica", { periodicidade: "anual", indicador, municipio_id: IBGE_CANAA }, controller.signal),
+    ])
+      .then(([resP, resC]) => {
+        if (controller.signal.aborted) return;
+        const obs = [...resP.dados, ...resC.dados].filter((o) => o.indicador === indicador && o.valor !== null);
+        if (!obs.length) return;
+        const meta = resP.metadados[indicador] ?? resC.metadados[indicador];
+        const st = resP.status.find((s) => s.indicador === indicador) ?? resC.status.find((s) => s.indicador === indicador);
+        const dataIso = st?.atualizado_em?.slice(0, 10) ?? null;
+        const dataFmt = dataIso ? dataIso.split("-").reverse().join("/") : null;
+        setCacheEtapas((prev) => ({
+          ...prev,
+          [etapa]: {
+            obs,
+            fonte: meta ? (dataFmt ? `${meta.fonte} · atualizado em ${dataFmt}` : meta.fonte) : g.dados.fonte,
+            atualizado: dataFmt,
+          },
+        }));
+        if (!medidaAjustadaRef.current) {
+          medidaAjustadaRef.current = true;
+          onChangeExp((prev) => (prev.medida === "pc" ? { ...prev, medida: "total" } : prev));
+        }
+      })
+      .catch(() => {
+        /* fallback automático para o protótipo */
+      });
+
+    return () => controller.abort();
+  }, [exp.etapa, cacheEtapas, g.dados.fonte, onChangeExp]);
+
+  const dadosEfetivos = useMemo(() => {
+    const dadoApi = cacheEtapas[exp.etapa];
+    if (!dadoApi || !dadoApi.obs.length) return g.dados;
+
+    const mapa = new Map<string, number>();
+    const anosSet = new Set<number>();
+    for (const o of dadoApi.obs) {
+      if (!o.categoria || o.valor === null || o.valor === undefined) continue;
+      const k = o.municipio_id === IBGE_PARAUAPEBAS ? 0 : o.municipio_id === IBGE_CANAA ? 1 : -1;
+      if (k < 0) continue;
+      const num = typeof o.valor === "number" ? o.valor : Number(o.valor);
+      if (!Number.isFinite(num)) continue;
+      anosSet.add(o.ano);
+      const chave = `${k}:${o.ano}:${o.categoria}`;
+      mapa.set(chave, (mapa.get(chave) ?? 0) + num);
+    }
+
+    const anosReais = [...anosSet].sort((a, b) => a - b);
+    if (!anosReais.length) return g.dados;
+    const anosComuns = anosReais.filter((ano) =>
+      [0, 1].every((k) => mapa.has(`${k}:${ano}:total`)),
+    );
+
+    return {
+      ...g.dados,
+      real: true,
+      indicadorApi: `despesa_funcao_${exp.etapa}`,
+      fonte: dadoApi.fonte,
+      anos: anosReais,
+      anoPadrao: anosComuns[anosComuns.length - 1] ?? anosReais[anosReais.length - 1],
+      nota: "Valores reais declarados por Parauapebas e Canaã dos Carajás na DCA do SICONFI (Anexo I-E, sem intraorçamentárias), exibidos em R$ milhões ou % do total. O cálculo por habitante aguarda a publicação da população estimada na API. Método completo disponível no CSV.",
+      valorTotalReais: (k: number, ano: number, cod: string) => mapa.get(`${k}:${ano}:${cod}`) ?? null,
+    };
+  }, [cacheEtapas, exp.etapa, g.dados]);
+
+  const gEfetivo = useMemo(() => ({ ...g, dados: dadosEfetivos }), [g, dadosEfetivos]);
+  const d = dadosEfetivos;
+  const desc = DESCRICOES[d.titulo] || "";
+
   const anos = d.anos || [];
-  const anoAtual = anos.includes(exp.ano) ? exp.ano : (anos[anos.length - 1] ?? 2024);
-  const expEfetivo: EstadoExplorador = { ...exp, ano: anoAtual };
-  const { funcs, total, ks, kOrd, b } = expLinhas(d, SER, estado.ativos, expEfetivo);
+  const anoAtual = anos.includes(exp.ano) ? exp.ano : (d.anoPadrao ?? anos[anos.length - 1] ?? 2024);
+  const medidaEfetiva = d.valorTotalReais && exp.medida === "pc" ? "total" : exp.medida;
+  const expEfetivo: EstadoExplorador = { ...exp, ano: anoAtual, medida: medidaEfetiva };
+  const ativosEfetivos = ativosDisponiveisExplorador(d, estado.ativos);
+  const estadoEfetivo: EstadoFiltros = { ...estado, ativos: ativosEfetivos };
+  const { funcs, total, ks, kOrd, b } = expLinhas(d, SER, ativosEfetivos, expEfetivo);
 
   const maxPorK: Record<number, number> = {};
   ks.forEach((k) => {
-    maxPorK[k] = Math.max(
-      ...funcs.map((x) => expMedir(d, k, anoAtual, x.f.cod, exp.medida, exp.etapa)),
-      1e-9,
-    );
+    maxPorK[k] = Math.max(...funcs.map((x) => expMedir(d, k, anoAtual, x.f.cod, medidaEfetiva, exp.etapa))
+      .filter((v): v is number => v !== null), 1e-9);
   });
 
   const selValida = expFuncao(d, exp.sel) ? exp.sel : (d.funcoes?.[0]?.cod ?? "12");
@@ -80,7 +166,7 @@ export function ExploradorDespesa({
       return;
     }
     registrarLocale();
-    const f = expFigura(g, SER, estado, { ...expEfetivo, sel: selValida });
+    const f = expFigura(gEfetivo, SER, estadoEfetivo, { ...expEfetivo, sel: selValida });
     el.style.height = `${f.layout.height}px`;
     void Plotly.react(
       el,
@@ -88,7 +174,7 @@ export function ExploradorDespesa({
       f.layout,
       configPlotly(dimId, `evolucao ${expNome(d, selValida)}`),
     );
-  }, [g, d, SER, estado, exp.etapa, exp.medida, anoAtual, selValida, dimId, ks.length]);
+  }, [g, d, SER, estado, exp.etapa, medidaEfetiva, anoAtual, selValida, dimId, ks.length]);
 
   useEffect(() => {
     const el = graficoRef.current;
@@ -99,7 +185,7 @@ export function ExploradorDespesa({
   }, []);
 
   const etapaRotulo = ETAPAS.find((e) => e[0] === exp.etapa)?.[1] ?? "";
-  const medidaRotulo = MEDIDAS.find((m) => m[0] === exp.medida)?.[1] ?? "";
+  const medidaRotulo = MEDIDAS.find((m) => m[0] === medidaEfetiva)?.[1] ?? "";
 
   const seta = (k: number) => (kOrd === k ? (exp.ordem.desc ? " ↓" : " ↑") : "");
   const ariaSort = (k: number): "descending" | "ascending" | undefined =>
@@ -109,6 +195,9 @@ export function ExploradorDespesa({
     <article className={`cartao largo explorador${destacado ? " destaque" : ""}`} id={`cartao-${i}`}>
       <h3>{d.titulo}</h3>
       {d.sub && <p className="sub">{d.sub}</p>}
+      {d.valorTotalReais && (
+        <p className="nota">Nesta etapa, o pacote publicado permite comparar Parauapebas e Canaã dos Carajás. As outras comparações e a medida por habitante aguardam dados publicados.</p>
+      )}
 
       <div className="exp-controles" id={`exp-${i}`}>
         <div className="exp-segmentado" role="radiogroup" aria-label="Etapa da despesa">
@@ -128,11 +217,11 @@ export function ExploradorDespesa({
         <label>
           Medida{" "}
           <select
-            value={exp.medida}
+            value={medidaEfetiva}
             onChange={(e) => onChangeExp((p) => ({ ...p, medida: e.target.value as MedidaExp }))}
           >
             {MEDIDAS.map(([v, r]) => (
-              <option key={v} value={v}>
+              <option key={v} value={v} disabled={Boolean(d.valorTotalReais) && v === "pc"}>
                 {r}
               </option>
             ))}
@@ -249,14 +338,14 @@ export function ExploradorDespesa({
                         </span>
                       </th>
                       {ks.map((k) => {
-                        const v = expMedir(d, k, anoAtual, f.cod, exp.medida, exp.etapa);
+                        const v = expMedir(d, k, anoAtual, f.cod, medidaEfetiva, exp.etapa);
                         return (
                           <td key={k}>
-                            <span className="exp-valor">{expFmt(v, exp.medida)}</span>
+                            <span className="exp-valor">{expFmt(v, medidaEfetiva)}</span>
                             <span className="exp-barra">
                               <i
                                 style={{
-                                  width: `${Math.min(100, (v / maxPorK[k]) * 100).toFixed(1)}%`,
+                                  width: v === null ? "0%" : `${Math.min(100, (v / maxPorK[k]) * 100).toFixed(1)}%`,
                                   background: SER[k][1],
                                 }}
                               />
@@ -279,14 +368,14 @@ export function ExploradorDespesa({
                             </button>
                           </th>
                           {ks.map((k) => {
-                            const v = expMedir(d, k, anoAtual, s.cod, exp.medida, exp.etapa);
+                            const v = expMedir(d, k, anoAtual, s.cod, medidaEfetiva, exp.etapa);
                             return (
                               <td key={k}>
-                                <span className="exp-valor">{expFmt(v, exp.medida)}</span>
+                                <span className="exp-valor">{expFmt(v, medidaEfetiva)}</span>
                                 <span className="exp-barra">
                                   <i
                                     style={{
-                                      width: `${Math.min(100, (v / maxPorK[k]) * 100).toFixed(1)}%`,
+                                      width: v === null ? "0%" : `${Math.min(100, (v / maxPorK[k]) * 100).toFixed(1)}%`,
                                       background: SER[k][1],
                                     }}
                                   />
@@ -370,8 +459,29 @@ export function ExploradorDespesa({
           <button
             type="button"
             className="baixar"
-            title="Baixar a tabela de funções e subfunções em CSV"
-            onClick={onCSV}
+            title={
+              d.real && d.indicadorApi
+                ? "Baixar CSV oficial da API para esta etapa da despesa (com metadados)"
+                : "Baixar a tabela de funções e subfunções em CSV (protótipo)"
+            }
+            onClick={() => {
+              if (d.real && d.indicadorApi) {
+                const url = urlCsvDimensao(dimId, {
+                  ano_inicio: estado.de,
+                  ano_fim: estado.ate,
+                  periodicidade: "anual",
+                  indicador: d.indicadorApi,
+                });
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `observatorio-cfem_${dimId}_${d.indicadorApi}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                return;
+              }
+              onCSV();
+            }}
           >
             CSV
           </button>
@@ -379,7 +489,7 @@ export function ExploradorDespesa({
             type="button"
             className="baixar"
             title="Baixar o gráfico de evolução como imagem PNG"
-            onClick={onPNG}
+            onClick={() => onPNG(gEfetivo, estadoEfetivo, expEfetivo)}
           >
             PNG
           </button>

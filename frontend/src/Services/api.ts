@@ -64,6 +64,12 @@ function montarQuery(filtros: FiltrosDimensao): string {
   if (filtros.ano_fim !== undefined) params.set("ano_fim", String(filtros.ano_fim));
   if (filtros.periodicidade) params.set("periodicidade", filtros.periodicidade);
   if (filtros.categoria) params.set("categoria", filtros.categoria);
+  if (filtros.indicador) {
+    const lista = Array.isArray(filtros.indicador) ? filtros.indicador : [filtros.indicador];
+    for (const ind of lista) {
+      if (ind) params.append("indicador", ind);
+    }
+  }
   const qs = params.toString();
   return qs ? `?${qs}` : "";
 }

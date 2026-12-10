@@ -58,8 +58,8 @@ export function TopoDimensao() {
               </Link>
             </li>
             <li>
-              <a
-                href="https://obcefem-api.vercel.app/"
+              <Link
+                to="/dimensao-economica?tema=precos"
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -71,7 +71,7 @@ export function TopoDimensao() {
                 }}
               >
                 CFEM
-              </a>
+              </Link>
             </li>
             <li>
               <Link

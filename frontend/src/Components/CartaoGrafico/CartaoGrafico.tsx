@@ -90,8 +90,13 @@ export function CartaoGrafico({
         </span>
         <span className="acoes">
           <span className={`selo ${d.real ? "real" : "ficticio"}`}>
-            {d.real ? "Dados reais" : "Dados fictícios"}
+            {d.real ? "Dados reais" : d.referenciaPalestra ? "Referência (protótipo)" : "Dados fictícios"}
           </span>
+          {d.real && d.provisorio && (
+            <span className="selo ficticio" title="Contém meses provisórios no ano em aberto (RN-CFE-06)">
+              Provisório
+            </span>
+          )}
           <button
             type="button"
             className="perguntar"
@@ -116,7 +121,11 @@ export function CartaoGrafico({
           <button
             type="button"
             className="baixar"
-            title="Baixar os dados deste gráfico em CSV"
+            title={
+              d.real && d.indicadorApi
+                ? "Baixar CSV da API com fonte, edição, método e limitações"
+                : "Baixar os dados deste gráfico em CSV (protótipo)"
+            }
             onClick={onCSV}
           >
             CSV

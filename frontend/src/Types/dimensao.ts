@@ -75,7 +75,18 @@ export interface DadosGrafico {
   titulo: string;
   sub?: string;
   fonte: string;
+  /** Indicador da API que alimenta este gráfico (declaração explícita no protótipo — F21 / RN-ENT-01). */
+  indicadorAlvo?: string;
+  /** Verdadeiro somente quando a série foi alimentada pela API publicada (RN-ENT-01 / F3). */
   real?: boolean;
+  /** Identificador do indicador na API quando o gráfico usa dados reais publicados (RN-ENT-03 / F5). */
+  indicadorApi?: string;
+  /** Indica presença de observações com estado_validacao === "provisório" (RN-CFE-06 / F2). */
+  provisorio?: boolean;
+  /** Edição da fonte informada pela API nos metadados. */
+  edicaoFonte?: string | null;
+  /** Referência de dados da palestra do protótipo (nunca recebe selo "Dados reais"). */
+  referenciaPalestra?: boolean;
   nota?: string;
   ano?: string;
   casas?: number;
@@ -113,8 +124,11 @@ export interface DadosGrafico {
   // explorador da despesa
   funcoes?: FuncaoDespesa[];
   anos?: number[];
+  anoPadrao?: number;
   pop?: number[][];
   valor?: (k: number, ano: number, cod: string, etapa: string) => number;
+  /** Quando preenchido pela API SICONFI, fornece valores totais em R$ nominais (F22). */
+  valorTotalReais?: (k: number, ano: number, cod: string, etapa: string) => number | null;
 }
 
 export interface Grafico {

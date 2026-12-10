@@ -41,6 +41,15 @@ CATEGORIA = Query(
     ),
     examples=["12"],
 )
+INDICADOR = Query(
+    None,
+    description=(
+        "Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`). "
+        "Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03). "
+        "Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão."
+    ),
+    examples=[["cfem_arrecadada", "pib_municipal"]],
+)
 ERROS: dict[int | str, dict[str, object]] = {
     404: {"model": Erro, "description": "Dimensão desconhecida."},
     503: {"model": Erro, "description": "Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03)."},
@@ -61,6 +70,7 @@ def _consultar(
     ano_fim: int | None,
     periodicidade: Literal["mensal", "anual"] = "mensal",
     categoria: str | None = None,
+    indicador: list[str] | None = None,
 ) -> RespostaDimensao:
     if dimensao not in DIMENSOES:
         raise HTTPException(404, "Dimensão desconhecida")
@@ -68,9 +78,17 @@ def _consultar(
         raise HTTPException(422, "municipio_id deve ter sete dígitos")
     if ano_inicio is not None and ano_fim is not None and ano_inicio > ano_fim:
         raise HTTPException(422, "ano_inicio maior que ano_fim")
+    if indicador and (fora := sorted(set(indicador) - set(DIMENSOES[dimensao]))):
+        raise HTTPException(422, f"Indicador fora da dimensão {dimensao}: {', '.join(fora)}")
     try:
         return consultar(
-            dimensao, municipio_id, ano_inicio, ano_fim, periodicidade=periodicidade, categoria=categoria
+            dimensao,
+            municipio_id,
+            ano_inicio,
+            ano_fim,
+            periodicidade=periodicidade,
+            categoria=categoria,
+            indicadores=indicador,
         )
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
@@ -99,9 +117,10 @@ def dimensao_csv(
     ano_fim: int | None = ANO_FIM,
     periodicidade: Literal["mensal", "anual"] = PERIODICIDADE,
     categoria: str | None = CATEGORIA,
+    indicador: list[str] | None = INDICADOR,
 ) -> Response:
     """Os mesmos filtros e observações da rota JSON, para download (RN-ENT-03)."""
-    resposta = _consultar(dimensao, municipio_id, ano_inicio, ano_fim, periodicidade, categoria)
+    resposta = _consultar(dimensao, municipio_id, ano_inicio, ano_fim, periodicidade, categoria, indicador)
     saida = io.StringIO()
     campos = [
         "indicador",
@@ -160,6 +179,7 @@ def dimensao(
     ano_fim: int | None = ANO_FIM,
     periodicidade: Literal["mensal", "anual"] = PERIODICIDADE,
     categoria: str | None = CATEGORIA,
+    indicador: list[str] | None = INDICADOR,
 ) -> RespostaDimensao:
     """Devolve só observações conferidas do pacote publicado (RN-ENT-01, RN-VPU-10).
 
@@ -169,7 +189,7 @@ def dimensao(
     indicador aparecem em `lacunas`. Filtro inválido (`municipio_id` sem 7 dígitos, `ano_inicio` maior que
     `ano_fim`) responde 422.
     """
-    return _consultar(dimensao, municipio_id, ano_inicio, ano_fim, periodicidade, categoria)
+    return _consultar(dimensao, municipio_id, ano_inicio, ano_fim, periodicidade, categoria, indicador)
 
 
 @router.get(

@@ -1,0 +1,90 @@
+.status-api {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--raio, 10px);
+  border: 1px solid var(--rule, #d6d9d5);
+  background: var(--surface, #ffffff);
+  font-size: 13px;
+  color: var(--ink-2, #464b52);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+details.status-api {
+  display: block;
+}
+
+.status-api-resumo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  flex-wrap: wrap;
+}
+
+.status-api-resumo::-webkit-details-marker {
+  display: none;
+}
+
+.status-api-acao {
+  margin-left: auto;
+  color: var(--marca, #237a5a);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.status-api-ponto {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.status-api-ponto.online {
+  background: #1f8a5b;
+}
+
+.status-api-ponto.carregando {
+  background: #b88400;
+}
+
+.status-api-ponto.offline {
+  background: #8a8f96;
+}
+
+.status-api-corpo {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule, #d6d9d5);
+  display: grid;
+  gap: 12px;
+}
+
+.status-api-bloco h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--ink, #1c1e21);
+}
+
+.status-api-bloco ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.status-api-lista-ind {
+  list-style: none;
+  padding-left: 0 !important;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.status-api-lista-ind code {
+  font-size: 12px;
+  background: var(--surface-2, #f5f6f4);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
