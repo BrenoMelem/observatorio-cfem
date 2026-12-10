@@ -13,6 +13,7 @@ from observatorio.api.dtos.publicacao import Observacao
 from observatorio.api.main import app
 from observatorio.api.repositories.publicacao import (
     PublicacaoInvalida,
+    conferir_versao,
     indicadores_publicados,
     manifesto_publicado,
 )
@@ -86,7 +87,8 @@ def test_pacote_invalido_na_partida_nao_impede_a_api(
 def test_pacote_montado_e_reaproveitado(
     tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RN-ENT-01: com a versão já montada, a requisição seguinte confere os hashes e não relê parquet nem manifesto."""
+    """RN-ENT-01, D1: com a versão montada, a leitura seguinte recalcula os hashes de todos os arquivos (lê os bytes
+    do disco), mas não converte os parquets nem valida o manifesto de novo."""
     pasta = tmp_path / "publicado"
     publicar(lote_aprovado(tmp_path), pasta, manifesto)
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
@@ -98,12 +100,20 @@ def test_pacote_montado_e_reaproveitado(
         return manifesto_publicado(pasta)
 
     monkeypatch.setattr("observatorio.api.services.dimensoes.manifesto_publicado", contar_manifesto)
+    conferencias: list[int] = []
+
+    def contar_conferencia(versao: Path, descricao: DescricaoPacote) -> None:
+        conferencias.append(1)
+        conferir_versao(versao, descricao)
+
+    monkeypatch.setattr("observatorio.api.repositories.publicacao.conferir_versao", contar_conferencia)
 
     primeiro = dimensoes.ler_pacote()
     segundo = dimensoes.ler_pacote()
 
     assert segundo is primeiro
     assert (len(leituras), len(manifestos)) == (1, 1)
+    assert len(conferencias) == 2  # D1: os hashes são recalculados em cada leitura
 
 
 def _manifesto_revisado(tmp_path: Path, manifesto: Path) -> Path:
