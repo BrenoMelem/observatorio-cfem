@@ -1,6 +1,7 @@
 """RN-ENT-01, RN-VPU-01: o pacote publicado é lido uma vez por versão, em segundo plano na partida e sob concorrência."""
 
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -116,10 +117,10 @@ def test_pacote_montado_e_reaproveitado(
     assert len(conferencias) == 2  # D1: os hashes são recalculados em cada leitura
 
 
-def _manifesto_revisado(tmp_path: Path, manifesto: Path) -> Path:
+def _manifesto_revisado(tmp_path: Path, manifesto: Path, texto: str = "Texto revisado para o teste.") -> Path:
     """Um manifesto com outro texto de limitações: publicado, gera uma versão nova do pacote."""
     definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
-    definicoes["cfem_arrecadada"]["limitacoes"] = "Texto revisado para o teste."
+    definicoes["cfem_arrecadada"]["limitacoes"] = texto
     outro = tmp_path / "indicadores.json"
     outro.write_text(json.dumps(definicoes, ensure_ascii=False), encoding="utf-8")
     return outro
@@ -223,3 +224,46 @@ def test_versao_nova_invalida_responde_503_e_tenta_de_novo_depois(
     monkeypatch.setattr(dimensoes, "NOVA_TENTATIVA_S", 0.0)
     assert dimensoes.ler_pacote().versao == nova
     assert tentativas == [nova, nova]
+
+
+def test_trocas_sobrepostas_leem_uma_versao_por_vez(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-ENT-01, D3: trocas rapidas nao iniciam leituras completas concorrentes nem repetidas."""
+    pasta = tmp_path / "publicado"
+    resultado = lote_aprovado(tmp_path)
+    antiga = publicar(resultado, pasta, manifesto)
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    assert dimensoes.ler_pacote().versao == antiga
+
+    nova = publicar(resultado, pasta, _manifesto_revisado(tmp_path, manifesto, "Segunda versao."))
+    iniciou = threading.Event()
+    liberar = threading.Event()
+    leituras: list[str] = []
+
+    def leitura(pasta_versao: Path, descricao: DescricaoPacote) -> list[Observacao]:
+        leituras.append(descricao.versao)
+        if descricao.versao == nova:
+            iniciou.set()
+            if not liberar.wait(timeout=10):
+                raise PublicacaoInvalida("Tempo esgotado na leitura do teste")
+        return indicadores_publicados(pasta_versao, descricao)
+
+    monkeypatch.setattr("observatorio.api.services.dimensoes.indicadores_publicados", leitura)
+    assert dimensoes.ler_pacote().versao == antiga
+    assert iniciou.wait(timeout=10)
+    primeira_leitura = dimensoes._ESTADO.leitura
+    assert primeira_leitura is not None
+
+    mais_nova = publicar(resultado, pasta, _manifesto_revisado(tmp_path, manifesto, "Terceira versao."))
+    assert dimensoes.ler_pacote().versao == antiga
+    assert dimensoes._ESTADO.leitura is primeira_leitura
+    assert leituras == [nova]
+
+    liberar.set()
+    primeira_leitura.join(timeout=10)
+    assert not primeira_leitura.is_alive()
+    assert dimensoes.ler_pacote().versao == nova
+    _esperar_leitura()
+    assert dimensoes.ler_pacote().versao == mais_nova
+    assert leituras == [nova, mais_nova]

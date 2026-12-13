@@ -316,7 +316,9 @@ def _pacote_da_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
             raise PublicacaoInvalida(falha[1])
         if atual is None or atual.raiz != raiz or falha is not None:
             return _montar_e_trocar(estado, raiz, chave, pasta, descricao)
-        if estado.lendo != chave:
+        # Uma leitura anterior ainda em curso deve terminar antes de iniciar a proxima.
+        # Trocas seguidas do ponteiro nao podem criar leituras simultaneas do pacote inteiro.
+        if estado.lendo is None:
             estado.lendo = chave
             estado.leitura = threading.Thread(
                 target=_ler_em_segundo_plano,
