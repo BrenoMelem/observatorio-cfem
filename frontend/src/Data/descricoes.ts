@@ -33,7 +33,7 @@ export const DESCRICOES: Record<string, string> = {
   "Características do entorno dos domicílios, 2022": "Parte dos moradores em ruas com iluminação, pavimentação, calçada e árvores. Mede a qualidade urbana além da casa.",
   "População por situação do domicílio, 2022": "Divisão da população entre área urbana e rural. Ajuda a planejar onde estão as demandas por transporte, escolas e saúde.",
   "Número de veículos, 2023": "Veículos registrados para cada 100 habitantes. Frota grande indica renda, mas também pressão sobre o trânsito e mais acidentes.",
-  "Dinâmica econômica: PIB, 2010–2023": "Crescimento do Produto Interno Bruto, com 2010 valendo 100. Uma linha muito acima das outras mostra uma economia que cresceu puxada pela mineração.",
+  "Dinâmica econômica: PIB, 2010–2023": "Evolução do Produto Interno Bruto a preços correntes. O subtítulo indica o ano-base usado para comparar as duas curvas.",
   "Participação no PIB da RI Carajás, 2010–2023": "Quanto de toda a riqueza produzida na Região de Integração do Carajás vem de cada cidade. Mostra a concentração econômica nos municípios mineradores.",
   "PIB per capita, 2010–2023": "Riqueza produzida no município dividida pelo número de moradores. Na mineração ela fica muito alta porque o valor do minério entra no PIB local, mas isso não significa que a renda chegue às pessoas.",
   "Valor adicionado por setor, 2023": "Divisão da riqueza produzida entre indústria extrativa (mineração), transformação e construção, serviços, administração pública e agropecuária. Quanto maior a fatia extrativa, maior a dependência da mineração.",

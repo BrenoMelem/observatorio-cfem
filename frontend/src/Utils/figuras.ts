@@ -177,7 +177,7 @@ function figLinhas(d: DadosGrafico): { data: Data[]; layout: Partial<Layout> } {
       name: s.nome,
       x,
       y: s.valores,
-      connectgaps: true,
+      connectgaps: d.conectarLacunas ?? true,
       line: { color: s.cor, width: s.tracejado ? 2 : 2.6, dash: s.tracejado ? "dash" : "solid" },
       marker: { size: x.length > 20 ? 4 : 6, color: s.cor },
       customdata: s.valores.map(fmt),

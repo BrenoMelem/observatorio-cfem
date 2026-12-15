@@ -269,26 +269,36 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
     };
   }
 
-  // 4. Dinâmica econômica: PIB (índice base primeiro ano = 100)
+  // 4. Dinâmica econômica: PIB (primeiro ano com PIB positivo nos dois municípios = 100; RN-MOD-10)
   if (alvo === "pib_municipal") {
     const obs = porInd.get("pib_municipal");
     if (!obs?.length) return g;
-    const anosNum = [...new Set(obs.filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA).map((o) => o.ano))].sort(
-      (a, b) => a - b,
+    const anosPolos = obs
+      .filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA)
+      .map((o) => o.ano);
+    if (!anosPolos.length) return g;
+    const anoInicial = Math.min(...anosPolos);
+    const anoFinal = Math.max(...anosPolos);
+    const anosNum = Array.from({ length: anoFinal - anoInicial + 1 }, (_, i) => anoInicial + i);
+    const pibParauapebas = seriePorMunicipio(obs, IBGE_PARAUAPEBAS, anosNum);
+    const pibCanaa = seriePorMunicipio(obs, IBGE_CANAA, anosNum);
+    const indiceBase = pibParauapebas.findIndex(
+      (valor, i) => (valor ?? 0) > 0 && (pibCanaa[i] ?? 0) > 0,
     );
-    if (!anosNum.length) return g;
-    const paraIndice = (vals: Array<number | null>) => {
-      const base = vals.find((v) => v !== null && v > 0);
-      if (!base) return vals.map(() => null);
-      return vals.map((v) => (v === null ? null : (v / base) * 100));
-    };
+    if (indiceBase < 0) return g;
+    const baseParauapebas = pibParauapebas[indiceBase];
+    const baseCanaa = pibCanaa[indiceBase];
+    if (baseParauapebas === null || baseCanaa === null) return g;
+    const anoBase = anosNum[indiceBase];
+    const paraIndice = (valores: Array<number | null>, base: number) =>
+      valores.map((valor) => (valor === null ? null : (valor / base) * 100));
     const { fonte, edicao } = textoFonte(resposta, "pib_municipal", g.dados.fonte);
     return {
       ...g,
       dados: {
         ...g.dados,
-        titulo: `Dinâmica econômica: PIB, ${anosNum[0]}–${anosNum[anosNum.length - 1]}`,
-        sub: `Índice ${anosNum[0]} = 100, PIB a preços correntes (IBGE SIDRA)`,
+        titulo: `Dinâmica econômica: PIB, ${anoInicial}–${anoFinal}`,
+        sub: `Índice ${anoBase} = 100, PIB a preços correntes (IBGE SIDRA)`,
         fonte,
         edicaoFonte: edicao,
         real: true,
@@ -296,21 +306,22 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         indicadorApi: "pib_municipal",
         provisorio: temProvisorio(obs),
         rotulos: anosNum.map(String),
+        conectarLacunas: false,
         series: [
           {
             nome: "Parauapebas",
             cor: COR_PARAUAPEBAS,
             tracejado: false,
-            valores: paraIndice(seriePorMunicipio(obs, IBGE_PARAUAPEBAS, anosNum)),
+            valores: paraIndice(pibParauapebas, baseParauapebas),
           },
           {
             nome: "Canaã dos Carajás",
             cor: COR_CANAA,
             tracejado: false,
-            valores: paraIndice(seriePorMunicipio(obs, IBGE_CANAA, anosNum)),
+            valores: paraIndice(pibCanaa, baseCanaa),
           },
         ],
-        nota: `Índice calculado a partir do PIB municipal a preços correntes do IBGE (base ${anosNum[0]} = 100). Anos sem dado publicado permanecem vazios. Método completo disponível no CSV.`,
+        nota: `O índice usa o PIB municipal a preços correntes do IBGE. A base comum é ${anoBase} = 100, o primeiro ano com PIB positivo nos dois municípios. Anos sem valor publicado permanecem vazios. Os valores de PIB usados no cálculo estão no CSV.`,
       },
     };
   }
