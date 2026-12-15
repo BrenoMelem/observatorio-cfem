@@ -161,6 +161,8 @@ paths:
         Indicador sem publicação aparece em `status` com o motivo, sem observação inventada; temas ainda sem
         indicador aparecem em `lacunas`. Filtro inválido (`municipio_id` sem 7 dígitos, `ano_inicio` maior que
         `ano_fim`) responde 422.
+
+        A resposta traz `ETag`; com o mesmo valor em `If-None-Match`, a API responde 304, sem corpo.
       operationId: dimensao_api_v1_dimensoes__dimensao__get
       parameters:
       - name: dimensao
