@@ -78,4 +78,4 @@ Ainda em 08/12/2026, por decisão do mantenedor, o `ci-frontend.yml` passou a ro
 
 ## Nota de 14/12/2026
 
-Por decisão do mantenedor, o `ci-backend.yml` passou a conferir só o `backend/`, o que vai para o produto: o job do laboratório (`uv run ruff check scripts` e `uv run pytest` na raiz) saiu do workflow. O laboratório não vai para produção (AGENTS.md). Com isso, a conferência dos totais das regras (`scripts/testes/test_totais_regras.py`) deixa de rodar no CI e passa a ser rodada à mão por quem muda as regras, como o AGENTS.md já pede. O workflow continua rodando em todo pull request.
+Por decisão do mantenedor, o `ci-backend.yml` passou a conferir só o `backend/`, o que vai para o produto: o job do laboratório (`uv run ruff check scripts` e `uv run pytest` na raiz) saiu do workflow. O laboratório não vai para produção (AGENTS.md). Com isso, a conferência dos totais das regras (`scripts/testes/test_totais_regras.py`) deixa de rodar no CI e passa a ser rodada à mão por quem muda as regras, como o AGENTS.md já pede. O workflow continua rodando em todo pull request e passa a rodar também em todo push, em qualquer branch, para conferir cada commit enviado.

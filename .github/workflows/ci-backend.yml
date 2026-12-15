@@ -1,10 +1,13 @@
 # CI do backend: testes, lint e tipos a cada pull request (ADR-012), com a regra de dependência do
 # ADR-013. Confere só o produto (backend/); o laboratório (scripts/) não vai para produção e saiu do CI
 # em 14/12/2026, por decisão do mantenedor. Roda em todo pull request, não só nos que vão para develop e
-# main, para cobrir os PRs empilhados. O front-end tem o seu próprio workflow (ci-frontend.yml).
+# main, para cobrir os PRs empilhados, e em todo push, em qualquer branch (desde 14/12/2026).
+# O front-end tem o seu próprio workflow (ci-frontend.yml).
 name: CI backend
 
 on:
+  push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 

@@ -39,7 +39,7 @@ Ao escrever código do produto:
 - **Fontes:** cada fonte tem um teste com uma amostra pequena do arquivo real e a lista das colunas esperadas (RN-VPU-04); registra a proveniência e os filtros usados (RN-FON-13, RN-FON-14).
 - **Dados ([ADR-018](docs/adr/ADR-018-biblioteca-de-processamento-de-dados.md)):** polars, com `Decimal` para dinheiro (RN-CFE-11); arquivos latin-1 são convertidos para UTF-8 antes da leitura. Os critérios de conferência do primeiro PR de fonte estão em [pendencias-implementacao-adr-017-018.md](docs/adr/pendencias-implementacao-adr-017-018.md).
 - **Comandos:** dentro de `backend/`, rode o mesmo que o CI do backend (`.github/workflows/ci-backend.yml`): `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, `uv run lint-imports` e `uv run pytest`. Da raiz, os testes do produto rodam com `uv run --project backend pytest backend`. O ambiente Docker está em [backend/README.md](backend/README.md).
-- **CI:** cada pull request roda, pelo `ci-backend.yml`, as conferências acima no `backend/`, e só elas: desde 14/12/2026 o laboratório (`scripts/`) não passa pelo CI. Quem mexe em `scripts/` ou nas regras roda à mão `uv run ruff check scripts` e `uv run pytest` na raiz (inclui a conferência dos totais das regras). Um PR com o CI vermelho não está pronto.
+- **CI:** cada pull request e cada push, em qualquer branch, rodam, pelo `ci-backend.yml`, as conferências acima no `backend/`, e só elas: desde 14/12/2026 o laboratório (`scripts/`) não passa pelo CI. Quem mexe em `scripts/` ou nas regras roda à mão `uv run ruff check scripts` e `uv run pytest` na raiz (inclui a conferência dos totais das regras). Um PR com o CI vermelho não está pronto.
 
 ## Código do front-end (`frontend/`)
 
