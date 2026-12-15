@@ -34,19 +34,26 @@ class PublicacaoInvalida(Exception):
 def resolver_pacote(pasta: Path | None = None) -> tuple[Path, DescricaoPacote | None]:
     """RN-ENT-01: lê o ponteiro uma vez; arquivos ficam numa versão imutável."""
     raiz = pasta or pasta_publicada()
-    try:
-        conteudo = (raiz / "pacote.json").read_bytes()
-    except FileNotFoundError:
+    descricao = ler_ponteiro(raiz)
+    if descricao is None:
         return raiz, None  # compatibilidade explícita com publicação de população da Fase 1
-    except OSError as erro:
-        raise PublicacaoInvalida("Pacote publicado ilegível") from erro
-    try:
-        descricao = DescricaoPacote.model_validate_json(conteudo)
-    except ValueError as erro:
-        raise PublicacaoInvalida("Integridade do pacote publicado inválida") from erro
     versao = raiz / "versoes" / descricao.versao
     conferir_versao(versao, descricao)
     return versao, descricao
+
+
+def ler_ponteiro(raiz: Path) -> DescricaoPacote | None:
+    """Lê o manifesto que aponta para a versão publicada (RN-ENT-01)."""
+    try:
+        conteudo = (raiz / "pacote.json").read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError as erro:
+        raise PublicacaoInvalida("Pacote publicado ilegível") from erro
+    try:
+        return DescricaoPacote.model_validate_json(conteudo)
+    except ValueError as erro:
+        raise PublicacaoInvalida("Integridade do pacote publicado inválida") from erro
 
 
 def conferir_versao(versao: Path, descricao: DescricaoPacote) -> None:

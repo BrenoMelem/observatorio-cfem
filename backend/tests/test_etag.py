@@ -11,7 +11,8 @@ from observatorio.api.main import app
 from observatorio.api.services import dimensoes
 from observatorio.publicacao.pacote import publicar
 
-ROTAS = ["/api/v1/dimensoes/economica", "/api/v1/dimensoes/economica.csv", "/api/v1/indicadores/status"]
+ROTAS_DIMENSAO = ["/api/v1/dimensoes/economica", "/api/v1/dimensoes/economica.csv"]
+ROTAS = [*ROTAS_DIMENSAO, "/api/v1/indicadores/status"]
 
 
 @pytest.fixture
@@ -51,6 +52,30 @@ def test_parametros_diferentes_tem_etag_diferente(pasta: Path) -> None:
     assert filtrada.headers["etag"] != todos
 
 
+@pytest.mark.parametrize("rota", ROTAS_DIMENSAO)
+def test_etag_preserva_ordem_dos_valores_repetidos(pasta: Path, rota: str) -> None:
+    """RN-ENT-01: inverter valores de um parâmetro escalar muda o filtro efetivo e o ETag."""
+    cliente = TestClient(app)
+    primeira = cliente.get(f"{rota}?municipio_id=0000000&municipio_id=1505536&ano_inicio=2025")
+    assert primeira.status_code == 200
+    assert b"1505536" in primeira.content
+    etag = primeira.headers["etag"]
+
+    mesma = cliente.get(
+        f"{rota}?municipio_id=0000000&ano_inicio=2025&municipio_id=1505536",
+        headers={"If-None-Match": etag},
+    )
+    outra = cliente.get(
+        f"{rota}?municipio_id=1505536&municipio_id=0000000&ano_inicio=2025",
+        headers={"If-None-Match": etag},
+    )
+
+    assert mesma.status_code == 304
+    assert outra.status_code == 200
+    assert outra.headers["etag"] != etag
+    assert b"1505536" not in outra.content
+
+
 def test_versao_nova_muda_o_etag(pasta: Path, tmp_path: Path, manifesto: Path) -> None:
     """RN-ENT-01, RN-VPU-03: com um pacote novo no ponteiro, o ETag antigo não vale e a resposta nova vem inteira."""
     cliente = TestClient(app)
@@ -80,6 +105,26 @@ def test_pacote_corrompido_nao_responde_304(pasta: Path) -> None:
     (pasta / "versoes" / versao / "cfem_arrecadada.parquet").write_bytes(b"corrompido")
 
     assert cliente.get("/api/v1/dimensoes/economica", headers={"If-None-Match": etag}).status_code == 503
+
+
+@pytest.mark.parametrize("rota", ROTAS_DIMENSAO)
+def test_manifesto_incompleto_nao_responde_304(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch, rota: str
+) -> None:
+    """RN-VPU-03: mesmo com hashes válidos, a falta de indicador no manifesto da dimensão dá 503."""
+    definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
+    del definicoes["pib_municipal"]
+    incompleto = tmp_path / "indicadores.json"
+    incompleto.write_text(json.dumps(definicoes, ensure_ascii=False), encoding="utf-8")
+    destino = tmp_path / "publicado"
+    publicar(lote_aprovado(tmp_path), destino, incompleto)
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(destino))
+    cliente = TestClient(app)
+
+    resposta = cliente.get(rota, headers={"If-None-Match": "*"})
+
+    assert resposta.status_code == 503
+    assert "pib_municipal" in resposta.json()["detail"]
 
 
 def test_erro_de_filtro_continua_antes_do_etag(pasta: Path) -> None:

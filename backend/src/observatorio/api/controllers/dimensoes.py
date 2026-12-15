@@ -12,11 +12,18 @@ from fastapi.responses import Response
 
 from observatorio.api.dtos.publicacao import Erro, RespostaDimensao, StatusIndicador
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
-from observatorio.api.services.dimensoes import DIMENSOES, Pacote, consultar, ler_pacote, status_geral
+from observatorio.api.services.dimensoes import (
+    DIMENSOES,
+    Pacote,
+    consultar,
+    ler_pacote,
+    status_geral,
+    validar_manifesto_dimensao,
+)
 
 router = APIRouter(prefix="/api/v1")
 
-# Descrições do OpenAPI. A validação continua em `_consultar`, para manter os 404 e 422 como estão.
+# Descrições do OpenAPI. `_validar` mantém os erros 404 e 422 antes da leitura do pacote.
 DIMENSAO = Path(
     description="Dimensão do observatório (RN-ENT-12). A CFEM arrecadada fica na `economica`.",
     json_schema_extra={"enum": list(DIMENSOES)},
@@ -87,17 +94,21 @@ def _validar(
         raise HTTPException(422, f"Indicador fora da dimensão {dimensao}: {', '.join(fora)}")
 
 
-def _pacote() -> Pacote:
+def _pacote(dimensao: str | None = None) -> Pacote:
     """RN-ENT-01: o pacote da requisição, com os hashes conferidos uma vez (D1); inválido responde 503."""
     try:
-        return ler_pacote()
+        pacote = ler_pacote()
+        if dimensao is not None:
+            validar_manifesto_dimensao(dimensao, pacote)
+        return pacote
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
 
 
 def _etag(request: Request, pacote: Pacote) -> str:
     """ETag fraco: a resposta depende só da versão do pacote, da rota, dos parâmetros e do código da API."""
-    parametros = sorted(request.query_params.multi_items())
+    # O último valor de um parâmetro escalar repetido é o que vale na consulta.
+    parametros = sorted(request.query_params.multi_items(), key=lambda item: item[0])
     base = f"{_INSTANCIA}|{pacote.versao}|{request.url.path}|{parametros}"
     return f'W/"{hashlib.sha256(base.encode()).hexdigest()[:32]}"'
 
@@ -115,12 +126,11 @@ def _consultar(
     municipio_id: str | None,
     ano_inicio: int | None,
     ano_fim: int | None,
-    periodicidade: Literal["mensal", "anual"] = "mensal",
-    categoria: str | None = None,
-    indicador: list[str] | None = None,
-    pacote: Pacote | None = None,
+    periodicidade: Literal["mensal", "anual"],
+    categoria: str | None,
+    indicador: list[str] | None,
+    pacote: Pacote,
 ) -> RespostaDimensao:
-    _validar(dimensao, municipio_id, ano_inicio, ano_fim, indicador)
     try:
         return consultar(
             dimensao,
@@ -130,7 +140,7 @@ def _consultar(
             periodicidade=periodicidade,
             categoria=categoria,
             indicadores=indicador,
-            pacote=pacote or _pacote(),
+            pacote=pacote,
         )
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
@@ -164,7 +174,7 @@ def dimensao_csv(
 ) -> Response:
     """Os mesmos filtros e observações da rota JSON, para download (RN-ENT-03)."""
     _validar(dimensao, municipio_id, ano_inicio, ano_fim, indicador)
-    pacote = _pacote()
+    pacote = _pacote(dimensao)
     etag = _etag(request, pacote)
     if (nao_mudou := _nao_mudou(request, etag)) is not None:
         return nao_mudou
@@ -248,7 +258,7 @@ def dimensao(
     A resposta traz `ETag`; com o mesmo valor em `If-None-Match`, a API responde 304, sem corpo.
     """
     _validar(dimensao, municipio_id, ano_inicio, ano_fim, indicador)
-    pacote = _pacote()
+    pacote = _pacote(dimensao)
     etag = _etag(request, pacote)
     if (nao_mudou := _nao_mudou(request, etag)) is not None:
         return nao_mudou

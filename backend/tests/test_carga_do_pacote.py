@@ -3,6 +3,7 @@
 import json
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -263,7 +264,97 @@ def test_trocas_sobrepostas_leem_uma_versao_por_vez(
     liberar.set()
     primeira_leitura.join(timeout=10)
     assert not primeira_leitura.is_alive()
-    assert dimensoes.ler_pacote().versao == nova
+    assert dimensoes.ler_pacote().versao == antiga
     _esperar_leitura()
     assert dimensoes.ler_pacote().versao == mais_nova
     assert leituras == [nova, mais_nova]
+
+
+def test_rollback_durante_leitura_nao_promove_versao_superada(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D3: o retorno do ponteiro à anterior impede a promoção da versão que ainda está carregando."""
+    pasta = tmp_path / "publicado"
+    resultado = lote_aprovado(tmp_path)
+    antiga = publicar(resultado, pasta, manifesto)
+    ponteiro = pasta / "pacote.json"
+    descricao_antiga = ponteiro.read_bytes()
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    pacote_antigo = dimensoes.ler_pacote()
+    publicar(resultado, pasta, _manifesto_revisado(tmp_path, manifesto))
+    iniciou = threading.Event()
+    liberar = threading.Event()
+
+    def leitura(pasta_versao: Path, descricao: DescricaoPacote) -> list[Observacao]:
+        iniciou.set()
+        assert liberar.wait(timeout=10)
+        return indicadores_publicados(pasta_versao, descricao)
+
+    monkeypatch.setattr(dimensoes, "indicadores_publicados", leitura)
+    assert dimensoes.ler_pacote().versao == antiga
+    try:
+        assert iniciou.wait(timeout=10)
+        ponteiro.write_bytes(descricao_antiga)
+    finally:
+        liberar.set()
+        _esperar_leitura()
+    assert dimensoes.ler_pacote() is pacote_antigo
+
+
+@pytest.mark.parametrize("retorna_antiga", [False, True])
+def test_retry_aguarda_leitura_ja_iniciada(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch, retorna_antiga: bool
+) -> None:
+    """D3: uma nova tentativa não lê nem promove o pacote em paralelo à montagem já em curso."""
+    pasta = tmp_path / "publicado"
+    resultado = lote_aprovado(tmp_path)
+    antiga = publicar(resultado, pasta, manifesto)
+    ponteiro = pasta / "pacote.json"
+    descricao_antiga = ponteiro.read_bytes()
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    assert dimensoes.ler_pacote().versao == antiga
+    falha = publicar(resultado, pasta, _manifesto_revisado(tmp_path, manifesto, "Versão com falha."))
+    descricao_falha = ponteiro.read_bytes()
+    iniciou = threading.Event()
+    iniciou_retry = threading.Event()
+    liberar = threading.Event()
+    tentativas: list[str] = []
+    esperar = dimensoes._TRAVA_LEITURA.wait_for
+
+    def esperar_retry(condicao: Callable[[], bool]) -> bool:
+        iniciou_retry.set()
+        return esperar(condicao)
+
+    def leitura(pasta_versao: Path, descricao: DescricaoPacote) -> list[Observacao]:
+        tentativas.append(descricao.versao)
+        if descricao.versao == falha and tentativas == [falha]:
+            raise PublicacaoInvalida("Falha transitória")
+        if descricao.versao != falha:
+            iniciou.set()
+            assert liberar.wait(timeout=10)
+        return indicadores_publicados(pasta_versao, descricao)
+
+    monkeypatch.setattr(dimensoes, "indicadores_publicados", leitura)
+    monkeypatch.setattr(dimensoes._TRAVA_LEITURA, "wait_for", esperar_retry)
+    assert dimensoes.ler_pacote().versao == antiga
+    _esperar_leitura()
+    nova = publicar(resultado, pasta, _manifesto_revisado(tmp_path, manifesto, "Versão em leitura."))
+    assert dimensoes.ler_pacote().versao == antiga
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        try:
+            assert iniciou.wait(timeout=10)
+            ponteiro.write_bytes(descricao_falha)
+            monkeypatch.setattr(dimensoes, "NOVA_TENTATIVA_S", 0.0)
+            recuperado = executor.submit(dimensoes.ler_pacote)
+            assert iniciou_retry.wait(timeout=10)
+            assert not recuperado.done()
+            assert tentativas == [falha, nova]
+            if retorna_antiga:
+                ponteiro.write_bytes(descricao_antiga)
+        finally:
+            liberar.set()
+            _esperar_leitura()
+        esperada = antiga if retorna_antiga else falha
+        assert recuperado.result(timeout=10).versao == esperada
+    assert tentativas == ([falha, nova] if retorna_antiga else [falha, nova, falha])
+    assert dimensoes.ler_pacote().versao == esperada

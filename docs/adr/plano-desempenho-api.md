@@ -68,6 +68,8 @@ Depois das etapas 1 e 2, a leitura só pesa na partida, em segundo plano, e na t
 - **Testes** (`backend/tests/test_etag.py`): 304 sem corpo com o mesmo `ETag` nas três rotas; `ETag` diferente para parâmetros diferentes; `ETag` novo e resposta inteira depois da troca de versão; 503, e não 304, com arquivo corrompido; 404 e 422 mantidos mesmo com `If-None-Match: *`.
 - **Situação:** feito em 09/12/2026. Com o pacote real, na página econômica comprimida: resposta inteira ~60 ms e 35.252 bytes; repetição com o mesmo `ETag`, ~16 ms e 0 bytes.
 
+Na revisão de 15/12/2026, o cálculo passou a preservar a ordem dos valores de um parâmetro repetido. Se essa ordem muda o valor usado pelo filtro, pode mudar a resposta. As rotas JSON e CSV conferem os indicadores obrigatórios da dimensão no manifesto antes de devolver 304. Um manifesto incompleto continua produzindo 503.
+
 ## Decisões do mantenedor
 
 | # | Decisão | Opções | Sugestão da primeira versão | Escolha do mantenedor |
@@ -86,6 +88,8 @@ Depois das etapas 1 e 2, a leitura só pesa na partida, em segundo plano, e na t
 - **Custo:** durante a troca, as duas versões ficam na memória (~720 MB com uma versão, medidos em 09/12/2026; o pico com duas é uma estimativa, de ~1,3 GB). Durante a leitura, as requisições ficam mais lentas (0,65 a 1,16 s no teste, contra ~35 ms), porque a leitura disputa o processador do mesmo processo Python (GIL); ninguém espera a leitura inteira, e ninguém recebe erro.
 - **Testes:** `backend/tests/test_carga_do_pacote.py` (a anterior é servida sem espera durante a leitura de 1 s, com uma leitura por versão; anterior corrompida durante a troca dá 503; nova inválida dá 503 sem reler e, depois da nova tentativa, entra). Os testes que publicam duas versões na mesma pasta e consultam em seguida (`test_demo_contrato.py`, `test_siconfi.py`, `test_etag.py`) passaram a esperar a leitura da versão nova (`tests/apoio_api.py`). Cada teste começa com a memória da API limpa (`conftest.py`).
 - **Situação:** feito em 09/12/2026. Numa cópia do pacote real, com uma versão nova posta no ponteiro, a API serviu a anterior por ~6 s e passou à nova sem erro ([registro](../registros/desempenho-api-d3-2026-12-09.md)).
+
+Na revisão de 15/12/2026, a API passou a consultar o ponteiro ao concluir a montagem. A versão só entra em vigor se ainda estiver indicada para publicação. Se uma nova tentativa precisar montar o pacote, ela espera a montagem em andamento antes de prosseguir.
 
 ## Ordem e PRs
 
