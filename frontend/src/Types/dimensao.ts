@@ -96,6 +96,7 @@ export interface DadosGrafico {
   yMin?: number;
   // linhas / barras
   rotulos?: string[];
+  conectarLacunas?: boolean;
   categorias?: string[];
   series?: Serie[];
   // barrasH

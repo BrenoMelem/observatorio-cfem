@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Observacao, RespostaDimensao } from "../Types/api";
 import type { DadosDimensao } from "../Types/dimensao";
+import { figura } from "./figuras";
 import { aplicarDadosDaApi, extrairResumoCfemHome, IBGE_CANAA, IBGE_MARABA, IBGE_PARAUAPEBAS } from "./integracaoApi";
+
+vi.mock("plotly.js-dist-min", () => ({ default: {} }));
 
 function arrecadacao(ano: number, valor: string): Observacao {
   return {
@@ -91,6 +94,46 @@ describe("ausências nos gráficos de receitas (RN-MOD-10)", () => {
     const grafico = graficoEconomico("cota_parte_icms", dados);
     expect(grafico.titulo).toContain("2023");
     expect(grafico.itens?.map((item) => item.valor)).toEqual([25, 25, 25, 25]);
+  });
+});
+
+describe("índice do PIB municipal (RN-MOD-10)", () => {
+  it("usa a primeira base comum positiva e mantém lacunas e valores anteriores à base", () => {
+    const dados = [
+      observacao("pib_municipal", IBGE_PARAUAPEBAS, 2010, 50),
+      observacao("pib_municipal", IBGE_PARAUAPEBAS, 2011, 100),
+      observacao("pib_municipal", IBGE_CANAA, 2011, 0),
+      observacao("pib_municipal", IBGE_PARAUAPEBAS, 2013, 200),
+      observacao("pib_municipal", IBGE_CANAA, 2013, 20),
+      observacao("pib_municipal", IBGE_PARAUAPEBAS, 2014, 300),
+      observacao("pib_municipal", IBGE_CANAA, 2014, 40),
+      observacao("pib_municipal", IBGE_MARABA, 2015, 10),
+    ];
+
+    const grafico = graficoEconomico("pib_municipal", dados);
+
+    expect(grafico.real).toBe(true);
+    expect(grafico.rotulos).toEqual(["2010", "2011", "2012", "2013", "2014"]);
+    expect(grafico.series?.map((serie) => serie.valores)).toEqual([
+      [25, 50, null, 100, 150],
+      [null, 0, null, 100, 200],
+    ]);
+    expect(grafico.sub).toContain("2013 = 100");
+    expect(grafico.nota).toContain("2013 = 100");
+    const { data } = figura({ tipo: "linhas", largo: false, dados: grafico }, [], {
+      tema: "crescimento", ativos: [], de: 2010, ate: 2014,
+    });
+    expect(data).toMatchObject([{ connectgaps: false }, { connectgaps: false }]);
+  });
+
+  it("mantém o protótipo sem um ano de PIB positivo nos dois municípios", () => {
+    const dados = [
+      observacao("pib_municipal", IBGE_PARAUAPEBAS, 2010, 50),
+      observacao("pib_municipal", IBGE_CANAA, 2010, 0),
+      observacao("pib_municipal", IBGE_CANAA, 2011, 20),
+    ];
+
+    expect(graficoEconomico("pib_municipal", dados)).toEqual(graficoEconomico("pib_municipal", []));
   });
 });
 
