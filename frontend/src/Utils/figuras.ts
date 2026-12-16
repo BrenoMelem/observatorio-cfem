@@ -1,6 +1,7 @@
 import Plotly from "plotly.js-dist-min";
 import type { Config, Data, Layout } from "plotly.js";
 import type { DadosGrafico, FuncaoDespesa, Grafico, Secao, SerieDef } from "../Types/dimensao";
+import { nomeMesCurto } from "./textoLeitor";
 
 export const PALETA = ["#0f8a72", "#b88400", "#c0407a", "#3d6fb0", "#8a6d4b", "#7c914b", "#8a8f96"];
 export const FONTE = "'Public Sans', system-ui, sans-serif";
@@ -91,7 +92,12 @@ export function filtrar(
     n.rotulos = usar.map((i) => rotulos[i]);
     n.series = (d.series || [])
       .filter((s) => ok(s.grupo || s.nome))
-      .map((s) => ({ ...s, valores: usar.map((i) => s.valores[i]) }));
+      .map((s) => ({
+        ...s,
+        valores: usar.map((i) => s.valores[i]),
+        provisorios: s.provisorios ? usar.map((i) => s.provisorios![i]) : undefined,
+        mesesReferencia: s.mesesReferencia ? usar.map((i) => s.mesesReferencia![i]) : undefined,
+      }));
   } else if (d.series) {
     n.series = d.series.filter((s) => ok(s.grupo || s.nome));
   }
@@ -104,6 +110,49 @@ export function filtrar(
   }
   if (d.pontos) n.pontos = d.pontos.filter((p) => !p.destaque || ok(p.rotulo));
   return n;
+}
+
+/**
+ * Retorna os rótulos de períodos provisórios efetivamente visíveis no recorte filtrado (F23).
+ * Nunca inclui pontos fora do recorte de período ou de séries ocultas.
+ */
+export function periodosProvisoriosVisiveis(
+  g: Grafico,
+  SER: SerieDef[],
+  estado: EstadoFiltros,
+): string[] {
+  if (!g.dados.real || g.tipo === "explorador") return [];
+  const d = filtrar(g.tipo, g.dados, SER, estado);
+  const encontrados = new Map<string, number | null>();
+
+  if (d.series && d.rotulos) {
+    for (const s of d.series) {
+      if (!s.provisorios?.some(Boolean)) continue;
+      for (let i = 0; i < d.rotulos.length; i++) {
+        if (s.provisorios[i] && !nd(s.valores[i])) {
+          const rot = d.rotulos[i];
+          const mes = s.mesesReferencia?.[i] ?? null;
+          const atual = encontrados.get(rot) ?? null;
+          if (!encontrados.has(rot) || (mes !== null && (atual === null || mes > atual))) {
+            encontrados.set(rot, mes);
+          }
+        }
+      }
+    }
+  }
+
+  if (d.itens) {
+    const anoItem = d.ano || "atual";
+    for (const it of d.itens) {
+      if (it.provisorio && !nd(it.valor)) {
+        encontrados.set(anoItem, it.mesReferencia ?? null);
+      }
+    }
+  }
+
+  return [...encontrados.entries()].map(([rot, mes]) =>
+    mes !== null ? `${rot} (até ${nomeMesCurto(mes)})` : rot,
+  );
 }
 
 export function formatador(d: Pick<DadosGrafico, "casas" | "prefixo" | "unidade">, casas = d.casas ?? 0) {
@@ -169,20 +218,78 @@ function figLinhas(d: DadosGrafico): { data: Data[]; layout: Partial<Layout> } {
   const fmt = formatador(d);
   const rotulos = d.rotulos || [];
   const x = rotulos.map((r) => (ehAno(r) ? Number(r) : r));
-  const data: Data[] = (d.series || [])
-    .filter((s) => s.valores.some((v) => !nd(v)))
-    .map((s) => ({
+  const data: Data[] = [];
+  let legendaProvisorioCriada = false;
+
+  for (const s of (d.series || []).filter((sr) => sr.valores.some((v) => !nd(v)))) {
+    const temProv = Boolean(s.provisorios?.some((p, idx) => p && !nd(s.valores[idx])));
+
+    if (!temProv) {
+      data.push({
+        type: "scatter",
+        mode: "lines+markers",
+        name: s.nome,
+        x,
+        y: s.valores,
+        connectgaps: d.conectarLacunas ?? true,
+        line: { color: s.cor, width: s.tracejado ? 2 : 2.6, dash: s.tracejado ? "dash" : "solid" },
+        marker: { size: x.length > 20 ? 4 : 6, color: s.cor },
+        customdata: s.valores.map(fmt),
+        hovertemplate: `${esc(s.nome)}<br>%{x}: <b>%{customdata}</b><extra></extra>`,
+      });
+      continue;
+    }
+
+    const provFlags = s.provisorios!;
+    const yConsolidado = s.valores.map((v, idx) => (provFlags[idx] ? null : v));
+    data.push({
       type: "scatter",
       mode: "lines+markers",
       name: s.nome,
       x,
-      y: s.valores,
+      y: yConsolidado,
       connectgaps: d.conectarLacunas ?? true,
       line: { color: s.cor, width: s.tracejado ? 2 : 2.6, dash: s.tracejado ? "dash" : "solid" },
       marker: { size: x.length > 20 ? 4 : 6, color: s.cor },
-      customdata: s.valores.map(fmt),
+      customdata: yConsolidado.map(fmt),
       hovertemplate: `${esc(s.nome)}<br>%{x}: <b>%{customdata}</b><extra></extra>`,
-    }));
+    });
+
+    // Conecta visualmente do último consolidado até os pontos provisórios (F23)
+    const yProv = s.valores.map((v, idx) => {
+      if (provFlags[idx]) return v;
+      const proxProv = idx + 1 < provFlags.length && provFlags[idx + 1] && !nd(s.valores[idx + 1]);
+      return proxProv ? v : null;
+    });
+    const customProv = s.valores.map((v, idx) => {
+      const f = fmt(v);
+      if (!provFlags[idx]) return f;
+      const mes = s.mesesReferencia?.[idx] ?? null;
+      return mes !== null ? `${f} (provisório · até ${nomeMesCurto(mes)}/${rotulos[idx]})` : `${f} (provisório)`;
+    });
+
+    data.push({
+      type: "scatter",
+      mode: "lines+markers",
+      name: "Provisório",
+      legendgroup: "provisorio",
+      showlegend: !legendaProvisorioCriada,
+      x,
+      y: yProv,
+      connectgaps: false,
+      line: { color: s.cor, width: 2.2, dash: "dot" },
+      marker: {
+        size: x.length > 20 ? 6 : 8,
+        color: "#ffffff",
+        symbol: "circle",
+        line: { color: s.cor, width: 2.2 },
+      },
+      customdata: customProv,
+      hovertemplate: `${esc(s.nome)}<br>%{x}: <b>%{customdata}</b><extra></extra>`,
+    });
+    legendaProvisorioCriada = true;
+  }
+
   return {
     data,
     layout: baseLayout({

@@ -31,6 +31,8 @@ export interface Observacao {
   nivel_territorial: NivelTerritorial;
   ano: number;
   mes: number | null;
+  /** Último mês incluído quando o acumulado do ano em aberto é provisório (RN-CFE-06). */
+  mes_referencia?: number | null;
   /** Dinheiro sai como texto decimal (RN-CFE-11); ausente é null (RN-MOD-12). */
   valor: string | number | null;
   unidade: string;
