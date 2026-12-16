@@ -111,6 +111,19 @@
     "estrategia": "recalculado",
     "municipios_comparacao": []
   },
+  "pib_per_capita": {
+    "nome": "Produto Interno Bruto per capita",
+    "bloco": "Economia",
+    "fonte": "IBGE, PIB dos Municípios, base 2010–2023 (TXT)",
+    "url": "https://ftp.ibge.gov.br/Pib_Municipios/2022_2023/base/base_de_dados_2010_2023_txt.zip",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Valor oficial do PIB per capita a preços correntes na base 2010–2023, edição 2022–2023. O numerador é o PIB do município no ano da observação. A população que o IBGE usou como denominador é identificada no aviso de cada ponto (RN-MOD-13 e RN-MOD-17).",
+    "limitacoes": "Há uma quebra metodológica entre as estimativas municipais de 2010 a 2021 e a população do Censo 2022. Em 2022 vale a primeira apuração do Censo. O PIB per capita de 2023 usa a relação censitária de 2022 enviada ao TCU em 2023, com limites territoriais atualizados. A base divulga a razão pronta. O denominador é descrito no aviso de cada ponto. A cobertura termina em 2023 nesta edição.",
+    "licenca": "Fonte IBGE. Verificar os termos de atribuição antes de redistribuição externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
   "pib_impostos_liquidos": {
     "nome": "Impostos, líquidos de subsídios, sobre produtos",
     "bloco": "Economia",

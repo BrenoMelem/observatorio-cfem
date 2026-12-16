@@ -38,6 +38,7 @@ DIMENSOES = {
         "preco_minerio_ferro_spot",
         "preco_cobre",
         "pib_municipal",
+        "pib_per_capita",
         "pib_impostos_liquidos",
         "vab_total",
         "vab_agropecuaria",
@@ -148,6 +149,7 @@ MOTIVOS = {
             "vab_administracao_publica",
         )
     },
+    "pib_per_capita": "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada para o per capita.",
 }
 RECEITAS_DCA = frozenset(
     {

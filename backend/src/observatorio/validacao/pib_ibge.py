@@ -17,12 +17,14 @@ import json
 from collections import defaultdict
 from decimal import Decimal
 
+from observatorio.fontes.pib_ibge import ANO_FINAL_BASE_PER_CAPITA, EDICAO_PER_CAPITA, FONTE_PER_CAPITA
 from observatorio.modelo.lote import LotePib, Resultado
 from observatorio.modelo.observacao import Observacao
 
 SETORES = ("vab_agropecuaria", "vab_industria", "vab_servicos", "vab_administracao_publica")
 TOLERANCIA_SETORES = Decimal(2)  # cinco valores arredondados a mil reais: floor(5 × 0,5)
 TOLERANCIA_PIB = Decimal(1)  # três valores: floor(3 × 0,5)
+TOLERANCIA_PIB_BASE = Decimal("0.5")  # Em mil reais. O TXT conserva três casas e o SIDRA arredonda ao milhar.
 
 
 def _digest(observacoes: list[Observacao]) -> str:
@@ -32,8 +34,12 @@ def _digest(observacoes: list[Observacao]) -> str:
 
 
 def resumo_edicao(lote: LotePib) -> dict[str, object]:
-    """O que identifica a edição: as datas de modificação de cada ano e o SHA-256 da resposta (RN-TMP-02)."""
-    return {"periodos": lote.periodos, "arquivo_sha256": lote.sha256}
+    """RN-TMP-02: datas de modificação por ano do SIDRA e SHA-256 dos dois arquivos de dados."""
+    return {
+        "periodos": lote.periodos,
+        "arquivo_sha256": lote.sha256,
+        "arquivo_per_capita_sha256": lote.sha256_per_capita,
+    }
 
 
 def _identidades(grupo: dict[str, Observacao]) -> str:
@@ -53,8 +59,61 @@ def _identidades(grupo: dict[str, Observacao]) -> str:
     return ""
 
 
+def _conferir_pib_base(
+    lote: LotePib, anterior: dict[str, object] | None
+) -> tuple[dict[str, object], list[str]]:
+    """RN-VPU-07: compara o PIB da base com o SIDRA, com a tolerância de arredondamento da RN-FNT-02."""
+    posterior = False
+    base_ja_homologada = (
+        anterior is not None
+        and anterior.get("situacao") == "aprovado"
+        and anterior.get("arquivo_per_capita_sha256") == lote.sha256_per_capita
+    )
+    comparados: set[tuple[str, int]] = set()
+    divergentes: list[dict[str, object]] = []
+    for ponto in lote.observacoes:
+        if ponto.indicador != "pib_municipal" or not isinstance(ponto.valor, Decimal):
+            continue
+        if ponto.ano > ANO_FINAL_BASE_PER_CAPITA:
+            posterior = True
+        chave = (ponto.municipio_id or "", ponto.ano)
+        valor_base = lote.pib_base_ibge.get(chave)
+        if valor_base is None:
+            continue
+        comparados.add(chave)
+        if abs(ponto.valor - valor_base) > TOLERANCIA_PIB_BASE:
+            divergentes.append(
+                {
+                    "municipio_id": ponto.municipio_id,
+                    "ano": ponto.ano,
+                    "pib_base_mil_reais": str(valor_base),
+                    "pib_sidra_mil_reais": str(ponto.valor),
+                }
+            )
+    erros = []
+    if faltantes := sorted(lote.pib_base_ibge.keys() - comparados):
+        erros.append(f"PIB da base {EDICAO_PER_CAPITA}: faltam {len(faltantes)} pares no SIDRA (RN-FNT-02)")
+    if divergentes and not (posterior and base_ja_homologada):
+        erros.append(
+            f"PIB da base {EDICAO_PER_CAPITA} e do SIDRA divergem em "
+            f"{len(divergentes)} de {len(comparados)} pares (RN-FNT-02)"
+        )
+    return {
+        "fonte": FONTE_PER_CAPITA,
+        "edicao": EDICAO_PER_CAPITA,
+        "url": lote.origem_per_capita,
+        "observacoes": len(lote.pib_per_capita),
+        "pares_comparados": len(comparados),
+        "pares_sem_pib_sidra": [{"municipio_id": codigo, "ano": ano} for codigo, ano in faltantes],
+        "tolerancia_mil_reais": str(TOLERANCIA_PIB_BASE),
+        "divergencias": divergentes,
+        "edicao_sidra_posterior": posterior,
+        "base_ja_homologada": base_ja_homologada,
+    }, erros
+
+
 def validar(lote: LotePib, anterior: dict[str, object] | None = None) -> Resultado:
-    """RN-VPU-06: relatório completo; só município e ano com as identidades fechadas são publicáveis."""
+    """RN-VPU-06: confere identidades do SIDRA e o PIB da base que acompanha a série per capita."""
     grupos: dict[tuple[str, int], dict[str, Observacao]] = defaultdict(dict)
     for o in lote.observacoes:
         grupos[(o.municipio_id or "", o.ano)][o.indicador] = o
@@ -71,6 +130,9 @@ def validar(lote: LotePib, anterior: dict[str, object] | None = None) -> Resulta
         else:
             sem_componentes += 1
         publicaveis.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in grupo.values())
+    base_per_capita, erros = _conferir_pib_base(lote, anterior)
+    if not erros:
+        publicaveis.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in lote.pib_per_capita)
     por_ano: dict[str, dict[int, list[Observacao]]] = defaultdict(lambda: defaultdict(list))
     for o in publicaveis:
         por_ano[o.indicador][o.ano].append(o)
@@ -90,11 +152,8 @@ def validar(lote: LotePib, anterior: dict[str, object] | None = None) -> Resulta
     naturezas: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for o in publicaveis:
         naturezas[o.indicador][o.natureza_valor] += 1
-    erros = (
-        []
-        if any(o.indicador == "pib_municipal" and o.valor is not None for o in publicaveis)
-        else ["Nenhum PIB municipal publicável (RN-VPU-06)"]
-    )
+    if not any(o.indicador == "pib_municipal" and o.valor is not None for o in publicaveis):
+        erros.append("Nenhum PIB municipal publicável (RN-VPU-06)")
     relatorio: dict[str, object] = {
         "situacao": "reprovado" if erros else "aprovado",
         "fonte": "IBGE SIDRA, agregado 5938 (PIB dos Municípios)",
@@ -102,12 +161,12 @@ def validar(lote: LotePib, anterior: dict[str, object] | None = None) -> Resulta
         "homologacao": "Fonte oficial única, sem referência externa; conferências internas (exceção de "
         "RN-VPU-07 de 27/11/2026)",
         "arquivo_url": lote.origem,
-        "arquivo_sha256": lote.sha256,
-        "periodos": lote.periodos,
+        **resumo_edicao(lote),
         "coletado_em": lote.coletado_em,
         "filtros": lote.filtros,
-        "linhas_lidas": len(lote.observacoes),
+        "linhas_lidas": len(lote.observacoes) + len(lote.pib_per_capita),
         "linhas_publicaveis": len(publicaveis),
+        "base_per_capita": base_per_capita,
         "conferencia": {
             "municipio_ano_com_identidades_fechadas": conferidos,
             "municipio_ano_sem_todos_os_componentes": sem_componentes,

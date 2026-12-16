@@ -1,6 +1,6 @@
 # Pipeline do PIB municipal: PIB e VAB do IBGE, da coleta à API
 
-Como rodar o PIB dos Municípios do IBGE (SIDRA, agregado 5938) de ponta a ponta. O padrão que cada fonte segue está em [padrao-de-pipeline-de-fonte.md](padrao-de-pipeline-de-fonte.md); o que cada execução encontrou fica em [registros/](../registros/). Este guia não traz resultados datados.
+Como rodar o PIB dos Municípios do IBGE de ponta a ponta. O padrão que cada fonte segue está em [padrao-de-pipeline-de-fonte.md](padrao-de-pipeline-de-fonte.md). Os resultados de execução ficam em [registros/](../registros/).
 
 ## O que é publicado
 
@@ -16,18 +16,20 @@ Sete indicadores anuais (`mes` vazio), por município da RI Carajás, desde 2010
 | `vab_servicos` | 6575, VAB dos serviços, exceto administração pública |
 | `vab_administracao_publica` | 525, VAB da administração, defesa, educação, saúde e seguridade públicas |
 
-Nos anos em que o IBGE divulga só o PIB, os componentes saem como lacuna (`natureza_valor = ausente`), nunca zero (RN-MOD-10). PIB per capita e participação da RI (RN-IND-09) ainda não são calculados.
+Nos anos em que faltam componentes, o pacote registra as lacunas (`natureza_valor = ausente`, RN-MOD-10).
+
+O indicador anual `pib_per_capita` vem do [TXT oficial do IBGE, edição 2022–2023](https://ftp.ibge.gov.br/Pib_Municipios/2022_2023/base/base_de_dados_2010_2023_txt.zip), em reais por habitante a preços correntes. A série cobre os 12 municípios de 2010 a 2023. Até 2021, o IBGE usou as estimativas municipais de população. Para 2022, usou a primeira apuração do Censo Demográfico. Para o ponto de 2023, usou a relação enviada ao TCU em 2023, derivada do Censo 2022 com limites territoriais atualizados. A API e o CSV incluem a edição e o aviso de método por observação. [Notas técnicas da edição](https://biblioteca.ibge.gov.br/visualizacao/livros/liv102250_notas_tecnicas.pdf)
 
 ## A cadeia
 
 ```
-SIDRA 5938 (períodos e dados) → fontes/pib_ibge.py → validacao/pib_ibge.py → publicacao/ → api/
+SIDRA 5938 e base TXT do IBGE → fontes/ → validacao/ → publicacao/ → API e CSV
 ```
 
 | Etapa | O que faz | Onde está |
 | --- | --- | --- |
-| Fonte | Lê a lista de anos do agregado (com a data de modificação de cada um) e pede, num só pedido, as sete variáveis dos 12 municípios desde 2010. Guarda as duas respostas com a URL e o SHA-256 num `indice.json` (RN-FON-13, RN-FON-14). Confere o nome e a unidade de cada variável (RN-VPU-04) e se a resposta traz exatamente os 12 municípios pedidos, com o nome conferido sem acento (RN-FNT-19, RN-TER-07). `...` é ausente, `..` não se aplica, `X` não divulgado e `-` zero | `backend/src/observatorio/fontes/pib_ibge.py` |
-| Validação | Sem referência externa: o SIDRA é a única publicadora (exceção de RN-VPU-07 de 27/11/2026). Em cada município e ano com os sete valores, confere "soma dos setores = VAB total" (até 2 mil reais) e "VAB total + impostos = PIB" (até 1 mil reais), a tolerância do arredondamento (RN-FNT-02). Fora disso, o município e ano saem da publicação com o motivo, sem reprovar o lote. Uma revisão do IBGE em ano já publicado prevalece e aparece em `anos_alterados` | `backend/src/observatorio/validacao/pib_ibge.py` |
+| Fonte | Baixa os períodos e as sete variáveis do SIDRA, além do ZIP com o PIB per capita. Guarda os brutos com URL e SHA-256 em `indice.json` (RN-FON-13, RN-FON-14). Confere layout, unidades e municípios (RN-VPU-04, RN-FNT-19, RN-TER-07). No SIDRA, `...` é ausente, `..` não se aplica, `X` não divulgado e `-` zero | `backend/src/observatorio/fontes/` |
+| Validação | Confere "soma dos setores = VAB total" (até 2 mil reais) e "VAB total + impostos = PIB" (até 1 mil reais). Fora disso, exclui os valores do SIDRA do município e ano com motivo no relatório. Confere também a cobertura e o PIB que acompanha o indicador per capita com o PIB do SIDRA, considerando o arredondamento. O IBGE é a fonte oficial das duas bases (RN-FNT-02, exceção de RN-VPU-07) | `backend/src/observatorio/validacao/pib_ibge.py` |
 | Publicação | Um parquet por indicador no pacote parcial da fonte; a série validada não pode encolher (RN-VPU-02) | `backend/src/observatorio/publicacao/pacote.py` |
 | API | Dimensão `economica`, com `valor` como texto decimal | `backend/src/observatorio/api/` |
 
@@ -40,14 +42,22 @@ uv run --project backend python -m observatorio.coleta pib
 uv run --project backend python -m observatorio.coleta pib --somente-se-mudou
 ```
 
-Com `--somente-se-mudou`, termina em `sem_mudanca` se as datas de modificação dos anos e o SHA-256 da resposta forem iguais aos do relatório publicado. A saída é um resumo em JSON; o relatório completo (conferência, excluídos e o motivo, negativos, anos alterados) fica em `output/observatorio/qualidade/pib-*.json` e as respostas brutas em `output/observatorio/bruto/pib/`.
+Com `--somente-se-mudou`, termina em `sem_mudanca` quando datas e hashes de origem coincidem com o relatório publicado. O resumo sai em JSON. O relatório completo fica em `output/observatorio/qualidade/pib-*.json` e os brutos em `output/observatorio/bruto/pib/`.
+
+Depois de apontar `OBS_PUBLICADO_DIR` para o pacote e iniciar a API, confira o indicador:
+
+```text
+GET /api/v1/dimensoes/economica?indicador=pib_per_capita&periodicidade=anual
+GET /api/v1/dimensoes/economica.csv?indicador=pib_per_capita&periodicidade=anual
+```
 
 ## Agenda
 
-`coletar-pib.yml` verifica uma vez por mês, no dia 15, às 07:30 UTC, e só publica quando o SIDRA mudou (RN-TMP-02, decisão de 27/11/2026). O IBGE divulga uma edição por ano, em dezembro, com dois anos de defasagem. A publicação vai para uma Release `fonte-pib-*` (com as respostas brutas) e chama `publicar-pacote.yml`. Falha abre ou comenta uma issue. Como os outros, só vale a partir da `main`.
+`coletar-pib.yml` verifica uma vez por mês, no dia 15, às 07:30 UTC, e publica após detectar mudança nas origens ou por disparo manual com `forcar=true`. A publicação vai para uma Release `fonte-pib-*` com os brutos e chama `publicar-pacote.yml`. Falha abre ou comenta uma issue. O agendamento roda a partir da `main`.
 
 ## Limites conhecidos
 
-- Os valores são mil reais inteiros. Uma soma de vários municípios acumula até 0,5 mil reais de arredondamento por parcela. A base de dados do IBGE no FTP (`Pib_Municipios`) traz os mesmos números com três casas, mas não é usada (decisão de 27/11/2026).
-- Não há conferência com publicação independente. As identidades contábeis pegam variável trocada ou erro de leitura, mas não um erro do próprio IBGE.
-- O PIB per capita e a participação da RI no PIB do Pará e do Brasil (RN-IND-09) dependem da população no produto e dos níveis UF e Brasil do mesmo agregado; ainda não foram feitos.
+- As séries do SIDRA usam mil reais inteiros. Uma soma de vários municípios acumula até 0,5 mil reais de arredondamento por parcela. O PIB per capita do TXT usa reais por habitante com centavos.
+- A validação compara duas saídas do mesmo órgão e aplica as identidades contábeis. Se uma edição mais recente do SIDRA revisar o passado, a série per capita já homologada pode ser mantida com o mesmo SHA-256 do ZIP e os 168 pares comparáveis. O relatório identifica as diferenças.
+- A coleta depende da disponibilidade do ZIP oficial. Se o IBGE retirar o arquivo ou alterar seu layout, a coleta falha e o pacote anterior permanece publicado até nova verificação.
+- O intervalo de PIB per capita depende da edição da base TXT. A publicação da participação da RI no PIB do Pará e do Brasil depende dos níveis UF e Brasil do agregado 5938 (RN-IND-09).
