@@ -92,6 +92,8 @@ export function formatarTextoParaLeitor(texto: string): string {
     .replace(/\bda API\b/gi, "dos dados oficiais")
     .replace(/\bna API\b/gi, "nos dados oficiais")
     .replace(/\bbackend\b/gi, "servidor de dados")
+    .replace(/filtre por `categoria` antes de somar/gi, "escolha o nível de detalhe antes de somar")
+    .replace(/,\s*grupos `_br`/gi, "")
     .replace(/`nivel_territorial`\s*=\s*`grupo`/gi, "as médias de comparação")
     .replace(/`nivel_territorial`\s*=\s*`RI`/gi, "a região do Carajás")
     .replace(/`mes_referencia`/gi, "o mês de referência")

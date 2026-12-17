@@ -262,22 +262,30 @@ function figLinhas(d: DadosGrafico): { data: Data[]; layout: Partial<Layout> } {
       return proxProv ? v : null;
     });
     const customProv = s.valores.map((v, idx) => {
+      if (!provFlags[idx]) return null;
       const f = fmt(v);
-      if (!provFlags[idx]) return f;
       const mes = s.mesesReferencia?.[idx] ?? null;
       return mes !== null ? `${f} (provisório · até ${nomeMesCurto(mes)}/${rotulos[idx]})` : `${f} (provisório)`;
     });
 
     data.push({
       type: "scatter",
-      mode: "lines+markers",
-      name: "Provisório",
+      mode: "lines",
       legendgroup: "provisorio",
-      showlegend: !legendaProvisorioCriada,
+      showlegend: false,
       x,
       y: yProv,
       connectgaps: false,
       line: { color: s.cor, width: 2.2, dash: "dot" },
+      hoverinfo: "skip",
+    }, {
+      type: "scatter",
+      mode: "markers",
+      name: "Provisório",
+      legendgroup: "provisorio",
+      showlegend: !legendaProvisorioCriada,
+      x,
+      y: s.valores.map((v, idx) => (provFlags[idx] ? v : null)),
       marker: {
         size: x.length > 20 ? 6 : 8,
         color: "#ffffff",

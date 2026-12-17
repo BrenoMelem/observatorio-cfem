@@ -28,6 +28,15 @@ describe("linguagem voltada ao leitor (F24)", () => {
     expect(nomeIndicadorParaLeitor("cfem_arrecadada")).toBe("CFEM arrecadada");
     expect(nomeIndicadorParaLeitor("percentual_investimento_na_despesa")).toBe("Investimentos (% da despesa total)");
   });
+
+  it("traduz a orientação da despesa e os grupos nacionais nas notas da API", () => {
+    expect(formatarTextoParaLeitor(
+      "Funções, subfunções e o total estão na mesma série: filtre por `categoria` antes de somar.",
+    )).toBe("Funções, subfunções e o total estão na mesma série: escolha o nível de detalhe antes de somar.");
+    expect(formatarTextoParaLeitor(
+      "Médias (mineradores, produtores e não produtores do Pará e, com a coleta do Brasil completa, do Brasil, grupos `_br`; demais municípios da RI; sempre sem Parauapebas e Canaã).",
+    )).toContain("do Brasil; demais municípios da RI");
+  });
 });
 
 describe("marcação de pontos provisórios por recorte (F23)", () => {
@@ -58,7 +67,14 @@ describe("marcação de pontos provisórios por recorte (F23)", () => {
     expect(periodosProvisoriosVisiveis(grafico, SER, estado)).toEqual(["2026 (até nov)"]);
 
     const fig = figura(grafico, SER, estado, 600);
-    expect(fig.data.some((t) => t.name === "Provisório")).toBe(true);
+    const trecho = fig.data.find((t) => "hoverinfo" in t && t.hoverinfo === "skip");
+    expect(trecho).toMatchObject({ mode: "lines", y: [null, 9500, 10200], showlegend: false });
+    const marcadores = fig.data.find((t) => t.name === "Provisório");
+    expect(marcadores).toMatchObject({
+      mode: "markers",
+      y: [null, null, 10200],
+      customdata: [null, null, expect.stringContaining("provisório · até nov/2026")],
+    });
   });
 
   it("oculta o aviso e o trace provisório quando o recorte de anos exclui o ano provisório", () => {
