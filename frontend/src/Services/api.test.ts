@@ -107,6 +107,35 @@ describe("cache e deduplicação de buscarDimensao (F25)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it("compartilha só a requisição da geração atual após descobrir uma nova versão", async () => {
+    let resolverAntiga!: (r: Response) => void;
+    let resolverAtual!: (r: Response) => void;
+    const respostaAntiga = new Promise<Response>((resolve) => { resolverAntiga = resolve; });
+    const respostaAtual = new Promise<Response>((resolve) => { resolverAtual = resolve; });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(responseJson(respostaMock("v1")))
+      .mockReturnValueOnce(respostaAntiga)
+      .mockResolvedValueOnce(responseJson(respostaMock("v2")))
+      .mockReturnValueOnce(respostaAtual);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await buscarDimensao("economica");
+    const antiga = buscarDimensao("social");
+    vi.advanceTimersByTime(CACHE_TTL_MS + 1);
+    expect((await buscarDimensao("economica")).versao_dados).toBe("v2");
+
+    const atual = buscarDimensao("social");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    resolverAntiga(responseJson(respostaMock("v1")));
+    expect((await antiga).versao_dados).toBe("v1");
+
+    const compartilhada = buscarDimensao("social");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    resolverAtual(responseJson(respostaMock("v2")));
+    const respostas = await Promise.all([atual, compartilhada]);
+    expect(respostas.map((r) => r.versao_dados)).toEqual(["v2", "v2"]);
+  });
+
   it("não prolonga silenciosamente o cache expirado quando a revalidação falha", async () => {
     const fetchMock = vi
       .fn()

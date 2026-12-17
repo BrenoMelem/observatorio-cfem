@@ -187,7 +187,7 @@ export function buscarDimensao(
   }
 
   let chamada = chamadasEmAndamento.get(caminho);
-  if (!chamada) {
+  if (!chamada || chamada.geracaoInicio !== geracaoCache) {
     const controller = new AbortController();
     const geracaoInicio = geracaoCache;
     const promise = requisitarJson<RespostaDimensao>(caminho, controller.signal)
@@ -197,9 +197,6 @@ export function buscarDimensao(
         // Se uma versão mais nova foi descoberta enquanto esta chamada estava em voo,
         // ignora o preenchimento do cache para não repovoar dados antigos (F25).
         if (geracaoInicio < geracaoCache) {
-          if (novaVersao && versaoConhecida && novaVersao !== versaoConhecida) {
-            return res;
-          }
           return res;
         }
 
