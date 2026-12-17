@@ -54,6 +54,7 @@ main.pagina{max-width:1280px;margin:0 auto;padding:24px 32px 64px}
 .selo{font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
 .selo.real{color:#1c6549;background:#e3f1ec}
 .selo.ficticio{color:#7a5400;background:#fbf0d9}
+.selo.provisorio{color:#2f4875;background:#e6eef9;border:1px solid #bfd2f2}
 .baixar{min-height:28px;padding:0 10px;border:1px solid #d6d9d5;border-radius:6px;background:#fff;font:inherit;font-size:11.5px;font-weight:700;color:#464b52;cursor:pointer}
 .baixar:hover{background:#f5f6f4;color:#1c1e21}
 
