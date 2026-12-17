@@ -26,6 +26,10 @@ export interface Serie {
   tracejado?: boolean;
   grupo?: string | null;
   valores: Array<number | null>;
+  /** Marca ponto a ponto quais períodos estão com estado_validacao === "provisório" (F23). */
+  provisorios?: boolean[];
+  /** Mês de referência de cada ponto quando o dado é acumulado/provisório (F23). */
+  mesesReferencia?: Array<number | null>;
 }
 
 export interface Item {
@@ -34,6 +38,9 @@ export interface Item {
   valor: number | null;
   grupo?: string | null;
   tracejado?: boolean;
+  /** Indica se este item específico está provisório (F23). */
+  provisorio?: boolean;
+  mesReferencia?: number | null;
 }
 
 export interface LinhaComposicao {
@@ -96,6 +103,7 @@ export interface DadosGrafico {
   yMin?: number;
   // linhas / barras
   rotulos?: string[];
+  conectarLacunas?: boolean;
   categorias?: string[];
   series?: Serie[];
   // barrasH

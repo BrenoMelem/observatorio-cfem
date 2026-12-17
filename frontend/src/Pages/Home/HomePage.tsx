@@ -727,7 +727,7 @@ export function HomePage() {
                 <div className="degrau-topo">
                   <span className="degrau-n">1</span>
                   <span className={`selo${resumoCfem.disponivel ? "" : " breve"}`}>
-                    {resumoCfem.disponivel ? "API publicada" : "Via API"}
+                    {resumoCfem.disponivel ? "Dados oficiais" : "Em atualização"}
                   </span>
                 </div>
                 <small>Quanto a mineração gerou?</small>
@@ -735,12 +735,12 @@ export function HomePage() {
                 <span className="valor">
                   {resumoCfem.disponivel && resumoCfem.totalArrecadado !== undefined
                     ? formatarReaisAbreviado(resumoCfem.totalArrecadado)
-                    : "Consulte na API"}
+                    : "Ver no painel"}
                 </span>
                 <p>
                   {resumoCfem.disponivel && resumoCfem.anoInicio && resumoCfem.anoFim
                     ? `Parauapebas e Canaã · soma nominal dos anos fechados de ${resumoCfem.anoInicio} a ${resumoCfem.anoFim} · Agência Nacional de Mineração`
-                    : "Parauapebas e Canaã · dados validados via API da camada publicada (ANM)"}
+                    : "Parauapebas e Canaã · dados oficiais conferidos (Agência Nacional de Mineração)"}
                 </p>
                 <Link to="/dimensao-economica?tema=precos">Ver a arrecadação →</Link>
               </li>
@@ -748,7 +748,7 @@ export function HomePage() {
                 <div className="degrau-topo">
                   <span className="degrau-n">2</span>
                   <span className={`selo${resumoCfem.disponivel ? "" : " breve"}`}>
-                    {resumoCfem.disponivel ? "Estimativa API" : "Via API"}
+                    {resumoCfem.disponivel ? "Estimativa legal" : "Em atualização"}
                   </span>
                 </div>
                 <small>Quanto deveria chegar às prefeituras?</small>
@@ -771,7 +771,7 @@ export function HomePage() {
                 <div className="degrau-topo">
                   <span className="degrau-n">3</span>
                   <span className={`selo${resumoSiconfi.receitaCfemDisponivel ? "" : " breve"}`}>
-                    {resumoSiconfi.receitaCfemDisponivel ? "API publicada" : "Via API"}
+                    {resumoSiconfi.receitaCfemDisponivel ? "Dados oficiais" : "Em atualização"}
                   </span>
                 </div>
                 <small>Quanto chegou de fato?</small>
@@ -794,7 +794,7 @@ export function HomePage() {
                 <div className="degrau-topo">
                   <span className="degrau-n">4</span>
                   <span className={`selo${resumoSiconfi.despesaDisponivel ? "" : " breve"}`}>
-                    {resumoSiconfi.despesaDisponivel ? "API publicada" : "Via API"}
+                    {resumoSiconfi.despesaDisponivel ? "Dados oficiais" : "Em atualização"}
                   </span>
                 </div>
                 <small>Onde foi gasto?</small>
@@ -1335,12 +1335,12 @@ export function HomePage() {
                       resumoCfem.parauapebasUltimoAno !== null &&
                       resumoCfem.parauapebasUltimoAno !== undefined
                         ? formatarReaisAbreviado(resumoCfem.parauapebasUltimoAno)
-                        : "Via API"}
+                        : "Ver no painel"}
                     </b>
                     <span>
                       {resumoCfem.disponivel && resumoCfem.ultimoAno
                         ? `de CFEM arrecadada em ${resumoCfem.ultimoAno}`
-                        : "CFEM arrecadada (camada publicada)"}
+                        : "CFEM arrecadada (dados oficiais)"}
                     </span>
                   </div>
                 </div>
@@ -1373,12 +1373,12 @@ export function HomePage() {
                       resumoCfem.canaaUltimoAno !== null &&
                       resumoCfem.canaaUltimoAno !== undefined
                         ? formatarReaisAbreviado(resumoCfem.canaaUltimoAno)
-                        : "Via API"}
+                        : "Ver no painel"}
                     </b>
                     <span>
                       {resumoCfem.disponivel && resumoCfem.ultimoAno
                         ? `de CFEM arrecadada em ${resumoCfem.ultimoAno}`
-                        : "CFEM arrecadada (camada publicada)"}
+                        : "CFEM arrecadada (dados oficiais)"}
                     </span>
                   </div>
                 </div>
@@ -1692,7 +1692,7 @@ export function HomePage() {
                       resumoCfem.canaaUltimoAno != null &&
                       resumoCfem.parauapebasUltimoAno != null
                         ? `: em ${resumoCfem.ultimoAno}, Canaã dos Carajás arrecadou ${formatarReaisAbreviado(resumoCfem.canaaUltimoAno)} e Parauapebas, ${formatarReaisAbreviado(resumoCfem.parauapebasUltimoAno)}`
-                        : " (os valores consolidados mais recentes são servidos pela camada publicada da API)"}
+                        : " (os valores consolidados mais recentes estão disponíveis nos painéis oficiais do portal)"}
                       . Acompanhar como esse dinheiro é aplicado é central para o desenvolvimento da Região de
                       Integração do Carajás.
                     </p>

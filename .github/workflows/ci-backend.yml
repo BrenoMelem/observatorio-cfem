@@ -1,10 +1,15 @@
-# CI do backend e do laboratório: testes, lint e tipos a cada pull request (ADR-012), com a regra de
-# dependência do ADR-013. Roda em todo pull request, não só nos que vão para develop e main, para cobrir
-# os PRs empilhados, e não filtra por pasta: a conferência dos totais das regras lê docs/.
+# CI do backend: testes, lint e tipos a cada pull request (ADR-012), com a regra de dependência do
+# ADR-013. Confere só o produto (backend/); o laboratório (scripts/) não vai para produção e saiu do CI
+# em 14/12/2026, por decisão do mantenedor, salvo a conferência dos totais das regras (ci-regras.yml).
+# Roda em todo pull request, não só nos que vão para develop e main, para cobrir os PRs empilhados, e em
+# todo push na develop e na main, para conferir o resultado de cada merge. O push em outras branches fica
+# de fora para não rodar duas vezes o mesmo commit num branch com PR aberto (decisão de 14/12/2026).
 # O front-end tem o seu próprio workflow (ci-frontend.yml).
 name: CI backend
 
 on:
+  push:
+    branches: [develop, main]
   pull_request:
   workflow_dispatch:
 
@@ -36,18 +41,5 @@ jobs:
       - name: import-linter (ADR-013)
         run: uv run lint-imports
       - name: pytest
-        run: uv run pytest
-
-  laboratorio:
-    name: scripts (laboratório)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v7
-      - name: Instalar dependências
-        run: uv sync --frozen
-      - name: ruff check
-        run: uv run ruff check scripts
-      - name: pytest (inclui a conferência dos totais das regras)
         run: uv run pytest
 

@@ -2,6 +2,14 @@ from pathlib import Path
 
 import pytest
 
+from observatorio.api.services import dimensoes
+
+
+@pytest.fixture(autouse=True)
+def memoria_da_api_limpa(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cada teste começa sem pacote guardado na API, sem leitura em andamento e sem falha registrada."""
+    monkeypatch.setattr(dimensoes, "_ESTADO", dimensoes._Memoria())
+
 
 @pytest.fixture
 def manifesto(request: pytest.FixtureRequest) -> Path:

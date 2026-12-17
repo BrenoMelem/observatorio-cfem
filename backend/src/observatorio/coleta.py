@@ -18,9 +18,9 @@ e publica o que passa (RN-FNT-05). Com `--somente-se-mudou`, termina sem publica
 mesmo SHA-256 do relatório publicado (RN-TMP-02).
 
 Uso: python -m observatorio.coleta pib [--somente-se-mudou]
-Baixa o PIB, os impostos e o VAB dos 12 municípios do SIDRA (agregado 5938) e publica município e ano cujas
-identidades contábeis fecham (RN-FNT-02; exceção de RN-VPU-07 de 27/11/2026). Com `--somente-se-mudou`,
-termina sem publicar se as datas de modificação e a resposta forem iguais às do relatório publicado (RN-TMP-02).
+Baixa o PIB, os impostos e o VAB dos 12 municípios do SIDRA (agregado 5938) e o PIB per capita oficial da base
+2010–2023. Confere as identidades contábeis do SIDRA (RN-FNT-02; exceção de RN-VPU-07 de 27/11/2026). Com
+`--somente-se-mudou`, só publica se as datas de modificação do SIDRA ou os hashes dos brutos mudaram (RN-TMP-02).
 
 Uso: python -m observatorio.coleta montar --parcial PASTA [--parcial PASTA ...]
 Junta os pacotes parciais aprovados de cada fonte no pacote publicado (RN-VPU-03), sem coletar nada.
@@ -419,7 +419,7 @@ def executar_pib(
         if somente_se_mudou and anterior is not None and all(anterior.get(k) == v for k, v in edicao.items()):
             relatorio.update(
                 situacao="sem_mudanca",
-                motivo="Datas de modificação e resposta do SIDRA iguais às do pacote publicado (RN-TMP-02)",
+                motivo="Datas de modificação do SIDRA e hashes dos dois brutos iguais aos publicados (RN-TMP-02)",
                 **edicao,
             )
         else:
@@ -474,7 +474,7 @@ def main() -> int:
         action="store_true",
         help="SICONFI: não coleta se o extrato de entregas for igual ao do pacote publicado; "
         "Pink Sheet: não publica se as planilhas forem iguais às do pacote publicado; "
-        "PIB: não publica se as datas de modificação e a resposta do SIDRA forem iguais",
+        "PIB: não publica se as datas de modificação do SIDRA e os dois brutos forem iguais",
     )
     parser.add_argument(
         "--parcial", type=Path, action="append", default=[], help="montar: pasta publicada de uma fonte"

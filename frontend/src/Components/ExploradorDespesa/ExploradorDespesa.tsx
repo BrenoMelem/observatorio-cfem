@@ -132,7 +132,7 @@ export function ExploradorDespesa({
       fonte: dadoApi.fonte,
       anos: anosReais,
       anoPadrao: anosComuns[anosComuns.length - 1] ?? anosReais[anosReais.length - 1],
-      nota: "Valores reais declarados por Parauapebas e Canaã dos Carajás na DCA do SICONFI (Anexo I-E, sem intraorçamentárias), exibidos em R$ milhões ou % do total. O cálculo por habitante aguarda a publicação da população estimada na API. Método completo disponível no CSV.",
+      nota: "Valores reais declarados por Parauapebas e Canaã dos Carajás na DCA do SICONFI (Anexo I-E, sem intraorçamentárias), exibidos em R$ milhões ou % do total. O cálculo por habitante aguarda a publicação da série oficial de população. Método completo disponível no CSV.",
       valorTotalReais: (k: number, ano: number, cod: string) => mapa.get(`${k}:${ano}:${cod}`) ?? null,
     };
   }, [cacheEtapas, exp.etapa, g.dados]);
@@ -461,8 +461,8 @@ export function ExploradorDespesa({
             className="baixar"
             title={
               d.real && d.indicadorApi
-                ? "Baixar CSV oficial da API para esta etapa da despesa (com metadados)"
-                : "Baixar a tabela de funções e subfunções em CSV (protótipo)"
+                ? "Baixar dados desta etapa (CSV com fonte, método e limitações)"
+                : "Baixar a tabela de funções e subfunções em CSV (demonstração)"
             }
             onClick={() => {
               if (d.real && d.indicadorApi) {

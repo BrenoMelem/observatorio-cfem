@@ -75,3 +75,9 @@ Antes do workflow, os 70 apontamentos do ruff em `scripts/` foram zerados. O not
 O `ci.yml` foi dividido em dois workflows, por decisão do mantenedor no PR #82: `ci-backend.yml`, com os jobs do `backend/` e do laboratório, que continua rodando em todo pull request; e `ci-frontend.yml`, que roda `npm ci`, `npm run typecheck` e `npm run build` em `frontend/` só quando o pull request mexe na pasta (ADR-019, pendência F11).
 
 Ainda em 08/12/2026, por decisão do mantenedor, o `ci-frontend.yml` passou a rodar em todo pull request, como o `ci-backend.yml`, mexa o PR ou não em `frontend/`.
+
+## Nota de 14/12/2026
+
+Por decisão do mantenedor, o `ci-backend.yml` passou a conferir só o `backend/`, o que vai para o produto: o job do laboratório (`uv run ruff check scripts` e `uv run pytest` na raiz) saiu do workflow, porque o laboratório não vai para produção (AGENTS.md). A conferência dos totais das regras (`scripts/testes/test_totais_regras.py`), que protegia a documentação, continua no CI num workflow próprio, o `ci-regras.yml`. Ele roda só quando o PR ou o push mexe em `docs/regras-de-negocio/` ou na própria conferência, e usa só o pytest, sem instalar as dependências do laboratório. Ficou num workflow à parte porque o filtro por pasta do GitHub (`paths`) vale para o workflow inteiro, e não para um job.
+
+Os três workflows de CI (`ci-backend.yml`, `ci-frontend.yml` e `ci-regras.yml`) rodam em todo pull request e passaram a rodar também a cada push na `develop` e na `main`, para conferir o resultado de cada merge. O push em outras branches ficou de fora: num branch com PR aberto, ele rodaria o mesmo commit duas vezes, porque as execuções do push e do PR caem em grupos de `concurrency` diferentes (`refs/heads/...` e `refs/pull/.../merge`), e o GitHub não tem um filtro de "push só em branch sem PR".

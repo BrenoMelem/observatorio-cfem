@@ -1,22 +1,33 @@
 """PIB municipal do SIDRA 5938: leitura, conferência interna e coleta (RN-FNT-02, RN-FNT-19, RN-VPU-04/07/12)."""
 
+import csv
+import gzip
+import hashlib
 import json
+from dataclasses import replace
 from decimal import Decimal
+from io import BytesIO, StringIO
 from pathlib import Path
 from typing import Any, cast
+from zipfile import ZipFile
 
 import polars as pl
 import pytest
+from fastapi.testclient import TestClient
 
 from observatorio import coleta
+from observatorio.api.main import app
 from observatorio.fontes import pib_ibge
 from observatorio.modelo.lote import LotePib
+from observatorio.publicacao.pacote import publicar
 from observatorio.validacao import pib_ibge as validacao
 
 FIXTURES = Path(__file__).parent / "fixtures" / "pib_ibge"
 DADOS = (FIXTURES / "sidra-5938-recorte.json").read_bytes()
 PERIODOS = (FIXTURES / "periodos-recorte.json").read_bytes()
-ANOS = [2012, 2022, 2023]
+BASE_IBGE = gzip.decompress((FIXTURES / "base-ibge-2010-2023-recorte.txt.gz").read_bytes())
+LAYOUT_TESTE = b"layout de teste da edicao 2022-2023"
+ANOS = list(range(2010, 2024))
 VARIAVEIS_ESPERADAS = ["37", "543", "498", "513", "517", "6575", "525"]
 INDICADORES_ESPERADOS = [
     "pib_municipal",
@@ -26,12 +37,37 @@ INDICADORES_ESPERADOS = [
     "vab_industria",
     "vab_servicos",
     "vab_administracao_publica",
+    "pib_per_capita",
 ]
 PARAUAPEBAS = "1505536"
 
 
-def buscar_falso(url: str) -> bytes:
-    return PERIODOS if url == pib_ibge.URL_PERIODOS else DADOS
+def zip_base(corpo: bytes = BASE_IBGE, layout: bytes = LAYOUT_TESTE) -> bytes:
+    saida = BytesIO()
+    with ZipFile(saida, "w") as arquivo:
+        arquivo.writestr(pib_ibge.LAYOUT_BASE_PER_CAPITA, layout)
+        arquivo.writestr("PIB dos Municípios - base de dados 2010-2023.txt", corpo)
+    return saida.getvalue()
+
+
+BASE_ZIP = zip_base()
+
+
+@pytest.fixture(autouse=True)
+def validar_layout_de_teste(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pib_ibge, "LAYOUT_BASE_SHA256", hashlib.sha256(LAYOUT_TESTE).hexdigest())
+
+
+def busca(dados: bytes = DADOS, periodos: bytes = PERIODOS, base: bytes = BASE_ZIP) -> pib_ibge.Buscar:
+    respostas = {
+        pib_ibge.URL_PERIODOS: periodos,
+        pib_ibge.URL_BASE_PER_CAPITA: base,
+        pib_ibge.url_dados(sorted(pib_ibge.ler_periodos(periodos))): dados,
+    }
+    return respostas.__getitem__
+
+
+buscar_falso = busca()
 
 
 def alterar(funcao: Any) -> bytes:
@@ -55,7 +91,9 @@ def test_variaveis_e_unidade_esperadas() -> None:
 
 def test_periodos_desde_2010() -> None:
     """RN-TMP-16: só os anos a partir de 2010, com a data de modificação de cada um."""
-    assert pib_ibge.ler_periodos(PERIODOS) == {2012: "14/12/2016", 2022: "19/12/2025", 2023: "19/12/2025"}
+    periodos = pib_ibge.ler_periodos(PERIODOS)
+    assert sorted(periodos) == ANOS
+    assert periodos[2022] == periodos[2023] == "19/12/2025"
 
 
 def test_observacoes_lacunas_e_negativos(tmp_path: Path) -> None:
@@ -73,7 +111,11 @@ def test_observacoes_lacunas_e_negativos(tmp_path: Path) -> None:
     componentes_recentes = [o for o in observacoes if o.ano >= 2022 and o.indicador != "pib_municipal"]
     assert len(componentes_recentes) == 12 * 2 * 6
     assert all(o.valor is None and o.natureza_valor == "ausente" for o in componentes_recentes)
-    negativos = sorted((o.municipio_id, o.valor) for o in observacoes if o.valor is not None and o.valor < 0)
+    negativos = sorted(
+        (o.municipio_id, o.valor)
+        for o in observacoes
+        if o.ano == 2012 and o.valor is not None and o.valor < 0
+    )
     assert negativos == [
         ("1501576", Decimal(-2890)),
         ("1501758", Decimal(-1252)),
@@ -83,13 +125,51 @@ def test_observacoes_lacunas_e_negativos(tmp_path: Path) -> None:
 
 
 def test_proveniencia_do_bruto(tmp_path: Path) -> None:
-    """RN-FON-13/14: as duas respostas guardadas, com URL, SHA-256 e filtros."""
+    """RN-FON-13/14: as respostas e o ZIP da base guardados, com URL, SHA-256 e filtros."""
     lido = lote(tmp_path)
     indice = json.loads((lido.bruto / "indice.json").read_text(encoding="utf-8"))
-    assert set(indice["arquivos"]) == {"periodos.json", "sidra-5938.json"}
+    assert set(indice["arquivos"]) == {"periodos.json", "sidra-5938.json", pib_ibge.ARQUIVO_BASE_PER_CAPITA}
     assert indice["arquivos"]["sidra-5938.json"]["sha256"] == lido.sha256
     assert indice["filtros"]["anos"] == ANOS
     assert (lido.bruto / "sidra-5938.json").read_bytes() == DADOS
+    assert indice["arquivos"][pib_ibge.ARQUIVO_BASE_PER_CAPITA] == {
+        "url": pib_ibge.URL_BASE_PER_CAPITA,
+        "sha256": hashlib.sha256(BASE_ZIP).hexdigest(),
+    }
+    assert (lido.bruto / pib_ibge.ARQUIVO_BASE_PER_CAPITA).read_bytes() == BASE_ZIP
+
+
+def test_valores_oficiais_e_metodo_do_pib_per_capita(tmp_path: Path) -> None:
+    """RN-VPU-04 e RN-MOD-13/17: cobertura, unidade, precisão e referências da população."""
+    lido = lote(tmp_path)
+    pontos = {(o.municipio_id, o.ano): o for o in lido.pib_per_capita}
+    assert len(pontos) == 168
+    assert {o.unidade for o in pontos.values()} == {"BRL nominal por habitante"}
+    assert {o.edicao_fonte for o in pontos.values()} == {"2022–2023"}
+    assert pontos[PARAUAPEBAS, 2023].valor == Decimal("98646.44")
+    assert pontos["1502152", 2023].valor == Decimal("215643.17")
+    assert pontos[PARAUAPEBAS, 2010].aviso == "População dos primeiros resultados do Censo Demográfico 2010."
+    assert "julho de 2012" in (pontos[PARAUAPEBAS, 2012].aviso or "")
+    assert "primeira apuração" in (pontos[PARAUAPEBAS, 2022].aviso or "")
+    assert "referência censitária de 2022" in (pontos[PARAUAPEBAS, 2023].aviso or "")
+    assert lido.pib_base_ibge[PARAUAPEBAS, 2023] == Decimal("26421066.668")
+
+
+def test_contrato_base_ibge() -> None:
+    """RN-VPU-04: layout, escala, cobertura e unicidade são obrigatórios."""
+    linhas = BASE_IBGE.splitlines(keepends=True)
+    linha = linhas[0]
+    with pytest.raises(ValueError, match="layout ou unidade"):
+        pib_ibge.ler_base_per_capita(zip_base(layout=b"layout diferente"), "agora")
+    with pytest.raises(ValueError, match="faltam 1 pares"):
+        pib_ibge.ler_base_per_capita(zip_base(b"".join(linhas[1:])), "agora")
+    with pytest.raises(ValueError, match="repetidos"):
+        pib_ibge.ler_base_per_capita(zip_base(BASE_IBGE + linha), "agora")
+    com_escala_invalida = linha[:953] + b"           123.456" + linha[971:]
+    with pytest.raises(ValueError, match="valor ou escala"):
+        pib_ibge.ler_base_per_capita(zip_base(com_escala_invalida + b"".join(linhas[1:])), "agora")
+    with pytest.raises(ValueError, match="ZIP oficial ilegível"):
+        pib_ibge.ler_base_per_capita(b"zip quebrado", "agora")
 
 
 def test_unidade_alterada_falha() -> None:
@@ -146,16 +226,19 @@ def test_validacao_identidades_e_lacunas(tmp_path: Path) -> None:
     """Exceção de RN-VPU-07/12: identidades dentro do arredondamento; anos sem componentes publicados como lacuna."""
     resultado = validacao.validar(lote(tmp_path))
     assert resultado.aprovado
-    assert len(resultado.observacoes) == 12 * len(ANOS) * 7
+    assert len(resultado.observacoes) == 12 * len(ANOS) * 7 + 168
     assert {o.estado_validacao for o in resultado.observacoes} == {"validado"}
     relatorio = resultado.relatorio
     assert relatorio["referencia_externa"] is None
     assert relatorio["conferencia"] == {
-        "municipio_ano_com_identidades_fechadas": 12,
+        "municipio_ano_com_identidades_fechadas": 144,
         "municipio_ano_sem_todos_os_componentes": 24,
         "municipio_ano_excluidos": 0,
     }
-    assert len(cast(list[str], relatorio["negativos"])) == 4
+    assert "vab_industria:1501576:2012" in cast(list[str], relatorio["negativos"])
+    base = cast(dict[str, object], relatorio["base_per_capita"])
+    assert base["pares_comparados"] == 12 * len(ANOS)
+    assert base["divergencias"] == []
 
 
 def _com_valor(tmp_path: Path, indicador: str, ano: int, delta: int) -> LotePib:
@@ -166,7 +249,7 @@ def _com_valor(tmp_path: Path, indicador: str, ano: int, delta: int) -> LotePib:
         else o
         for o in original.observacoes
     )
-    return LotePib(**{**original.__dict__, "observacoes": observacoes})
+    return replace(original, observacoes=observacoes)
 
 
 def test_identidade_fora_da_tolerancia_exclui_municipio_e_ano(tmp_path: Path) -> None:
@@ -176,7 +259,9 @@ def test_identidade_fora_da_tolerancia_exclui_municipio_e_ano(tmp_path: Path) ->
     excluidos = cast(list[dict[str, Any]], resultado.relatorio["excluidos"])
     assert [(e["municipio_id"], e["ano"]) for e in excluidos] == [(PARAUAPEBAS, 2012)]
     assert "soma dos setores" in str(excluidos[0]["motivo"])
-    assert not any(o.municipio_id == PARAUAPEBAS and o.ano == 2012 for o in resultado.observacoes)
+    assert [
+        o.indicador for o in resultado.observacoes if o.municipio_id == PARAUAPEBAS and o.ano == 2012
+    ] == ["pib_per_capita"]
 
 
 def test_pib_fora_da_tolerancia_exclui(tmp_path: Path) -> None:
@@ -192,6 +277,44 @@ def test_arredondamento_dentro_da_tolerancia_passa(tmp_path: Path) -> None:
     assert resultado.relatorio["excluidos"] == []
 
 
+def test_pib_base_com_arredondamento_e_divergencia(tmp_path: Path) -> None:
+    """RN-FNT-02: diferença de meio milhar aceita; um real a mais reprova a edição em comum."""
+    original = lote(tmp_path)
+    chave = (PARAUAPEBAS, 2023)
+    pib_sidra = Decimal(26421067)
+    no_limite = replace(
+        original, pib_base_ibge=original.pib_base_ibge | {chave: pib_sidra - Decimal("0.500")}
+    )
+    assert validacao.validar(no_limite).aprovado
+    divergente = replace(
+        original, pib_base_ibge=original.pib_base_ibge | {chave: pib_sidra - Decimal("0.501")}
+    )
+    resultado = validacao.validar(divergente)
+    assert not resultado.aprovado
+    assert any("divergem em 1 de 168 pares" in erro for erro in resultado.erros)
+
+
+def test_revisao_posterior_exige_base_homologada_e_cobertura_integral(tmp_path: Path) -> None:
+    """RN-VPU-03/06: divergência posterior só passa com o mesmo ZIP homologado e cobertura completa."""
+    original = lote(tmp_path)
+    anterior = validacao.validar(original)
+    assert anterior.aprovado
+    revisado = _com_valor(tmp_path, "pib_municipal", 2023, 2)
+    novo_ano = tuple(o.model_copy(update={"ano": 2024}) for o in revisado.observacoes if o.ano == 2023)
+    posterior = replace(
+        revisado,
+        periodos=revisado.periodos | {"2024": "19/12/2026"},
+        observacoes=revisado.observacoes + novo_ano,
+    )
+    assert not validacao.validar(posterior).aprovado
+    assert validacao.validar(posterior, anterior.relatorio).aprovado
+    assert not validacao.validar(replace(posterior, sha256_per_capita="outro"), anterior.relatorio).aprovado
+    sem_2010 = replace(posterior, observacoes=tuple(o for o in posterior.observacoes if o.ano != 2010))
+    resultado = validacao.validar(sem_2010, anterior.relatorio)
+    assert not resultado.aprovado
+    assert any("faltam 12 pares no SIDRA" in erro for erro in resultado.erros)
+
+
 def configurar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path) -> Path:
     monkeypatch.setenv("OBS_DATA_DIR", str(tmp_path / "dados"))
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path / "publicado"))
@@ -202,7 +325,7 @@ def configurar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path)
 def test_coleta_publica_e_so_se_mudou(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
 ) -> None:
-    """RN-VPU-01/03 e RN-TMP-02: publica o parcial; sem mudança no SIDRA, não publica de novo."""
+    """RN-VPU-01/03 e RN-TMP-02: mudança apenas no ZIP aciona nova publicação."""
     publicado = configurar(tmp_path, monkeypatch, manifesto)
     primeiro = coleta.executar_pib(buscar=buscar_falso)
     assert primeiro["situacao"] == "aprovado"
@@ -213,27 +336,42 @@ def test_coleta_publica_e_so_se_mudou(
     segundo = coleta.executar_pib(somente_se_mudou=True, buscar=buscar_falso)
     assert segundo["situacao"] == "sem_mudanca"
     assert json.loads((publicado / "pacote.json").read_text(encoding="utf-8"))["versao"] == pacote["versao"]
+    revisado = BASE_IBGE.replace(b"98646.44", b"98646.45", 1)
+    terceiro = coleta.executar_pib(somente_se_mudou=True, buscar=busca(base=zip_base(revisado)))
+    assert terceiro["situacao"] == "aprovado"
+    relatorio = json.loads(Path(str(terceiro["relatorio"])).read_text(encoding="utf-8"))
+    assert relatorio["anos_alterados"] == ["pib_per_capita:2023"]
 
 
 def test_revisao_prevalece_e_vai_para_o_relatorio(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
 ) -> None:
     """Decisão de 27/11/2026: a edição nova prevalece; os anos alterados ficam no relatório."""
-    configurar(tmp_path, monkeypatch, manifesto)
+    publicado = configurar(tmp_path, monkeypatch, manifesto)
     coleta.executar_pib(buscar=buscar_falso)
 
     def revisar(d: list[dict[str, Any]]) -> None:
+        for variavel in d:
+            for serie in variavel["resultados"][0]["series"]:
+                serie["serie"]["2024"] = serie["serie"]["2023"]
         for serie in d[0]["resultados"][0]["series"]:
             if serie["localidade"]["id"] == "1501576":
                 serie["serie"]["2023"] = "336975"
 
-    revisado = alterar(revisar)
+    periodos = json.loads(PERIODOS)
+    periodos.append({"id": "2024", "modificacao": "19/12/2026"})
     resumo = coleta.executar_pib(
-        somente_se_mudou=True, buscar=lambda url: PERIODOS if url == pib_ibge.URL_PERIODOS else revisado
+        somente_se_mudou=True, buscar=busca(alterar(revisar), json.dumps(periodos).encode())
     )
     assert resumo["situacao"] == "aprovado"
     relatorio = json.loads(Path(str(resumo["relatorio"])).read_text(encoding="utf-8"))
     assert relatorio["anos_alterados"] == ["pib_municipal:2023"]
+    assert relatorio["base_per_capita"]["edicao_sidra_posterior"]
+    assert len(relatorio["base_per_capita"]["divergencias"]) == 1
+    pacote = json.loads((publicado / "pacote.json").read_text(encoding="utf-8"))
+    versao = publicado / "versoes" / pacote["versao"]
+    assert pl.read_parquet(versao / "pib_per_capita.parquet").height == 168
+    assert pl.read_parquet(versao / "pib_municipal.parquet")["ano"].max() == 2024
 
 
 def test_layout_alterado_preserva_o_pacote(
@@ -244,6 +382,80 @@ def test_layout_alterado_preserva_o_pacote(
     coleta.executar_pib(buscar=buscar_falso)
     antes = (publicado / "pacote.json").read_bytes()
     quebrado = alterar(lambda d: d[0].update(unidade="Reais"))
-    resumo = coleta.executar_pib(buscar=lambda url: PERIODOS if url == pib_ibge.URL_PERIODOS else quebrado)
+    resumo = coleta.executar_pib(buscar=busca(quebrado))
     assert resumo["situacao"] == "reprovado"
     assert (publicado / "pacote.json").read_bytes() == antes
+
+
+def test_parcial_anterior_sem_per_capita(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
+) -> None:
+    """RN-TMP-02, RN-ENT-03/05: serve o pacote antigo até a migração sem revisões no SIDRA."""
+    publicado = configurar(tmp_path, monkeypatch, manifesto)
+    atual = validacao.validar(lote(tmp_path))
+    relatorio = atual.relatorio.copy()
+    del relatorio["arquivo_per_capita_sha256"]
+    del cast(dict[str, object], relatorio["resumo_anos"])["pib_per_capita"]
+    anterior = replace(
+        atual,
+        observacoes=tuple(o for o in atual.observacoes if o.indicador != "pib_per_capita"),
+        relatorio=relatorio,
+    )
+    definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
+    del definicoes["pib_per_capita"]
+    manifesto_anterior = tmp_path / "indicadores-anteriores.json"
+    manifesto_anterior.write_text(json.dumps(definicoes), encoding="utf-8")
+    publicar(anterior, publicado, manifesto_anterior, qualidade="qualidade-pib.json")
+
+    cliente = TestClient(app)
+    rota = "/api/v1/dimensoes/economica"
+    completa = cliente.get(rota)
+    assert completa.status_code == 200
+    assert any(ponto["indicador"] == "pib_municipal" for ponto in completa.json()["dados"])
+    assert cliente.get(f"{rota}.csv", params={"indicador": "pib_municipal"}).status_code == 200
+
+    filtros = {"indicador": "pib_per_capita"}
+    per_capita = cliente.get(rota, params=filtros)
+    assert per_capita.status_code == 200
+    resposta = per_capita.json()
+    assert resposta["dados"] == []
+    (status,) = resposta["status"]
+    assert status["situacao"] == "sem_dado_validado"
+    assert status["motivo"]
+    assert any("PIB per capita" in lacuna for lacuna in resposta["lacunas"])
+
+    csv_resposta = cliente.get(f"{rota}.csv", params=filtros)
+    assert csv_resposta.status_code == 200
+    csv_vazio = csv.DictReader(StringIO(csv_resposta.text.removeprefix("\ufeff")), delimiter=";")
+    assert csv_vazio.fieldnames and "indicador" in csv_vazio.fieldnames
+    assert list(csv_vazio) == []
+
+    resumo = coleta.executar_pib(somente_se_mudou=True, buscar=buscar_falso)
+    assert resumo["situacao"] == "aprovado"
+    novo = json.loads(Path(str(resumo["relatorio"])).read_text(encoding="utf-8"))
+    assert novo["anos_alterados"] == []
+
+
+def test_api_e_csv_per_capita(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path) -> None:
+    """RN-ENT-03/05 e RN-MOD-13/17: consulta e CSV entregam o valor e o método por ponto."""
+    configurar(tmp_path, monkeypatch, manifesto)
+    assert coleta.executar_pib(buscar=buscar_falso)["situacao"] == "aprovado"
+    cliente = TestClient(app)
+    rota = "/api/v1/dimensoes/economica"
+    filtros = {
+        "indicador": "pib_per_capita",
+        "municipio_id": PARAUAPEBAS,
+        "ano_inicio": 2023,
+        "ano_fim": 2023,
+    }
+    resposta = cliente.get(rota, params=filtros)
+    assert resposta.status_code == 200
+    (ponto,) = resposta.json()["dados"]
+    assert ponto["valor"] == "98646.44"
+    assert ponto["edicao_fonte"] == "2022–2023"
+    assert "referência censitária de 2022" in ponto["aviso"]
+    csv_resposta = cliente.get(f"{rota}.csv", params=filtros)
+    assert csv_resposta.status_code == 200
+    (linha,) = csv.DictReader(StringIO(csv_resposta.text.removeprefix("\ufeff")), delimiter=";")
+    assert all(linha[campo] == ponto[campo] for campo in ("valor", "unidade", "edicao_fonte", "aviso"))
+    assert "numerador" in linha["metodo"]
