@@ -18,7 +18,7 @@ Sete indicadores anuais (`mes` vazio), por município da RI Carajás, desde 2010
 
 Nos anos em que faltam componentes, o pacote registra as lacunas (`natureza_valor = ausente`, RN-MOD-10).
 
-O indicador anual `pib_per_capita` vem do [TXT oficial do IBGE, edição 2022–2023](https://ftp.ibge.gov.br/Pib_Municipios/2022_2023/base/base_de_dados_2010_2023_txt.zip), em reais por habitante a preços correntes. A série cobre os 12 municípios de 2010 a 2023. Até 2021, o IBGE usou as estimativas municipais de população. Para 2022, usou a primeira apuração do Censo Demográfico. Para o ponto de 2023, usou a relação enviada ao TCU em 2023, derivada do Censo 2022 com limites territoriais atualizados. A API e o CSV incluem a edição e o aviso de método por observação. [Notas técnicas da edição](https://biblioteca.ibge.gov.br/visualizacao/livros/liv102250_notas_tecnicas.pdf)
+O indicador anual `pib_per_capita` vem do [TXT oficial do IBGE, edição 2022–2023](https://ftp.ibge.gov.br/Pib_Municipios/2022_2023/base/base_de_dados_2010_2023_txt.zip), em reais por habitante a preços correntes. A série cobre os 12 municípios de 2010 a 2023. Em 2010, o denominador corresponde aos primeiros resultados do Censo Demográfico 2010. De 2011 a 2021, o IBGE usou as estimativas municipais de população. Para 2022, usou a primeira apuração do Censo Demográfico. Para o ponto de 2023, usou a relação enviada ao TCU em 2023, derivada do Censo 2022 com limites territoriais atualizados. A API e o CSV incluem a edição e o aviso de método por observação. [Notas técnicas da edição](https://biblioteca.ibge.gov.br/visualizacao/livros/liv102250_notas_tecnicas.pdf)
 
 ## A cadeia
 

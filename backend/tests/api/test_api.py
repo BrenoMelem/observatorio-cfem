@@ -134,6 +134,8 @@ def test_manifesto_incompleto_responde_503(
     (tmp_path / "indicadores.json").write_text(json.dumps(sem_indicador), encoding="utf-8")
     resposta = cliente.get("/api/v1/dimensoes/social")
     assert resposta.status_code == 503 and "despesa_funcao_paga" in resposta.json()["detail"]
+    economia = cliente.get("/api/v1/dimensoes/economica", params={"indicador": "pib_per_capita"})
+    assert economia.status_code == 503 and "despesa_funcao_paga" in economia.json()["detail"]
     sem_fonte = definicoes | {"populacao_estimada": {"nome": "x"}}
     (tmp_path / "indicadores.json").write_text(json.dumps(sem_fonte), encoding="utf-8")
     assert cliente.get("/api/v1/dimensoes/social").status_code == 503

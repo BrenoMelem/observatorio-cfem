@@ -148,6 +148,7 @@ def test_valores_oficiais_e_metodo_do_pib_per_capita(tmp_path: Path) -> None:
     assert {o.edicao_fonte for o in pontos.values()} == {"2022–2023"}
     assert pontos[PARAUAPEBAS, 2023].valor == Decimal("98646.44")
     assert pontos["1502152", 2023].valor == Decimal("215643.17")
+    assert pontos[PARAUAPEBAS, 2010].aviso == "População dos primeiros resultados do Censo Demográfico 2010."
     assert "julho de 2012" in (pontos[PARAUAPEBAS, 2012].aviso or "")
     assert "primeira apuração" in (pontos[PARAUAPEBAS, 2022].aviso or "")
     assert "referência censitária de 2022" in (pontos[PARAUAPEBAS, 2023].aviso or "")
@@ -389,7 +390,7 @@ def test_layout_alterado_preserva_o_pacote(
 def test_parcial_anterior_sem_per_capita(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
 ) -> None:
-    """RN-TMP-02: o relatório antigo sem o SHA do ZIP aciona a migração sem revisões no SIDRA."""
+    """RN-TMP-02, RN-ENT-03/05: serve o pacote antigo até a migração sem revisões no SIDRA."""
     publicado = configurar(tmp_path, monkeypatch, manifesto)
     atual = validacao.validar(lote(tmp_path))
     relatorio = atual.relatorio.copy()
@@ -400,7 +401,35 @@ def test_parcial_anterior_sem_per_capita(
         observacoes=tuple(o for o in atual.observacoes if o.indicador != "pib_per_capita"),
         relatorio=relatorio,
     )
-    publicar(anterior, publicado, manifesto, qualidade="qualidade-pib.json")
+    definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
+    del definicoes["pib_per_capita"]
+    manifesto_anterior = tmp_path / "indicadores-anteriores.json"
+    manifesto_anterior.write_text(json.dumps(definicoes), encoding="utf-8")
+    publicar(anterior, publicado, manifesto_anterior, qualidade="qualidade-pib.json")
+
+    cliente = TestClient(app)
+    rota = "/api/v1/dimensoes/economica"
+    completa = cliente.get(rota)
+    assert completa.status_code == 200
+    assert any(ponto["indicador"] == "pib_municipal" for ponto in completa.json()["dados"])
+    assert cliente.get(f"{rota}.csv", params={"indicador": "pib_municipal"}).status_code == 200
+
+    filtros = {"indicador": "pib_per_capita"}
+    per_capita = cliente.get(rota, params=filtros)
+    assert per_capita.status_code == 200
+    resposta = per_capita.json()
+    assert resposta["dados"] == []
+    (status,) = resposta["status"]
+    assert status["situacao"] == "sem_dado_validado"
+    assert status["motivo"]
+    assert any("PIB per capita" in lacuna for lacuna in resposta["lacunas"])
+
+    csv_resposta = cliente.get(f"{rota}.csv", params=filtros)
+    assert csv_resposta.status_code == 200
+    csv_vazio = csv.DictReader(StringIO(csv_resposta.text.removeprefix("\ufeff")), delimiter=";")
+    assert csv_vazio.fieldnames and "indicador" in csv_vazio.fieldnames
+    assert list(csv_vazio) == []
+
     resumo = coleta.executar_pib(somente_se_mudou=True, buscar=buscar_falso)
     assert resumo["situacao"] == "aprovado"
     novo = json.loads(Path(str(resumo["relatorio"])).read_text(encoding="utf-8"))

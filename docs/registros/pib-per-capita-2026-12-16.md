@@ -7,7 +7,9 @@ O recorte da edição 2022–2023 do PIB dos Municípios contém 168 valores ofi
 | Canaã dos Carajás | 1502152 | R$ 215.643,17 |
 | Parauapebas | 1505536 | R$ 98.646,44 |
 
-O PIB é de 2023. A população que o IBGE usou nesse ponto tem referência em 2022 e vem da relação enviada ao TCU em 2023 com atualização de limites territoriais. Em 2022, a fonte usou a primeira apuração do Censo. Até 2021, usou as estimativas populacionais municipais. O TXT contém os valores do PIB e do PIB per capita. [Notas técnicas do IBGE](https://biblioteca.ibge.gov.br/visualizacao/livros/liv102250_notas_tecnicas.pdf)
+O PIB é de 2023. A população que o IBGE usou nesse ponto tem referência em 2022 e vem da relação enviada ao TCU em 2023 com atualização de limites territoriais. Em 2022, a fonte usou a primeira apuração do Censo. De 2011 a 2021, usou as estimativas populacionais municipais. O TXT contém os valores do PIB e do PIB per capita. [Notas técnicas do IBGE](https://biblioteca.ibge.gov.br/visualizacao/livros/liv102250_notas_tecnicas.pdf)
+
+Em 2010, o PIB dividido pela população dos primeiros resultados do Censo Demográfico 2010 reproduz o valor publicado ao centavo nos 12 municípios. Conferência de 17/12/2026. [Primeiros resultados do Censo 2010 no Pará](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2010/resultados/tabelas_pdf/total_populacao_para.pdf)
 
 ## Conferência e demo
 

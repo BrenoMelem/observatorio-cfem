@@ -382,6 +382,12 @@ def _chave_data(texto: str) -> datetime:
 
 
 def _metadados(id_: str, pacote: Pacote) -> Metadados:
+    if id_ == "pib_per_capita" and id_ not in pacote.definicoes:
+        return Metadados(
+            fonte="IBGE, PIB dos Municípios, base 2010–2023 (TXT)",
+            metodo="Valor oficial do PIB por habitante a preços correntes.",
+            limitacoes="O pacote publicado é anterior à inclusão desta série.",
+        )
     definicao = pacote.definicoes[id_]
     edicoes = [o.edicao_fonte for o in pacote.por_indicador.get(id_, []) if o.edicao_fonte]
     return Metadados(
@@ -430,8 +436,12 @@ def status_geral(pasta: Path | None = None, pacote: Pacote | None = None) -> lis
 
 
 def validar_manifesto_dimensao(dimensao: str, pacote: Pacote) -> None:
-    """RN-VPU-03: uma dimensão só pode ser servida se o pacote declarar todos os seus indicadores."""
-    faltantes = [id_ for id_ in DIMENSOES[dimensao] if id_ not in pacote.definicoes]
+    """RN-VPU-03: exige os indicadores da dimensão, com compatibilidade para pacotes anteriores ao PIB per capita."""
+    faltantes = [
+        id_
+        for id_ in DIMENSOES[dimensao]
+        if id_ not in pacote.definicoes and (id_ != "pib_per_capita" or pacote.por_indicador.get(id_))
+    ]
     if faltantes:
         raise PublicacaoInvalida(f"Manifesto de indicadores sem: {', '.join(faltantes)}")
 
@@ -513,6 +523,9 @@ def consultar(
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)
         notas.extend(avisos)
+    lacunas = LACUNAS[dimensao].copy()
+    if "pib_per_capita" in permitidos and "pib_per_capita" not in pacote.definicoes:
+        lacunas.append("PIB per capita: o pacote publicado é anterior à inclusão desta série.")
     return RespostaDimensao(
         filtros={
             "dimensao": dimensao,
@@ -528,7 +541,7 @@ def consultar(
         dados=linhas,
         status=[_status(id_, pacote) for id_ in permitidos],
         metadados={id_: _metadados(id_, pacote) for id_ in permitidos},
-        lacunas=LACUNAS[dimensao],
+        lacunas=lacunas,
     )
 
 

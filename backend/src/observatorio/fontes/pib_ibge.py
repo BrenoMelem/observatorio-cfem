@@ -76,6 +76,7 @@ VARIAVEIS: dict[str, tuple[str, str]] = {
 INDICADORES = (*(indicador for indicador, _ in VARIAVEIS.values()), INDICADOR_PER_CAPITA)
 
 METODOS_POPULACIONAIS = {
+    2010: "População dos primeiros resultados do Censo Demográfico 2010.",
     2022: "Quebra metodológica: população da primeira apuração do Censo Demográfico 2022.",
     2023: (
         "População do Censo Demográfico 2022 pela Relação da População dos Municípios enviada ao TCU em 2023, "
