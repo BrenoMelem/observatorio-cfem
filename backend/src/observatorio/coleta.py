@@ -53,6 +53,7 @@ INDICADORES_SICONFI = (
     | siconfi_cfem.INDICADORES
     | frozenset(siconfi_receitas.INDICADORES)
     | {siconfi_receitas.INDICADOR_PERCENTUAL_INVESTIMENTO}
+    | frozenset(validacao_siconfi.INDICADORES_ICMS)
 )
 
 
