@@ -27,7 +27,7 @@ Na mesma coleta saem os indicadores da **CFEM declarada pelo município** (RN-CF
 
 Os níveis estão na mesma série. Some só categorias do mesmo nível: função com subfunção conta duas vezes. Os campos `categoria` e `categoria_nome` são a exceção de 25/11/2026 da RN-MOD-03.
 
-Saem também quatro indicadores da DCA dos anos encerrados, desde 2013 (RN-ENT-12, decisões de 15/11, 20/11 e 05/12/2026), sem categoria e em BRL nominal: `receita_corrente_bruta`, `receita_corrente_liquida_fundeb`, `cota_parte_icms` e `investimento_pago`. Ver a seção [Receitas da DCA](#receita-corrente-cota-parte-do-icms-e-investimento).
+Saem também quatro indicadores da DCA dos anos encerrados, desde 2013 (RN-ENT-12, decisões de 15/11, 20/11 e 05/12/2026), sem categoria e em BRL nominal: `receita_corrente_bruta`, `receita_corrente_liquida_fundeb`, `cota_parte_icms` e `investimento_pago`. Ver a seção [Receitas da DCA](#receita-corrente-cota-parte-do-icms-e-investimento). Desde 19/12/2026, a divisão do ICMS entre os municípios da RI (`participacao_icms_na_ri` e `participacao_ri_no_icms_pa`, ver [a seção](#divisão-do-icms-entre-os-municípios-da-ri)).
 
 ## A cadeia
 
@@ -109,6 +109,22 @@ Para isso, a coleta do Pará baixa a DCA I-D dos outros 132 municípios nos anos
 
 Código: `backend/src/observatorio/fontes/siconfi_receitas.py` (extração e referências) e `conferir_receitas` e `percentual_investimento` em `validacao/siconfi.py` (marca, percentual e médias).
 
+### Divisão do ICMS entre os municípios da RI
+
+Dois indicadores, decididos em 19/12/2026 (RN-ENT-12; nível `estado` pela exceção de 19/12/2026 da RN-MOD-03), em %, com duas casas, desde 2013, só anos encerrados, a partir da mesma conta e coluna da `cota_parte_icms`:
+
+| Indicador | Nível | Valor |
+| --- | --- | --- |
+| `participacao_icms_na_ri` | `município` | cota-parte do município ÷ soma da cota-parte dos municípios da RI com DCA no ano |
+| `participacao_ri_no_icms_pa` | `estado` (`territorio_id` 15, `territorio_nome` Pará) | soma da RI ÷ soma da cota-parte de todos os municípios do Pará com DCA no ano |
+
+- **Município sem DCA:** se faltar algum dos 12, a divisão sai entre os que têm DCA e a parte da RI usa a soma deles, com o `aviso` "N de 12 municípios da RI com DCA" (em 2013 faltam Palestina do Pará e São João do Araguaia); se faltar algum município do Pará de fora da RI, a linha do Pará leva também "N município(s) do Pará sem DCA no ano". Ninguém entra como zero.
+- **Conferência:** nenhuma própria. A linha do município repete no campo `conferencia` a marca da cota-parte dele; a do Pará sai sem marca, porque os municípios de fora da RI não são conferidos.
+- **Coleta:** a coleta do Pará baixa a DCA, Anexo I-C, dos outros 132 municípios em todos os anos encerrados desde 2013 (de 2019 em diante ela já vinha para a CFEM declarada; os anos de 2013 a 2018 somam cerca de 790 consultas). Em 2013 o anexo se chama `Anexo I-C`.
+- **Relatório:** `receitas.divisao_icms`, por ano: `municipios_ri`, `ri_sem_dca`, `municipios_pa` e `pa_sem_valor` (municípios do Pará de fora da RI sem a cota-parte).
+
+Código: `cota_parte_icms` em `fontes/siconfi_receitas.py` e `divisao_icms` em `validacao/siconfi.py`.
+
 ## Rodar
 
 Comandos a partir da raiz do repositório, em Bash. No PowerShell, troque `export NOME=valor` por `$env:NOME = "valor"`.
@@ -164,5 +180,5 @@ Depois da coleta aprovada, `coletar-siconfi.yml` chama `publicar-pacote.yml` (`w
 | `entregas` e `entregas_alteradas` | O extrato usado e o que mudou desde o pacote anterior (RN-TMP-04) |
 | `linhas_intraorcamentarias_fora` | Linhas "Despesas Intraorçamentárias" da DCA, que não entram no indicador |
 | `cfem` | CFEM declarada: `situacoes` (contagem), `conferidos` (conferem com a DCA), `nao_conferidos` (`divergente` ou `sem referência`, com as diferenças; continuam publicados), `so_receita` e `fora_da_publicacao` (despesa com fonte CFEM e percentuais não publicados, por situação) e `identificacao` (situação, fontes, receita da MSC e da DCA, contas da DCA, cobertura e mês de cada município e ano). Nas divergências de estágio, o motivo traz as funções com a maior diferença (DCA menos MSC); função 01 em primeiro lugar sugere a Câmara fora da MSC agregada. `dicionario_cfem` traz as naturezas reconhecidas por ano e as descrições recusadas; `alertas_natureza`, as contas em que o código e a descrição discordam; `alertas_fonte_tipica`, quem recebe na fonte típica da CFEM do ano receita de outra natureza. `comparacao` traz, por grupo e ano, quantos e quais municípios entraram na média e o aviso e, em `fora_das_medias`, quantos ficaram fora e por quê |
-| `receitas` | Receita corrente, ICMS e investimento: `conferencia` (por indicador, quantos conferidos, divergentes e sem referência, e quantos pela referência de cada origem), `divergentes` (DCA, referência, origem e diferença), `sem_referencia` e `ausentes` (indicador que a DCA não deu, com o motivo); `percentual_investimento`: municípios publicados, `ri_incompleta` (anos sem os 12), `medias_do_brasil` e, por grupo e ano, quantos entraram e quem ficou sem a DCA I-D |
+| `receitas` | Receita corrente, ICMS e investimento: `conferencia` (por indicador, quantos conferidos, divergentes e sem referência, e quantos pela referência de cada origem), `divergentes` (DCA, referência, origem e diferença), `sem_referencia` e `ausentes` (indicador que a DCA não deu, com o motivo); `percentual_investimento`: municípios publicados, `ri_incompleta` (anos sem os 12), `medias_do_brasil` e, por grupo e ano, quantos entraram e quem ficou sem a DCA I-D; `divisao_icms`: linhas publicadas e, por ano, quem da RI e do Pará ficou sem a cota-parte |
 | `filtros` | Inclui `mes_corrente`, `distribuicao_anm`, `cache_brasil` (com o SHA-256 do que foi usado) e `receitas` |
