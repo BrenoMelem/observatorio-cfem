@@ -1,9 +1,9 @@
-# Coleta e publica o PIB dos Municípios do IBGE pelo SIDRA, agregado 5938 (RN-FNT-02; ADR-011; pacote como Release, ADR-015).
+# Coleta e publica o PIB dos Municípios do IBGE pelo SIDRA 5938 e o PIB per capita da base 2010–2023.
 # Agenda (RN-TMP-02, decisão do mantenedor de 27/11/2026): uma verificação por mês; o IBGE divulga uma edição por ano
 # (em dezembro, com dois anos de defasagem), sem data fixa. Só publica quando as datas de modificação dos anos no
-# SIDRA ou a resposta mudaram (salvo com "forcar"). Sem referência externa: o lote é homologado pelas conferências
+# SIDRA ou o SHA-256 dos brutos mudaram (salvo com "forcar"). Sem referência externa: o lote é homologado pelas conferências
 # internas (exceção de RN-VPU-07 de 27/11/2026). Parte do pacote parcial anterior do próprio PIB (fonte-pib-*).
-# Lote aprovado: Release fonte-pib-* com o pacote parcial, o relatório de qualidade e as respostas brutas do SIDRA
+# Lote aprovado: Release fonte-pib-* com o pacote parcial, o relatório de qualidade e os brutos do IBGE
 # (RN-TMP-18); depois chama publicar-pacote.yml (workflow_call), que monta o pacote. Falha abre uma issue, ou comenta
 # na aberta. Guia: docs/guias/pipeline-pib.md.
 
@@ -100,14 +100,14 @@ jobs:
           tar -czf pib-bruto.tar.gz -C "$BRUTO" .
           cp "$RELATORIO" qualidade-pib.json
           {
-            echo "Pacote parcial com o PIB, os impostos e o VAB dos municípios (SIDRA 5938), aprovado na validação (RN-VPU-01)."
+            echo "Pacote parcial aprovado na validação (RN-VPU-01) com o PIB, os impostos e o VAB (SIDRA 5938) e o PIB per capita (base 2010–2023 do IBGE)."
             echo
             echo "- Pacote parcial de partida: ${BASE:-nenhum}"
             echo "- Versão do pacote: \`$VERSAO\`"
             echo "- Conferência (município e ano): $(jq -c .conferencia resumo.json)"
             echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo
-            echo "pib-bruto.tar.gz guarda as respostas do SIDRA (períodos e dados), com a URL e o SHA-256 de cada uma em indice.json."
+            echo "pib-bruto.tar.gz guarda os períodos e dados do SIDRA e o ZIP da base 2010–2023, com a URL e o SHA-256 de cada arquivo em indice.json."
             echo "Só o PIB; a API serve o pacote montado por publicar-pacote.yml (docs/guias/pipeline-pib.md)."
           } > notas.md
           gh release create "$TAG" publicado.tar.gz qualidade-pib.json pib-bruto.tar.gz \

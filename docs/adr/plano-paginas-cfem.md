@@ -2,7 +2,7 @@
 
 **Status:** intenção de trabalho do mantenedor (responsável pela API), escrita em 14/12/2026. **Não é decisão.** Não altera ADR nem regra de negócio, e as decisões da seção 4 ainda precisam ser tomadas antes de qualquer implementação. O mantenedor vai conduzi-las.
 **Modelo:** as páginas "Análise da arrecadação" e "Análise da distribuição" da `obcefem_api` (`victorsantiago/obcefem_api`, lida em 14/12/2026 no commit `57c592d`; painel em `obcefem-api.vercel.app`).
-**Front-end:** a parte da pessoa do front-end está em F26 de [pendencias-implementacao-adr-019.md](pendencias-implementacao-adr-019.md).
+**Front-end:** a parte da pessoa do front-end está em F28 de [pendencias-implementacao-adr-019.md](pendencias-implementacao-adr-019.md).
 
 ## 1. O que se pretende
 
@@ -79,4 +79,4 @@ Nenhuma destas está tomada.
 
 1. O mantenedor toma as decisões D1 a D9, uma por vez, e as registra neste plano e, quando forem regra nova (D7), nas regras de negócio.
 2. Cada item da seção 3 vira um PR próprio a partir da `develop`, com o CI verde.
-3. Quando a API publicar os dados, a pessoa do front-end monta as páginas (F26).
+3. Quando a API publicar os dados, a pessoa do front-end monta as páginas (F28).

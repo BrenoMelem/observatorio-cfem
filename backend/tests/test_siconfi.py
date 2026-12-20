@@ -14,6 +14,7 @@ from typing import Any, Self
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from apoio_api import esperar_versao_nova
 from fastapi.testclient import TestClient
 
 from observatorio.fontes import siconfi, siconfi_cfem
@@ -258,6 +259,7 @@ def test_publicacao_conserva_cfem_e_api_filtra_categoria(
     )
     relatorio = json.loads((pasta / "versoes" / nova_versao / "qualidade-siconfi.json").read_text())
     assert any(alerta["tipo"] == "media_ausente" for alerta in relatorio["alertas_grupos"])
+    esperar_versao_nova()
     assert cliente.get("/api/v1/dimensoes/economica").json()["versao_dados"] == nova_versao
 
 

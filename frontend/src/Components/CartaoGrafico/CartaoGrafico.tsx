@@ -7,6 +7,7 @@ import {
   configPlotly,
   figura,
   foraDoPeriodo,
+  periodosProvisoriosVisiveis,
   registrarLocale,
   type EstadoFiltros,
 } from "../../Utils/figuras";
@@ -49,6 +50,7 @@ export function CartaoGrafico({
   }, [g, SER, estado]);
 
   const semDados = !fora && f.vazio;
+  const periodosProv = useMemo(() => periodosProvisoriosVisiveis(g, SER, estado), [g, SER, estado]);
 
   useEffect(() => {
     const el = graficoRef.current;
@@ -92,9 +94,12 @@ export function CartaoGrafico({
           <span className={`selo ${d.real ? "real" : "ficticio"}`}>
             {d.real ? "Dados reais" : d.referenciaPalestra ? "Referência (protótipo)" : "Dados fictícios"}
           </span>
-          {d.real && d.provisorio && (
-            <span className="selo ficticio" title="Contém meses provisórios no ano em aberto (RN-CFE-06)">
-              Provisório
+          {d.real && periodosProv.length > 0 && (
+            <span
+              className="selo provisorio"
+              title="Valores ainda sujeitos a revisão oficial nos períodos indicados"
+            >
+              Provisório: {periodosProv.join(", ")}
             </span>
           )}
           <button
@@ -123,8 +128,8 @@ export function CartaoGrafico({
             className="baixar"
             title={
               d.real && d.indicadorApi
-                ? "Baixar CSV da API com fonte, edição, método e limitações"
-                : "Baixar os dados deste gráfico em CSV (protótipo)"
+                ? "Baixar dados (CSV com fonte, método e limitações)"
+                : "Baixar dados de demonstração (CSV)"
             }
             onClick={onCSV}
           >

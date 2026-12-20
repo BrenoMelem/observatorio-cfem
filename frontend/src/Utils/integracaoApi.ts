@@ -113,14 +113,28 @@ function textoFonte(resposta: RespostaDimensao, indicador: string, fallback: str
   };
 }
 
-function mediaAnualGlobal(obsList: Observacao[]): { anos: string[]; valores: Array<number | null> } {
+function mediaAnualGlobal(obsList: Observacao[]): {
+  anos: string[];
+  valores: Array<number | null>;
+  provisorios: boolean[];
+  mesesReferencia: Array<number | null>;
+} {
   const porAno = new Map<number, number[]>();
+  const provPorAno = new Map<number, boolean>();
+  const mesPorAno = new Map<number, number>();
   for (const o of obsList) {
     const v = parseValor(o);
     if (v === null) continue;
     const arr = porAno.get(o.ano);
     if (arr) arr.push(v);
     else porAno.set(o.ano, [v]);
+    if (o.estado_validacao === "provisório") {
+      provPorAno.set(o.ano, true);
+      const refMes = o.mes_referencia ?? o.mes ?? null;
+      if (refMes !== null) {
+        mesPorAno.set(o.ano, Math.max(mesPorAno.get(o.ano) ?? 0, refMes));
+      }
+    }
   }
   const anosNum = [...porAno.keys()].sort((a, b) => a - b);
   return {
@@ -130,6 +144,32 @@ function mediaAnualGlobal(obsList: Observacao[]): { anos: string[]; valores: Arr
       if (!arr || !arr.length) return null;
       return arr.reduce((s, x) => s + x, 0) / arr.length;
     }),
+    provisorios: anosNum.map((a) => Boolean(provPorAno.get(a))),
+    mesesReferencia: anosNum.map((a) => mesPorAno.get(a) ?? null),
+  };
+}
+
+function estadoProvisorioPorAno(
+  obsList: Observacao[],
+  predicado: (o: Observacao) => boolean,
+  anosNum: number[],
+): { provisorios: boolean[]; mesesReferencia: Array<number | null> } {
+  const provPorAno = new Map<number, boolean>();
+  const mesPorAno = new Map<number, number>();
+  for (const o of obsList) {
+    if (!predicado(o)) continue;
+    if (parseValor(o) === null) continue;
+    if (o.estado_validacao === "provisório") {
+      provPorAno.set(o.ano, true);
+      const refMes = o.mes_referencia ?? o.mes ?? null;
+      if (refMes !== null) {
+        mesPorAno.set(o.ano, Math.max(mesPorAno.get(o.ano) ?? 0, refMes));
+      }
+    }
+  }
+  return {
+    provisorios: anosNum.map((a) => Boolean(provPorAno.get(a))),
+    mesesReferencia: anosNum.map((a) => mesPorAno.get(a) ?? null),
   };
 }
 
@@ -190,12 +230,14 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         cor: COR_PARAUAPEBAS,
         tracejado: false,
         valores: seriePorMunicipio(obs, IBGE_PARAUAPEBAS, anosNum, 1e6),
+        ...estadoProvisorioPorAno(obs, (o) => o.municipio_id === IBGE_PARAUAPEBAS, anosNum),
       },
       {
         nome: "Canaã dos Carajás",
         cor: COR_CANAA,
         tracejado: false,
         valores: seriePorMunicipio(obs, IBGE_CANAA, anosNum, 1e6),
+        ...estadoProvisorioPorAno(obs, (o) => o.municipio_id === IBGE_CANAA, anosNum),
       },
     ];
     return {
@@ -221,7 +263,7 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
   if (alvo === "preco_minerio_ferro_spot") {
     const obs = porInd.get("preco_minerio_ferro_spot");
     if (!obs?.length) return g;
-    const { anos, valores } = mediaAnualGlobal(obs);
+    const { anos, valores, provisorios, mesesReferencia } = mediaAnualGlobal(obs);
     if (!anos.length) return g;
     const { fonte, edicao } = textoFonte(resposta, "preco_minerio_ferro_spot", g.dados.fonte);
     return {
@@ -235,10 +277,20 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         real: true,
         referenciaPalestra: false,
         indicadorApi: "preco_minerio_ferro_spot",
-        provisorio: temProvisorio(obs),
+        provisorio: provisorios.some(Boolean),
         rotulos: anos,
-        series: [{ nome: "Minério de ferro (spot 62% Fe)", cor: "#1c1e21", tracejado: false, grupo: null, valores }],
-        nota: "Preço internacional de referência (62% Fe, cfr China), não equivale ao preço realizado por município ou empresa. O ano em aberto aparece como provisório. Método completo disponível no CSV.",
+        series: [
+          {
+            nome: "Minério de ferro (spot 62% Fe)",
+            cor: "#1c1e21",
+            tracejado: false,
+            grupo: null,
+            valores,
+            provisorios,
+            mesesReferencia,
+          },
+        ],
+        nota: "Preço internacional de referência (62% Fe, cfr China), não equivale ao preço realizado por município ou empresa. Períodos ainda abertos são destacados como provisórios. Método completo disponível no CSV.",
       },
     };
   }
@@ -247,7 +299,7 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
   if (alvo === "preco_cobre") {
     const obs = porInd.get("preco_cobre");
     if (!obs?.length) return g;
-    const { anos, valores } = mediaAnualGlobal(obs);
+    const { anos, valores, provisorios, mesesReferencia } = mediaAnualGlobal(obs);
     if (!anos.length) return g;
     const { fonte, edicao } = textoFonte(resposta, "preco_cobre", g.dados.fonte);
     return {
@@ -261,34 +313,54 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         real: true,
         referenciaPalestra: false,
         indicadorApi: "preco_cobre",
-        provisorio: temProvisorio(obs),
+        provisorio: provisorios.some(Boolean),
         rotulos: anos,
-        series: [{ nome: "Cobre (Pink Sheet)", cor: "#b86a12", tracejado: false, grupo: null, valores }],
-        nota: "Preço internacional de referência do cobre (World Bank Pink Sheet), não equivale ao preço realizado localmente. O ano em aberto aparece como provisório. Método completo disponível no CSV.",
+        series: [
+          {
+            nome: "Cobre (Pink Sheet)",
+            cor: "#b86a12",
+            tracejado: false,
+            grupo: null,
+            valores,
+            provisorios,
+            mesesReferencia,
+          },
+        ],
+        nota: "Preço internacional de referência do cobre (World Bank Pink Sheet), não equivale ao preço realizado localmente. Períodos ainda abertos são destacados como provisórios. Método completo disponível no CSV.",
       },
     };
   }
 
-  // 4. Dinâmica econômica: PIB (índice base primeiro ano = 100)
+  // 4. Dinâmica econômica: PIB (primeiro ano com PIB positivo nos dois municípios = 100; RN-MOD-10)
   if (alvo === "pib_municipal") {
     const obs = porInd.get("pib_municipal");
     if (!obs?.length) return g;
-    const anosNum = [...new Set(obs.filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA).map((o) => o.ano))].sort(
-      (a, b) => a - b,
+    const anosPolos = obs
+      .filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA)
+      .map((o) => o.ano);
+    if (!anosPolos.length) return g;
+    const anoInicial = Math.min(...anosPolos);
+    const anoFinal = Math.max(...anosPolos);
+    const anosNum = Array.from({ length: anoFinal - anoInicial + 1 }, (_, i) => anoInicial + i);
+    const pibParauapebas = seriePorMunicipio(obs, IBGE_PARAUAPEBAS, anosNum);
+    const pibCanaa = seriePorMunicipio(obs, IBGE_CANAA, anosNum);
+    const indiceBase = pibParauapebas.findIndex(
+      (valor, i) => (valor ?? 0) > 0 && (pibCanaa[i] ?? 0) > 0,
     );
-    if (!anosNum.length) return g;
-    const paraIndice = (vals: Array<number | null>) => {
-      const base = vals.find((v) => v !== null && v > 0);
-      if (!base) return vals.map(() => null);
-      return vals.map((v) => (v === null ? null : (v / base) * 100));
-    };
+    if (indiceBase < 0) return g;
+    const baseParauapebas = pibParauapebas[indiceBase];
+    const baseCanaa = pibCanaa[indiceBase];
+    if (baseParauapebas === null || baseCanaa === null) return g;
+    const anoBase = anosNum[indiceBase];
+    const paraIndice = (valores: Array<number | null>, base: number) =>
+      valores.map((valor) => (valor === null ? null : (valor / base) * 100));
     const { fonte, edicao } = textoFonte(resposta, "pib_municipal", g.dados.fonte);
     return {
       ...g,
       dados: {
         ...g.dados,
-        titulo: `Dinâmica econômica: PIB, ${anosNum[0]}–${anosNum[anosNum.length - 1]}`,
-        sub: `Índice ${anosNum[0]} = 100, PIB a preços correntes (IBGE SIDRA)`,
+        titulo: `Dinâmica econômica: PIB, ${anoInicial}–${anoFinal}`,
+        sub: `Índice ${anoBase} = 100, PIB a preços correntes (IBGE SIDRA)`,
         fonte,
         edicaoFonte: edicao,
         real: true,
@@ -296,21 +368,22 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         indicadorApi: "pib_municipal",
         provisorio: temProvisorio(obs),
         rotulos: anosNum.map(String),
+        conectarLacunas: false,
         series: [
           {
             nome: "Parauapebas",
             cor: COR_PARAUAPEBAS,
             tracejado: false,
-            valores: paraIndice(seriePorMunicipio(obs, IBGE_PARAUAPEBAS, anosNum)),
+            valores: paraIndice(pibParauapebas, baseParauapebas),
           },
           {
             nome: "Canaã dos Carajás",
             cor: COR_CANAA,
             tracejado: false,
-            valores: paraIndice(seriePorMunicipio(obs, IBGE_CANAA, anosNum)),
+            valores: paraIndice(pibCanaa, baseCanaa),
           },
         ],
-        nota: `Índice calculado a partir do PIB municipal a preços correntes do IBGE (base ${anosNum[0]} = 100). Anos sem dado publicado permanecem vazios. Método completo disponível no CSV.`,
+        nota: `O índice usa o PIB municipal a preços correntes do IBGE. A base comum é ${anoBase} = 100, o primeiro ano com PIB positivo nos dois municípios. Anos sem valor publicado permanecem vazios. Os valores de PIB usados no cálculo estão no CSV.`,
       },
     };
   }
@@ -466,8 +539,20 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         provisorio: temProvisorio(obsCfem) || temProvisorio(obsRec),
         rotulos: anosNum.map(String),
         series: [
-          { nome: "Parauapebas", cor: COR_PARAUAPEBAS, tracejado: false, valores: valsP },
-          { nome: "Canaã dos Carajás", cor: COR_CANAA, tracejado: false, valores: valsC },
+          {
+            nome: "Parauapebas",
+            cor: COR_PARAUAPEBAS,
+            tracejado: false,
+            valores: valsP,
+            ...estadoProvisorioPorAno([...obsCfem, ...obsRec], (o) => o.municipio_id === IBGE_PARAUAPEBAS, anosNum),
+          },
+          {
+            nome: "Canaã dos Carajás",
+            cor: COR_CANAA,
+            tracejado: false,
+            valores: valsC,
+            ...estadoProvisorioPorAno([...obsCfem, ...obsRec], (o) => o.municipio_id === IBGE_CANAA, anosNum),
+          },
         ],
         nota: "Calculado a partir da receita de CFEM declarada pelo município (MSC) dividida pela receita corrente bruta (DCA) publicadas no SICONFI. Anos sem ambos os valores permanecem vazios. Método completo disponível no CSV.",
       },
@@ -619,7 +704,7 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
           { nome: "Canaã dos Carajás", cor: COR_CANAA, valor: vC },
           ...(mediaRI !== null ? [{ nome: "Média RI Carajás", cor: COR_RI, valor: mediaRI }] : []),
         ],
-        nota: `Investimento pago (obras, instalações e equipamentos, grupo 4.4) declarado na DCA do SICONFI em ${ultimoAno}, em R$ milhões. O indicador por habitante será exibido assim que a população estimada for publicada na API. Método completo disponível no CSV.`,
+        nota: `Investimento pago (obras, instalações e equipamentos, grupo 4.4) declarado na DCA do SICONFI em ${ultimoAno}, em R$ milhões. O indicador por habitante será exibido assim que a série oficial de população for publicada. Método completo disponível no CSV.`,
       },
     };
   }

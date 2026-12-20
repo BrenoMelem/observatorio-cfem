@@ -34,19 +34,34 @@ class PublicacaoInvalida(Exception):
 def resolver_pacote(pasta: Path | None = None) -> tuple[Path, DescricaoPacote | None]:
     """RN-ENT-01: lê o ponteiro uma vez; arquivos ficam numa versão imutável."""
     raiz = pasta or pasta_publicada()
+    descricao = ler_ponteiro(raiz)
+    if descricao is None:
+        return raiz, None  # compatibilidade explícita com publicação de população da Fase 1
+    versao = raiz / "versoes" / descricao.versao
+    conferir_versao(versao, descricao)
+    return versao, descricao
+
+
+def ler_ponteiro(raiz: Path) -> DescricaoPacote | None:
+    """Lê o manifesto que aponta para a versão publicada (RN-ENT-01)."""
     try:
         conteudo = (raiz / "pacote.json").read_bytes()
     except FileNotFoundError:
-        return raiz, None  # compatibilidade explícita com publicação de população da Fase 1
+        return None
     except OSError as erro:
         raise PublicacaoInvalida("Pacote publicado ilegível") from erro
     try:
-        descricao = DescricaoPacote.model_validate_json(conteudo)
-        versao = raiz / "versoes" / descricao.versao
+        return DescricaoPacote.model_validate_json(conteudo)
+    except ValueError as erro:
+        raise PublicacaoInvalida("Integridade do pacote publicado inválida") from erro
+
+
+def conferir_versao(versao: Path, descricao: DescricaoPacote) -> None:
+    """RN-ENT-01: confere o SHA-256 de todos os arquivos de uma versão contra a descrição do pacote."""
+    try:
         for nome, resumo in descricao.arquivos.items():
             if hashlib.sha256((versao / nome).read_bytes()).hexdigest() != resumo:
                 raise ValueError("Hash divergente")
-        return versao, descricao
     except (OSError, ValueError) as erro:
         raise PublicacaoInvalida("Integridade do pacote publicado inválida") from erro
 

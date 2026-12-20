@@ -1,0 +1,38 @@
+# Conferência dos totais das regras de negócio (ADR-012, nota de 14/12/2026): o README das regras deve
+# dizer quantas regras há em cada status. É a única parte do laboratório que continua no CI, e só roda
+# quando o PR ou o push mexe nas regras, na própria conferência ou neste workflow. Usa só a biblioteca padrão e o pytest,
+# sem instalar as dependências do laboratório.
+name: CI regras
+
+on:
+  push:
+    branches: [develop, main]
+    paths:
+      - 'docs/regras-de-negocio/**'
+      - 'scripts/cfem/checar_totais_regras.py'
+      - 'scripts/testes/test_totais_regras.py'
+      - '.github/workflows/ci-regras.yml'
+  pull_request:
+    paths:
+      - 'docs/regras-de-negocio/**'
+      - 'scripts/cfem/checar_totais_regras.py'
+      - 'scripts/testes/test_totais_regras.py'
+      - '.github/workflows/ci-regras.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-regras-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  totais:
+    name: regras (totais)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+      - name: Totais das regras conferem com o README
+        run: uv run --no-project --with pytest pytest -q -p no:cacheprovider scripts/testes/test_totais_regras.py
