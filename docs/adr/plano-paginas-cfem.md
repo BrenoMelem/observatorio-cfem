@@ -40,7 +40,7 @@ As regras de negócio desses itens estão todas DECIDIDAS. O que falta são as d
 
 ## 4. Decisões que faltam
 
-Nenhuma destas está tomada.
+Nenhuma destas estava tomada em 14/12/2026; a D8 foi decidida em 19 e 20/12/2026.
 
 ### Contrato da API
 
@@ -67,7 +67,14 @@ Nenhuma destas está tomada.
   - **Marca:** a marca de análise derivada (RN-IND-05).
   - **Aviso:** o que acompanha a estimativa quando aparece perto da CFEM recebida.
 - **D7. Simulação pela regra atual em todos os anos.** A `obcefem_api` oferece; as regras não falam disso. É regra de negócio nova, para decidir antes de implementar.
-- **D8. CFEM recebida.** Falta conciliar a leitura da `obcefem_api` (cerca de 15% da cota em 2023 a 2025) com a nota de 31/10/2026 em RN-CFE-10, em que o tipo `Produtor` bate com a MSC em Canaã e Parauapebas. O exemplo de RN-CFE-26 já pede essa conciliação. Faltam também a referência independente, julho de 2025 (RN-CFE-08) e o controle com o total nacional (RN-CFE-12).
+- **D8. CFEM recebida.** Falta conciliar a leitura da `obcefem_api` (cerca de 15% da cota em 2023 a 2025) com a nota de 31/10/2026 em RN-CFE-10, em que o tipo `Produtor` bate com a MSC em Canaã e Parauapebas. O exemplo de RN-CFE-26 já pede essa conciliação. Faltam também a referência independente, julho de 2025 (RN-CFE-08) e o controle com o total nacional (RN-CFE-12). **Decidida em 19 e 20/12/2026** (implementação no PR da CFEM recebida):
+  - **Conciliação:** os "cerca de 15%" vieram de versões truncadas do arquivo, publicadas pela ANM de 05 a 17/11/2026; o arquivo atual concorda com a MSC (nota de evidência de 19/12/2026 em RN-CFE-10).
+  - **Indicador:** `cfem_recebida`, mensal, com `categoria` `produtor` (conferida, modo trava) e `afetado` (sem referência), que nunca se somam (RN-CFE-10). A RN-VPU-07 foi reescrita em três modos de conferência (20/12/2026).
+  - **Referência:** a página da ANM por município e mês, com zero centavos, e a nacional por ano e mês, com 1%, capturadas à mão todo mês com as da arrecadação (RN-CFE-12).
+  - **Calendário:** 2022 e 2023 saem como vêm, com aviso de mês do lançamento (RN-CFE-08); julho de 2025 segue ausente.
+  - **Zeros:** linhas com valor 0 não contam no volume; o mês só com zeros é zero real (RN-CFE-07).
+  - **Truncamento:** os limites da arrecadação na checagem "a série não encolheu" (RN-VPU-02).
+  - **Coleta:** fonte própria, chamada pelo arquivamento da ANM quando a distribuição muda.
 - **D9. Fluxo e peso nos repasses.** O Sankey e o peso das duas cidades na cota do Pará e na dos afetados pedem totais do Pará e do Brasil por destino. Depende de D1 e D3.
 
 ### Portal
