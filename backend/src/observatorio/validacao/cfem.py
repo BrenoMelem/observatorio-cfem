@@ -1,5 +1,7 @@
 """Homologação por recorte mensal e relatório auditável (RN-VPU-01 a 12)."""
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from statistics import median
@@ -11,7 +13,15 @@ from observatorio.modelo.lote import Lote, Resultado
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
 
-__all__ = ["Referencia", "ReferenciaNacional", "Resultado", "validar"]
+__all__ = [
+    "Calendario",
+    "Referencia",
+    "ReferenciaNacional",
+    "Resultado",
+    "calendario",
+    "serie_encolheu",
+    "validar",
+]
 
 
 class Referencia(BaseModel):
@@ -41,6 +51,74 @@ class ReferenciaNacional(BaseModel):
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+@dataclass(frozen=True)
+class Calendario:
+    """Meses presentes no arquivo nacional e o critério de volume do último ano (RN-CFE-06)."""
+
+    anos: list[int]
+    ultimo_ano: int
+    meses_ausentes: dict[str, list[int]]
+    volume_suficiente: Callable[[int, int], bool]
+    ano_aberto: bool
+
+
+def calendario(registros_mensais: dict[str, int], anos: list[int]) -> Calendario:
+    """RN-CFE-06 (decisão do mantenedor de 25/11/2026 sobre a aplicação e exceção de 08/11/2026).
+
+    `registros_mensais` é a contagem de registros do arquivo nacional por "ano:mês". No último ano, os meses
+    posteriores ao último mês com registro ainda não aconteceram e não contam como ausentes; um mês desse ano
+    só está completo com ao menos 50% da mediana de registros por mês dos anos anteriores. O ano está aberto
+    enquanto algum dos 12 meses não tiver esse volume.
+    """
+    ultimo_ano = max(anos, default=0)
+    meses_ausentes = {
+        str(ano): [m for m in range(1, 13) if not registros_mensais.get(f"{ano}:{m}")] for ano in anos
+    }
+    if ultimo_ano:
+        presentes = [m for m in range(1, 13) if registros_mensais.get(f"{ultimo_ano}:{m}")]
+        ultimo_mes = max(presentes, default=0)
+        meses_ausentes[str(ultimo_ano)] = [m for m in meses_ausentes[str(ultimo_ano)] if m < ultimo_mes]
+    historico = [n for periodo, n in registros_mensais.items() if int(periodo.split(":")[0]) < ultimo_ano]
+    limite_volume = median(historico) * 0.5 if historico else 0
+
+    def volume_suficiente(ano: int, mes: int) -> bool:
+        """RN-CFE-06, exceção de 08/11/2026: no último ano, mês completo tem ao menos 50% da mediana."""
+        volume = registros_mensais.get(f"{ano}:{mes}", 0)
+        return ano != ultimo_ano or (volume > 0 and volume >= limite_volume)
+
+    ano_aberto = bool(ultimo_ano) and not all(volume_suficiente(ultimo_ano, m) for m in range(1, 13))
+    return Calendario(anos, ultimo_ano, meses_ausentes, volume_suficiente, ano_aberto)
+
+
+def serie_encolheu(
+    anterior: dict[str, object] | None,
+    totais_nacionais: dict[str, str],
+    registros_municipais: dict[str, int],
+    hoje: date | None = None,
+) -> list[str]:
+    """RN-VPU-02, exceção 3: em ano encerrado, queda de mais de 2% no total nacional em relação à versão
+    publicada, ou qualquer perda de registros dos 12 municípios, bloqueia o lote (RN-VPU-03)."""
+    erros: list[str] = []
+    if not anterior:
+        return erros
+    ano_corrente = (hoje or date.today()).year
+    for campo in ("totais_nacionais", "registros_municipais"):
+        antigos = anterior.get(campo, {})
+        novos: dict[str, str] | dict[str, int] = (
+            totais_nacionais if campo == "totais_nacionais" else registros_municipais
+        )
+        if isinstance(antigos, dict):
+            for periodo, valor in antigos.items():
+                ano = int(str(periodo).split(":")[-1])
+                limite = Decimal(".98") if campo == "totais_nacionais" else Decimal(1)
+                if (
+                    ano < ano_corrente
+                    and Decimal(str(novos.get(str(periodo), 0))) < Decimal(str(valor)) * limite
+                ):
+                    erros.append(f"Série encolheu em {campo}/{periodo} (RN-VPU-02)")
+    return erros
+
+
 def validar(
     lote: Lote,
     referencias: list[Referencia],
@@ -68,25 +146,9 @@ def validar(
     chaves_referencia: set[tuple[str, int, int]] = set()
     controle_nacional: list[dict[str, object]] = []
     anos = sorted({o.ano for o in lote.observacoes})
-    ultimo_ano = max(anos, default=0)
-    meses_ausentes = {
-        str(ano): [m for m in range(1, 13) if not lote.registros_mensais.get(f"{ano}:{m}")] for ano in anos
-    }
-    if ultimo_ano:
-        presentes = [m for m in range(1, 13) if lote.registros_mensais.get(f"{ultimo_ano}:{m}")]
-        ultimo_mes = max(presentes, default=0)
-        meses_ausentes[str(ultimo_ano)] = [m for m in meses_ausentes[str(ultimo_ano)] if m < ultimo_mes]
-    historico = [
-        n for periodo, n in lote.registros_mensais.items() if int(periodo.split(":")[0]) < ultimo_ano
-    ]
-    limite_volume = median(historico) * 0.5 if historico else 0
-
-    def volume_suficiente(ano: int, mes: int) -> bool:
-        """RN-CFE-06, exceção de 08/11/2026: no último ano, mês completo tem ao menos 50% da mediana."""
-        volume = lote.registros_mensais.get(f"{ano}:{mes}", 0)
-        return ano != ultimo_ano or (volume > 0 and volume >= limite_volume)
-
-    ano_aberto = bool(ultimo_ano) and not all(volume_suficiente(ultimo_ano, m) for m in range(1, 13))
+    meses = calendario(lote.registros_mensais, anos)
+    ultimo_ano, meses_ausentes = meses.ultimo_ano, meses.meses_ausentes
+    volume_suficiente, ano_aberto = meses.volume_suficiente, meses.ano_aberto
     aguardando_volume: list[str] = []
     for referencia in referencias:
         chave = (referencia.municipio_id, referencia.ano, referencia.mes)
@@ -146,19 +208,7 @@ def validar(
             )
             if percentual > Decimal("0.01"):
                 erros.append(f"Total nacional diverge mais de 1% em {ano} (RN-CFE-12)")
-    if anterior:
-        for campo in ("totais_nacionais", "registros_municipais"):
-            antigos = anterior.get(campo, {})
-            novos = lote.totais_nacionais if campo == "totais_nacionais" else lote.registros_municipais
-            if isinstance(antigos, dict):
-                for periodo, valor in antigos.items():
-                    ano = int(str(periodo).split(":")[-1])
-                    limite = Decimal(".98") if campo == "totais_nacionais" else Decimal(1)
-                    if (
-                        ano < date.today().year
-                        and Decimal(str(novos.get(str(periodo), 0))) < Decimal(str(valor)) * limite
-                    ):
-                        erros.append(f"Série encolheu em {campo}/{periodo} (RN-VPU-02)")
+    erros.extend(serie_encolheu(anterior, lote.totais_nacionais, lote.registros_municipais))
     valores = [o.valor for o in lote.observacoes if o.valor is not None]
     relatorio: dict[str, object] = {
         "situacao": "reprovado" if erros or not aprovadas else "aprovado",

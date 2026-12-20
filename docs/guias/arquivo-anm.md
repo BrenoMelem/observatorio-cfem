@@ -11,7 +11,7 @@ O fluxo `.github/workflows/arquivar-anm.yml` roda a cada 4 horas (às 00, 04, 08
 3. Se nenhuma impressão digital mudou desde a última entrada do manifesto, termina sem fazer nada.
 4. Se algo mudou, cria a Release com os arquivos brutos (`.csv.gz`) e o relatório `diferencas.md`, e grava a nova entrada no manifesto.
 5. Arquiva os documentos avulsos listados em `scripts/cfem/documentos.json` (Releases `doc-AAAA-MM-DD`). O endereço dos PDFs mensais não é previsível, então a inclusão de um documento novo é manual (`nome`, `url`, `descricao`).
-6. Se a arrecadação mudou, chama a coleta da CFEM (`coletar-cfem.yml`, por `workflow_call`), que valida e publica a edição nova logo em seguida ([pipeline-cfem.md](pipeline-cfem.md)). Mudança só na distribuição ou na autuação não dispara a coleta, que lê só a arrecadação.
+6. Se a arrecadação mudou, chama a coleta da CFEM (`coletar-cfem.yml`, por `workflow_call`), que valida e publica a edição nova logo em seguida ([pipeline-cfem.md](pipeline-cfem.md)). Se a distribuição mudou, chama a coleta da CFEM recebida (`coletar-cfem-recebida.yml`, [pipeline-cfem-recebida.md](pipeline-cfem-recebida.md)). Mudança só na autuação não dispara coleta.
 
 ## Como ler o relatório de diferenças
 

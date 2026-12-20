@@ -9,6 +9,15 @@ from observatorio.modelo.observacao import Observacao
 
 @dataclass(frozen=True)
 class Lote:
+    """Um arquivo da ANM lido: observações do recorte e as contagens nacionais da validação (RN-VPU-02/06).
+
+    Na CFEM recebida (arquivo de distribuição, RN-CFE-10), `registros_mensais` e `registros_municipais` não
+    contam as linhas com valor zero (RN-CFE-07, exceção de 19/12/2026); `totais_produtor` é o total nacional
+    do tipo `Produtor` por ano, para o controle de escala (RN-CFE-12); `linhas_zeradas` e
+    `repeticoes_entre_remessas` (linhas iguais salvo o número da distribuição e a data de criação, que não
+    são duplicatas, RN-VPU-11) só informam.
+    """
+
     observacoes: tuple[Observacao, ...]
     bruto: Path
     sha256: str
@@ -21,6 +30,9 @@ class Lote:
     registros_mensais: dict[str, int]
     totais_nacionais: dict[str, str]
     filtros: dict[str, object]
+    totais_produtor: dict[str, str] = field(default_factory=dict)
+    linhas_zeradas: int = 0
+    repeticoes_entre_remessas: int = 0
 
 
 @dataclass(frozen=True)
