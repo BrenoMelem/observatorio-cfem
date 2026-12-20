@@ -3,7 +3,8 @@
 Como rodar a fatia da arrecadação da CFEM de ponta a ponta: o arquivo bruto da ANM entra, a API
 entrega as observações validadas. O padrão que cada fonte segue está em
 [padrao-de-pipeline-de-fonte.md](padrao-de-pipeline-de-fonte.md); o que cada execução encontrou fica
-em [registros/](../registros/). Este guia não traz resultados datados.
+em [registros/](../registros/). Este guia não traz resultados datados. A CFEM recebida (distribuição da ANM) é
+outra fonte, com guia próprio: [pipeline-cfem-recebida.md](pipeline-cfem-recebida.md).
 
 ## A cadeia em uma linha
 
