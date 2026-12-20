@@ -6,7 +6,8 @@
 # Sem agendamento próprio desde 05/12/2026: arquivar-anm.yml o chama (workflow_call) logo depois de arquivar uma
 # edição em que a arrecadação mudou, porque a Release criada com o GITHUB_TOKEN não dispararia este workflow.
 # Também roda à mão. Termina sem fazer nada se a edição mais recente da ANM já tem pacote, salvo com "forcar".
-# Parte do pacote parcial anterior da própria CFEM (fonte-cfem-*; na falta dele, o antigo pacote-cfem-*); a
+# Parte do pacote parcial anterior da própria CFEM (fonte-cfem-AAAA-*, sem confundir com fonte-cfem-recebida-*;
+# na falta dele, o antigo pacote-cfem-*); a
 # montagem com as outras fontes é do publicar-pacote.yml, chamado ao fim (workflow_call) só se o pacote da CFEM
 # foi aprovado.
 name: Coletar CFEM
@@ -55,7 +56,7 @@ jobs:
         run: |
           ANM=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("anm-"))][0].tagName // empty')
           if [ -z "$ANM" ]; then echo "::error::Nenhuma Release anm-* encontrada"; exit 1; fi
-          ANTERIOR=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-cfem-"))][0].tagName // empty')
+          ANTERIOR=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | test("^fonte-cfem-[0-9]"))][0].tagName // empty')
           if [ -z "$ANTERIOR" ]; then
             ANTERIOR=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("pacote-cfem-"))][0].tagName // empty')
           fi
