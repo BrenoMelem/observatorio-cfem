@@ -427,3 +427,18 @@ def test_api_serve_categorias_total_de_2025_incompleto_e_csv(
     assert "cfem_recebida;1502152;Canaã dos Carajás" in csv and ";afetado;Afetado;;sem referência;" in csv
     status = {s["indicador"]: s for s in cliente.get("/api/v1/indicadores/status").json()}
     assert status["cfem_recebida"]["situacao"] == "publicado"
+
+
+def test_linha_toda_vazia_na_pagina_e_aceita() -> None:
+    """RN-VPU-04: a página de 2018 lista Palestina do Pará com todas as células vazias (captura de 23/12/2026)."""
+    vazia = "<td>&nbsp;</td>" * 13
+    canaa = "".join(f"<td>{v}</td>" for v in ["1,00"] * 12 + ["12,00"])
+    html = (
+        f"<table><tr><td>PALESTINA DO PARÁ</td>{vazia}</tr><tr><td>CANAÃ DOS CARAJÁS</td>{canaa}</tr></table>"
+    )
+    municipal = extrair_municipal(html, 2018, arredondada=True)
+    assert municipal["1505494"] == [None] * 12 and municipal[CANAA][0] == Decimal("1.00")
+    with pytest.raises(ValueError, match="soma dos meses"):
+        extrair_municipal(
+            html.replace("<td>&nbsp;</td></tr>", "<td>5,00</td></tr>", 1), 2018, arredondada=True
+        )
