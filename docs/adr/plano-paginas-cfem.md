@@ -40,12 +40,18 @@ As regras de negócio desses itens estão todas DECIDIDAS. O que falta são as d
 
 ## 4. Decisões que faltam
 
-Nenhuma destas estava tomada em 14/12/2026; a D8 foi decidida em 19 e 20/12/2026 e a D6 em 20/12/2026.
+Nenhuma destas estava tomada em 14/12/2026. As decisões estão registradas em cada item, com a data. D10 e D11 cabem à pessoa do front-end e à coordenação.
 
 ### Contrato da API
 
 - **D1. Como a API entrega as análises.** Uma opção é seguir a `obcefem_api`, com uma rota por gráfico calculada pela API. A outra é manter só as observações por indicador e deixar a soma e o ranking para o front-end. Uma terceira é publicar no pacote indicadores já agregados (total da RI, médias). RN-ENT-01 limita a API ao pacote publicado: cálculo na hora só sobre o que está nele.
+  - **Decidida em 23/12/2026: mistura, com um critério.**
+    - **No pacote:** vai o número que precisa de dado não publicado (o arquivo nacional, por exemplo) ou que tem referência independente para conferir. É calculado e validado na coleta e servido pela rota `/dimensoes`, com o CSV. É o caso das médias e dos totais do Pará e do Brasil, nos recortes anual e acumulado até o mês.
+    - **Na hora:** é calculado, numa rota de agregação genérica e não numa rota por gráfico, o que só soma, divide ou ordena observações já publicadas: total da RI, participação, ranking, recorte de meses ou de substância e peso das duas cidades. O resultado herda o pior estado de validação das partes e a versão do pacote.
+    - **Por que não tudo no pacote:** com recortes fixos, o pacote ficaria em poucos MB, mas os filtros livres de meses, substância e titular (D2) não caberiam.
+    - **Por que não tudo na hora:** as médias exigiriam guardar no pacote a arrecadação nacional, de 20 a 40 MB.
 - **D2. Filtros dinâmicos.** Faltam os filtros de substância, titular, período e meses (por exemplo, comparar todos os anos de janeiro a junho). Calcular as médias com qualquer combinação desses filtros exige guardar no pacote a arrecadação por município, mês, substância e titular, do país inteiro. Isso mexe no tamanho do pacote e no tempo de leitura (ver o [plano de desempenho](plano-desempenho-api.md)). A alternativa é publicar só alguns recortes fixos.
+  - **Decidida em 23/12/2026, com a D1:** os filtros livres de período, meses, substância e titular valem para as contas sobre a RI, que são feitas na hora. As médias do Pará e do Brasil têm recortes fixos: anual e acumulado de janeiro até o mês.
 
 ### Arrecadação
 
@@ -54,11 +60,20 @@ Nenhuma destas estava tomada em 14/12/2026; a D8 foi decidida em 19 e 20/12/2026
   - **Foco:** se as médias excluem Parauapebas e Canaã.
   - **Validação:** como conferir as médias com uma referência independente (RN-VPU-07).
   - **Ano parcial:** como tratar o ano em aberto (RN-CFE-06).
+  - **Decidida em 23/12/2026:**
+    - **Variantes:** o pacote publica as quatro combinações (com registro e todos; com e sem Parauapebas e Canaã), separadas pelo campo `categoria`.
+    - **Validação:** confere-se o numerador, como na `cfem_estimada`: o total do Brasil com o total nacional da ANM, em modo trava, com 1%; o do Pará com a linha do estado na tabela da ANM, em modo informativo. O denominador vai para o relatório.
+    - **Ano aberto:** a média usa só os meses fechados pelo critério de volume (RN-CFE-06) e sai provisória. O acumulado até o mês permite comparar o mesmo período entre os anos.
 - **D4. Substâncias (RN-CFE-28) e titulares (RN-CFE-18).**
   - **Granularidade:** em que nível guardar no pacote.
   - **Recorte:** se a API devolve os N maiores ou todos.
   - **Titulares:** se o CPF/CNPJ sai junto do nome. A exibição está permitida desde 07/11/2026, mas a forma não foi decidida.
+  - **Decidida em 23/12/2026:**
+    - **Granularidade:** uma tabela única no pacote, com município, mês, substância agrupada (RN-CFE-28), titular e valor; na RI são cerca de 6 mil linhas, medidas em 23/12/2026. A soma de cada município e mês é conferida ao centavo com a `cfem_arrecadada`.
+    - **Recorte:** a API devolve todos os itens, ordenados pelo valor, com limite opcional.
+    - **Titular:** como na `obcefem_api`. O arquivo de arrecadação não traz o nome, só `CPF_CNPJ`, com o CPF já mascarado pela ANM. O nome vem do arquivo de autuações quando o CNPJ aparece lá, acompanhado do CNPJ formatado; pessoa física aparece como "Pessoa física (CPF mascarado)".
 - **D5. Autuações (RN-CFE-13 a 17).** É uma fonte nova no produto, com a pendência da referência independente, a da agenda e a do arquivamento (skill `adicionar-fonte`). Falta decidir também se entra nesta leva.
+  - **Decidida em 23/12/2026:** fica para depois desta leva, como fonte própria pela skill `adicionar-fonte`. Até lá, o arquivo de autuações serve só para dar os nomes dos titulares (D4).
 
 ### Distribuição
 
@@ -77,6 +92,7 @@ Nenhuma destas estava tomada em 14/12/2026; a D8 foi decidida em 19 e 20/12/2026
   - **Truncamento:** os limites da arrecadação na checagem "a série não encolheu" (RN-VPU-02).
   - **Coleta:** fonte própria, chamada pelo arquivamento da ANM quando a distribuição muda.
 - **D9. Fluxo e peso nos repasses.** O Sankey e o peso das duas cidades na cota do Pará e na dos afetados pedem totais do Pará e do Brasil por destino. Depende de D1 e D3.
+  - **Decidida em 23/12/2026, pelo critério da D1:** o fluxo usa os totais do Pará e do Brasil por destino que a `cfem_estimada` já publica. O peso de Parauapebas e Canaã na cota do Pará e na dos afetados é calculado na hora, com o pior estado de validação das partes.
 
 ### Portal
 
