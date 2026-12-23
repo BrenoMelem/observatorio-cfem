@@ -161,9 +161,13 @@ def _conferir_total(
 ) -> None:
     """RN-VPU-04: uma linha cujos meses não fecham com o total indica leitura errada da página.
 
+    Uma linha com todas as células vazias, inclusive o total, é aceita: a ANM lista o município sem valor.
+
     `arredondada`: a página soma os valores sem arredondar e arredonda cada célula, como as da distribuição
     (19/12/2026); a soma dos meses pode diferir do total em até meio centavo por mês.
     """
+    if total is None and all(m is None for m in meses):
+        return  # linha sem nenhum valor, como Palestina do Pará em 2018 na distribuição (23/12/2026)
     soma = sum((m for m in meses if m is not None), Decimal(0))
     folga = MEIO_CENTAVO * sum(m is not None for m in meses) if arredondada else Decimal(0)
     if total is None or abs(soma - total) > folga:
