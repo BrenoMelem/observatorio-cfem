@@ -102,21 +102,34 @@ simulação com 60/15/15/10 em todos os anos. Há três diferenças, nenhuma con
 - Ela multiplica linha a linha em ponto flutuante, sem arredondar. Aqui o cálculo é em `Decimal` sobre o mês
   publicado, com arredondamento ao centavo (RN-CFE-11).
 
+## Decisões de implementação do mantenedor (23/12/2026)
+
+Eram as escolhas a revisar desta execução.
+
+| Ponto | Decisão |
+| --- | --- |
+| Arredondamento | Cada parcela é arredondada ao centavo por conta própria (RN-CFE-11). A soma dos destinos pode diferir da arrecadação em até R$ 0,02, e o relatório conta esses meses |
+| Parcela que arredonda a zero | Sai como `zero real`, com aviso. Só ocorre em Canaã dos Carajás, em dezembro de 2004 |
+| Referência do Pará | A linha "PA" é lida da mesma captura da página nacional, sem arquivo de referência próprio |
+| Nome da cota municipal nos totais | "Municípios produtores" nos totais do Pará e do Brasil; "Município produtor" na linha de cada município |
+
+## Teste do workflow (branch temporária `teste/cfem-estimada`, 23/12/2026)
+
+- **Preparação:** além do gatilho `push`, a branch forçou a coleta (`FORCAR`), porque a edição da ANM em vigor já tinha o parcial da CFEM.
+- **Primeira rodada (run 51437421869):** sucesso.
+  - **Coleta:** lote aprovado, com 2.320.681 linhas; 10.614 observações de `cfem_estimada` e 12.440 de `cfem_estimada_regra_atual`, 376 provisórias em cada; os 22 anos do Pará saíram `conferido`.
+  - **Pacote:** `publicar-pacote.yml` montou um pacote de 51 indicadores, contra 49 no anterior (`pacote-2026-12-22-1857`). Entraram as duas séries, e nenhum indicador foi perdido.
+- **Segunda rodada (run 51438093289, sem forçar):** parou em "já processada", com o job `publicar` pulado.
+- **Limpeza:**
+  - as Releases `pacote-2026-12-23-2104` e `fonte-cfem-2026-12-23-2103` foram apagadas com as tags, e a branch temporária também;
+  - as Releases, a Latest (`anm-2026-12-23-1114`), as tags e as issues abertas ficaram iguais ao estado anterior.
+
 ## O que não foi verificado
 
-- O teste do workflow numa branch temporária não foi feito. Ele cria Releases, e este trabalho ficou só local.
 - A diferença de cerca de 2% entre a cota municipal estimada e a CFEM recebida de 2024 não foi explicada.
-- A linha do Pará é lida da mesma captura do total nacional; a extração foi conferida, nos 22 anos, só contra a
-  soma dos meses da própria linha.
+- A linha do Pará é lida da mesma captura do total nacional. A extração foi conferida, nos 22 anos, só contra a soma dos meses da própria linha.
 
 ## O que continua pendente
 
-- **Workflow:** sem mudança no `coletar-cfem.yml`. Depois do merge, a primeira execução precisa de `forcar`
-  (`workflow_dispatch`), porque a edição da ANM em vigor já tem o parcial da CFEM e o workflow pararia em "já
-  processada". Para o teste numa branch temporária, além do gatilho `push`, é preciso forçar a coleta, por exemplo
-  com `FORCAR: true` no `env` do job, só nessa branch.
-- **Pará:** a conferência informativa, a rever depois desta primeira execução (RN-CFE-26): os 22 anos conferiram
-  com diferença zero.
-- **RN-VPU-07:** a tabela dos três modos de conferência não cita a estimativa. A atualização é do mantenedor.
-- **Front-end:** o F17 (cota municipal com 60% em todos os anos) pode passar a ler `cfem_estimada`. É trabalho da
-  pessoa do front-end.
+- **Primeira execução na `main`:** depois do merge, precisa de `forcar` (`workflow_dispatch`), porque a edição da ANM em vigor já tem o parcial da CFEM.
+- **Front-end:** o F17 (cota municipal com 60% em todos os anos) pode passar a ler `cfem_estimada`. É trabalho da pessoa do front-end.

@@ -99,6 +99,8 @@ REGRA_DESDE_2018 = Regra(
     ),
 )
 DESTINOS = ("municipio", "estado", "afetados", "uniao")
+NOME_MUNICIPIOS_NOS_TOTAIS = "Municípios produtores"
+"""Nos totais do Pará e do Brasil a cota municipal soma todos os municípios (decisão do mantenedor, 23/12/2026)."""
 
 
 class ReferenciaEstadual(BaseModel):
@@ -151,10 +153,12 @@ def repartir(
     """RN-CFE-25 e RN-CFE-26: uma observação por destino e por parcela da União, a partir de `base`.
 
     `base` empresta o período, o estado de validação, a edição da fonte e a data; `territorio` sobrepõe o nível
-    territorial e o território (totais do Pará e do Brasil).
+    territorial e o território (totais do Pará e do Brasil), onde a cota municipal se chama "Municípios produtores".
     """
     saida: list[Observacao] = []
     for categoria, nome, fracao in regra(ano, indicador).parcelas:
+        if categoria == "municipio" and territorio.get("territorio_id") is not None:
+            nome = NOME_MUNICIPIOS_NOS_TOTAIS
         valor = parcela(valor_base, fracao)
         saida.append(
             Observacao.model_validate(

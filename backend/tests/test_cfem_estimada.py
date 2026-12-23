@@ -243,6 +243,8 @@ def test_totais_brasil_trava_e_para_informativo(tmp_path: Path) -> None:
         ("1", "Brasil", None, None)
     }
     assert _valores(brasil, indicador=INDICADOR)["municipio"] == Decimal("4033.52")
+    nomes = {o.categoria_nome for o in brasil if o.categoria == "municipio"}
+    assert nomes == {"Municípios produtores"}  # plural nos totais (23/12/2026)
     fora = estimativa.relatorio["fora_da_publicacao"]
     assert isinstance(fora, list) and any(m.startswith("Brasil 2018") and "1%" in m for m in fora)
 
