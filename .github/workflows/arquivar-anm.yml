@@ -2,8 +2,9 @@
 # Regra RN-TMP-18. Os arquivos brutos vão para Releases deste repositório; o histórico (manifestos) fica na
 # branch de dados `arquivo-anm`, para não haver commit automático na `main` nem na `develop`.
 # O arquivamento dos CSV roda no produto (observatorio.arquivamento); os documentos avulsos, ainda no laboratório.
-# Quando a arrecadação muda, chama a coleta da CFEM (coletar-cfem.yml) por workflow_call: a Release criada aqui
-# com o GITHUB_TOKEN não dispararia outro workflow. Guia: docs/guias/arquivo-anm.md.
+# Quando a arrecadação muda, chama a coleta da CFEM (coletar-cfem.yml), e quando a distribuição muda, a da CFEM
+# recebida (coletar-cfem-recebida.yml), por workflow_call: a Release criada aqui com o GITHUB_TOKEN não dispararia
+# outro workflow. Guia: docs/guias/arquivo-anm.md.
 name: Arquivar arquivos da ANM
 
 on:
@@ -24,6 +25,7 @@ jobs:
     timeout-minutes: 60
     outputs:
       arrecadacao_mudou: ${{ steps.coleta.outputs.arrecadacao_mudou }}
+      distribuicao_mudou: ${{ steps.coleta.outputs.distribuicao_mudou }}
     env:
       GH_TOKEN: ${{ github.token }}
       OBS_ANM_CA: scripts/cfem/certificados/sectigo-ov-r36.pem
@@ -108,3 +110,11 @@ jobs:
       contents: write # Release do pacote parcial e do pacote montado
       issues: write # issue de falha
     uses: ./.github/workflows/coletar-cfem.yml
+
+  coletar-cfem-recebida:
+    needs: arquivar
+    if: needs.arquivar.outputs.distribuicao_mudou == 'true'
+    permissions:
+      contents: write # Release do pacote parcial e do pacote montado
+      issues: write # issue de falha
+    uses: ./.github/workflows/coletar-cfem-recebida.yml

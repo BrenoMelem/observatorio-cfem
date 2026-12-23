@@ -1,8 +1,11 @@
-"""Fonte ANM Extra: tabelas oficiais de arrecadação da CFEM, referência independente da validação.
+"""Fonte ANM Extra: tabelas oficiais da CFEM, referência independente da validação.
 
 RN-VPU-07 e RN-CFE-12: a tabela por município e mês do Pará (`arrecadacao_cfem_muni.aspx`) e o total
 nacional do rodapé da tabela por estado (`arrecadacao_cfem_ano.aspx`) conferem o arquivo
-`CFEM_Arrecadacao.csv`. O corpo HTTP de cada página é guardado comprimido; o SHA-256 registrado é o do
+`CFEM_Arrecadacao.csv`. Na CFEM recebida (decisão de 19/12/2026), a tabela da distribuição por município e mês
+do Pará (`distribuicao_cfem_muni.aspx`, mesmo layout da arrecadação) confere a categoria `produtor`, e a coluna
+Município da tabela nacional por ano e mês (`distribuicao_cfem.aspx`, uma página com todos os anos) dá o total
+nacional do controle de escala. O corpo HTTP de cada página é guardado comprimido; o SHA-256 registrado é o do
 HTML. Célula vazia é lacuna, nunca zero (RN-CFE-07). A fonte não aprova nem publica: só produz as
 referências, que a validação usa.
 """
@@ -61,6 +64,33 @@ def url_municipal(ano: int) -> str:
 
 def url_nacional(ano: int) -> str:
     return f"{BASE}/arrecadacao_cfem_ano.aspx?ano={ano}"
+
+
+def url_distribuicao_municipal(ano: int) -> str:
+    return f"{BASE}/distribuicao_cfem_muni.aspx?ano={ano}&uf=PA"
+
+
+URL_DISTRIBUICAO_NACIONAL = f"{BASE}/distribuicao_cfem.aspx"
+MESES_POR_NOME = {
+    nome: numero
+    for numero, nome in enumerate(
+        (
+            "JANEIRO",
+            "FEVEREIRO",
+            "MARCO",
+            "ABRIL",
+            "MAIO",
+            "JUNHO",
+            "JULHO",
+            "AGOSTO",
+            "SETEMBRO",
+            "OUTUBRO",
+            "NOVEMBRO",
+            "DEZEMBRO",
+        ),
+        1,
+    )
+}
 
 
 def _chave_nome(nome: str) -> str:
@@ -123,15 +153,32 @@ def _ler(html: str) -> _Tabela:
     return tabela
 
 
-def _conferir_total(rotulo: str, meses: list[Decimal | None], total: Decimal | None) -> None:
-    """RN-VPU-04: uma linha cujos meses não fecham com o total indica leitura errada da página."""
+MEIO_CENTAVO = Decimal("0.005")
+
+
+def _conferir_total(
+    rotulo: str, meses: list[Decimal | None], total: Decimal | None, arredondada: bool = False
+) -> None:
+    """RN-VPU-04: uma linha cujos meses não fecham com o total indica leitura errada da página.
+
+    Uma linha com todas as células vazias, inclusive o total, é aceita: a ANM lista o município sem valor.
+
+    `arredondada`: a página soma os valores sem arredondar e arredonda cada célula, como as da distribuição
+    (19/12/2026); a soma dos meses pode diferir do total em até meio centavo por mês.
+    """
+    if total is None and all(m is None for m in meses):
+        return  # linha sem nenhum valor, como Palestina do Pará em 2018 na distribuição (23/12/2026)
     soma = sum((m for m in meses if m is not None), Decimal(0))
-    if total is None or soma != total:
+    folga = MEIO_CENTAVO * sum(m is not None for m in meses) if arredondada else Decimal(0)
+    if total is None or abs(soma - total) > folga:
         raise ValueError(f"ANM Extra, {rotulo}: soma dos meses ({soma}) diferente do total ({total})")
 
 
-def extrair_municipal(html: str, ano: int) -> dict[str, list[Decimal | None]]:
-    """Valores mensais dos 12 municípios da RI na tabela do Pará; município sem linha fica de fora."""
+def extrair_municipal(html: str, ano: int, arredondada: bool = False) -> dict[str, list[Decimal | None]]:
+    """Valores mensais dos 12 municípios da RI na tabela do Pará; município sem linha fica de fora.
+
+    `arredondada`: página da distribuição, cujo total pode diferir da soma das células pelo arredondamento.
+    """
     saida: dict[str, list[Decimal | None]] = {}
     for linha in _ler(html).linhas:
         if len(linha) != 2 + MESES:
@@ -142,7 +189,7 @@ def extrair_municipal(html: str, ano: int) -> dict[str, list[Decimal | None]]:
         if codigo in saida:
             raise ValueError(f"ANM Extra, {ano}: município repetido na tabela: {linha[0]}")
         meses = [valor_brl(c) for c in linha[1 : 1 + MESES]]
-        _conferir_total(f"{ano} {linha[0]}", meses, valor_brl(linha[-1]))
+        _conferir_total(f"{ano} {linha[0]}", meses, valor_brl(linha[-1]), arredondada)
         saida[codigo] = meses
     if not saida:
         raise ValueError(f"ANM Extra, {ano}: nenhum município da RI na tabela (layout alterado?)")
@@ -160,6 +207,48 @@ def extrair_nacional(html: str, ano: int) -> Decimal:
     if total is None:
         raise ValueError(f"ANM Extra, {ano}: total nacional vazio")
     return total
+
+
+@dataclass(frozen=True)
+class AnoDistribuicao:
+    """Um ano da tabela nacional da distribuição: o total da coluna Município, os meses e se está aberto."""
+
+    total_municipios: Decimal
+    meses: dict[int, Decimal]
+    aberto: bool
+
+
+def extrair_distribuicao_nacional(html: str) -> dict[int, AnoDistribuicao]:
+    """RN-CFE-12: a coluna Município de cada ano da tabela `distribuicao_cfem.aspx` (decisão de 19/12/2026).
+
+    A página traz uma linha por ano ("2026 (Em Aberto)" no ano corrente) seguida das linhas dos meses
+    presentes, do mais recente ao mais antigo, com as colunas Estado e Município. RN-VPU-04: a soma dos meses
+    de cada ano tem de fechar com o total do ano, senão a leitura está errada.
+    """
+    anos: dict[int, AnoDistribuicao] = {}
+    atual: int | None = None
+    for linha in _ler(html).linhas:
+        if len(linha) != 3:
+            continue
+        rotulo = _chave_nome(linha[0])
+        if rotulo[:4].isdigit() and len(rotulo) >= 4:
+            atual = int(rotulo[:4])
+            if atual in anos:
+                raise ValueError(f"ANM Extra, distribuição: ano repetido na tabela nacional: {atual}")
+            total = valor_brl(linha[2])
+            if total is None:
+                raise ValueError(f"ANM Extra, distribuição: total de {atual} vazio")
+            anos[atual] = AnoDistribuicao(total, {}, "ABERTO" in rotulo)
+        elif rotulo in MESES_POR_NOME and atual is not None:
+            valor = valor_brl(linha[2])
+            if valor is not None:
+                anos[atual].meses[MESES_POR_NOME[rotulo]] = valor
+    if not anos:
+        raise ValueError("ANM Extra, distribuição: nenhum ano na tabela nacional (layout alterado?)")
+    for ano, dados in anos.items():
+        meses: list[Decimal | None] = [dados.meses.get(m) for m in range(1, MESES + 1)]
+        _conferir_total(f"distribuição {ano} Brasil", meses, dados.total_municipios, arredondada=True)
+    return anos
 
 
 def baixar(url: str, certificado: Path | None = None) -> Pagina:
@@ -184,11 +273,21 @@ def ler_captura(arquivo: Path) -> Pagina:
 
 
 def referencias_municipais(
-    pagina: Pagina, ano: int, consultado_em: str, ate_mes: int = MESES
+    pagina: Pagina, ano: int, consultado_em: str, ate_mes: int = MESES, *, distribuicao: bool = False
 ) -> list[ReferenciaMensal]:
-    """Uma referência por célula preenchida até `ate_mes` (no ano corrente, só os meses já fechados)."""
+    """Uma referência por célula preenchida até `ate_mes` (no ano corrente, só os meses já fechados).
+
+    `distribuicao`: a página é a da distribuição (`distribuicao_cfem_muni.aspx`, RN-CFE-12, decisão de
+    19/12/2026), com o mesmo layout da arrecadação.
+    """
+    if distribuicao:
+        documento = f"ANM Extra: Distribuição CFEM por Município, PA, {ano}; tabela municipal"
+        url = url_distribuicao_municipal(ano)
+    else:
+        documento = f"ANM Extra: Arrecadação CFEM por Ano/Estado, PA, {ano}; tabela municipal"
+        url = url_municipal(ano)
     saida: list[ReferenciaMensal] = []
-    for codigo, meses in sorted(extrair_municipal(pagina.html, ano).items()):
+    for codigo, meses in sorted(extrair_municipal(pagina.html, ano, arredondada=distribuicao).items()):
         for mes, valor in enumerate(meses[:ate_mes], 1):
             if valor is None:
                 continue
@@ -198,8 +297,8 @@ def referencias_municipais(
                     "ano": ano,
                     "mes": mes,
                     "valor": f"{valor:.2f}",
-                    "documento": f"ANM Extra: Arrecadação CFEM por Ano/Estado, PA, {ano}; tabela municipal",
-                    "url": url_municipal(ano),
+                    "documento": documento,
+                    "url": url,
                     "consultado_em": consultado_em,
                     "sha256": pagina.sha256,
                 }
@@ -216,3 +315,22 @@ def referencia_nacional(pagina: Pagina, ano: int, consultado_em: str) -> Referen
         "consultado_em": consultado_em,
         "sha256": pagina.sha256,
     }
+
+
+def referencias_distribuicao_nacionais(
+    pagina: Pagina, consultado_em: str, anos: range
+) -> list[ReferenciaNacional]:
+    """RN-CFE-12: total da coluna Município de cada ano fechado de `anos` presente na tabela nacional."""
+    extraidos = extrair_distribuicao_nacional(pagina.html)
+    return [
+        {
+            "ano": ano,
+            "valor": f"{extraidos[ano].total_municipios:.2f}",
+            "documento": f"ANM Extra: Distribuição CFEM, Brasil, coluna Município, {ano}",
+            "url": URL_DISTRIBUICAO_NACIONAL,
+            "consultado_em": consultado_em,
+            "sha256": pagina.sha256,
+        }
+        for ano in anos
+        if ano in extraidos and not extraidos[ano].aberto
+    ]
