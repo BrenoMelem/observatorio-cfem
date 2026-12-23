@@ -273,7 +273,12 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
 - **Motivo:** O mantenedor mandou manter o que a `obcefem_api` faz.
 - **Exemplo:** Reproduzido do README da `obcefem_api` (não conferido nos dados): o parâmetro `denominador` aceita `com_registro` (padrão) ou `todos`.
 - **Exceções:** O denominador "com registro" ignora os municípios sem CFEM e dá uma média maior que a de "todos"; o gráfico deve declarar qual está em uso. Os totais de 144 e 5.570 estão fixos no código da API. RN-TER-09 (comparação com N municípios mineradores, padrão N = 10 decidido em 10/11/2026) é outra comparação.
-- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026; `obcefem_api`, README §Filtros e `app/dominio.py`.
+- **Exceção de 23/12/2026 (DECISÃO-MANTENEDOR, D3 do plano das páginas da CFEM), publicação das médias:**
+  - **Variantes:** as médias do Pará e do Brasil saem nas quatro combinações de denominador (com registro e todos) e de foco (com e sem Parauapebas e Canaã), separadas pelo campo `categoria`.
+  - **Recortes:** anual e acumulado de janeiro até o mês.
+  - **Conferência:** confere-se o numerador com a tabela da ANM (RN-CFE-12, limite de 1%). No Brasil, o total nacional, em modo trava; no Pará, a linha do estado, em modo informativo (RN-VPU-07). O denominador vai para o relatório de qualidade.
+  - **Ano aberto:** a média usa só os meses fechados pelo critério de volume (RN-CFE-06) e sai provisória.
+- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026 e de 23/12/2026; `obcefem_api`, README §Filtros e `app/dominio.py`.
 - **Relacionadas:** RN-TER-09, RN-MOD-18
 
 ### RN-CFE-28: Substâncias agrupadas pelo nome sem o prefixo "MINÉRIO DE"
