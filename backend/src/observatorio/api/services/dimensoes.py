@@ -35,6 +35,8 @@ DIMENSOES = {
     "economica": (
         "cfem_arrecadada",
         "cfem_recebida",
+        "cfem_estimada",
+        "cfem_estimada_regra_atual",
         "preco_minerio_ferro_contrato",
         "preco_minerio_ferro_spot",
         "preco_cobre",
@@ -96,6 +98,13 @@ MOTIVOS = {
         "Distribuição da CFEM da ANM sem publicação homologada nesta camada (RN-CFE-10, RN-CFE-12): falta a "
         "referência capturada da página da ANM ou nenhum lote foi aprovado."
     ),
+    **{
+        indicador: (
+            "Estimativa da CFEM pela lei sem publicação homologada nesta camada (RN-CFE-25, RN-CFE-26): ela sai "
+            "da CFEM arrecadada aprovada, na mesma coleta."
+        )
+        for indicador in ("cfem_estimada", "cfem_estimada_regra_atual")
+    },
     "preco_minerio_ferro_contrato": "Série do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
     "preco_minerio_ferro_spot": "Série do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
     "preco_cobre": "Série do Pink Sheet sem publicação homologada nesta camada (RN-FNT-05, RN-VPU-07).",
@@ -176,6 +185,10 @@ LACUNAS = {
         "Censo, emprego, educação, saúde, pobreza, segurança, moradia e saneamento: sem publicação homologada nesta camada."
     ],
     "economica": [
+        (
+            "Estimativa da CFEM pela lei: os totais do Pará e do Brasil saem só em ano fechado; o Brasil só no ano "
+            "em que a soma do arquivo confere em 1% com a tabela da ANM (RN-CFE-26)."
+        ),
         (
             "Receita corrente, cota-parte do ICMS, divisão do ICMS e investimento: o ano corrente fica ausente até "
             "a DCA (RN-ENT-12)."
@@ -531,6 +544,19 @@ def consultar(
             "anual; o total anual de 2025 sai marcado como incompleto, sem julho (RN-CFE-08). Município sem linha no "
             "mês fica ausente, nunca zero."
         )
+    if any(o.indicador in ESTIMADAS for o in todas):
+        notas.append(
+            "Estimativa da CFEM pela lei (RN-CFE-25, RN-CFE-26): análise derivada, calculada pelo observatório a "
+            "partir da CFEM arrecadada (arrecadado × percentual da repartição legal); não é o valor repassado e "
+            "nunca se soma à CFEM recebida. `cfem_estimada` usa a lei vigente no ano (65/23/12 até 2017, "
+            "60/15/15/10 desde 2018; o campo `fonte` cita a lei); `cfem_estimada_regra_atual` é a simulação da "
+            "Lei 13.540/2017 em todos os anos. O campo `categoria` traz os destinos (`municipio`, `estado`, "
+            "`afetados`, `uniao`) e as parcelas da União (`uniao.*`): filtre por `categoria` antes de somar. "
+            "Cada parcela é arredondada ao centavo, e a soma dos destinos pode diferir da arrecadação em até 2 "
+            "centavos. Os totais anuais do Pará (`nivel_territorial` = `estado`, `territorio_id` 15, com o campo "
+            "`conferencia`) e do Brasil (`pais`, `territorio_id` 1) saem só em ano fechado; o filtro de município "
+            "os esconde. A categoria `afetados` leva no `aviso` a ressalva sobre o destino da parcela."
+        )
     if any(o.indicador in RECEITAS_DCA for o in todas):
         notas.append(
             "Receita corrente (bruta e líquida do FUNDEB), cota-parte do ICMS e investimento pago: DCA do SICONFI, "
@@ -570,7 +596,9 @@ def consultar(
 
 
 CFEM_RECEBIDA = "cfem_recebida"
-MENSAIS = frozenset({"cfem_arrecadada", CFEM_RECEBIDA})
+ESTIMADAS = frozenset({"cfem_estimada", "cfem_estimada_regra_atual"})
+"""A estimativa pela lei e a simulação pela regra atual (RN-CFE-26): mensais por município, anuais no Pará e no Brasil."""
+MENSAIS = frozenset({"cfem_arrecadada", CFEM_RECEBIDA}) | ESTIMADAS
 """Indicadores mensais cujo total anual a API calcula (RN-CFE-05/11)."""
 MESES_AUSENTES_NO_ARQUIVO = {(CFEM_RECEBIDA, 2025): frozenset({7})}
 """RN-CFE-08 (19/11/2026): julho de 2025 falta no arquivo de distribuição; o total de 2025 sai marcado incompleto."""
@@ -584,26 +612,35 @@ def agregar_anos(observacoes: list[Observacao]) -> tuple[list[Observacao], list[
     """RN-CFE-05/11: somente 12 meses validados, soma decimal calculada no servidor.
 
     Na CFEM recebida, o total é por categoria (`produtor` e `afetado` nunca se somam, RN-CFE-10), e o de 2025 sai
-    com os 11 meses presentes no arquivo, marcado como incompleto no campo `aviso` (RN-CFE-08).
+    com os 11 meses presentes no arquivo, marcado como incompleto no campo `aviso` (RN-CFE-08). Na estimativa pela
+    lei (RN-CFE-26), também por categoria; os totais do Pará e do Brasil já são anuais e passam como estão, e o
+    ano incompleto de um município gera uma nota só, não uma por categoria.
     """
     grupos: dict[tuple[str, str | None, int, str | None], list[Observacao]] = defaultdict(list)
-    saida = [o for o in observacoes if o.indicador not in MENSAIS]
-    notas = []
+    saida = [o for o in observacoes if o.indicador not in MENSAIS or o.mes is None]
+    notas: list[str] = []
+    vistas: set[str] = set()
     for item in observacoes:
-        if item.indicador in MENSAIS:
+        if item.indicador in MENSAIS and item.mes is not None:
             grupos[(item.indicador, item.municipio_id, item.ano, item.categoria)].append(item)
     for (indicador, codigo, ano, categoria), meses in grupos.items():
         faltam = MESES_AUSENTES_NO_ARQUIVO.get((indicador, ano), frozenset())
         esperados = set(range(1, 13)) - faltam
-        rotulo = (
-            f"{codigo}/{ano}" if indicador == "cfem_arrecadada" else f"{indicador} {codigo}/{ano}/{categoria}"
-        )
+        if indicador == "cfem_arrecadada":
+            rotulo = f"{codigo}/{ano}"
+        elif indicador in ESTIMADAS:
+            rotulo = f"{indicador} {codigo}/{ano}"
+        else:
+            rotulo = f"{indicador} {codigo}/{ano}/{categoria}"
         if (
             len(meses) != len(esperados)
             or {o.mes for o in meses} != esperados
             or any(o.valor is None or o.estado_validacao != "validado" for o in meses)
         ):
-            notas.append(f"{rotulo}: ano incompleto, sem total anual homologado.")
+            nota = f"{rotulo}: ano incompleto, sem total anual homologado."
+            if nota not in vistas:
+                vistas.add(nota)
+                notas.append(nota)
             continue
         total = sum((Decimal(str(o.valor)) for o in meses), Decimal(0))
         atualizacao: dict[str, object] = {
