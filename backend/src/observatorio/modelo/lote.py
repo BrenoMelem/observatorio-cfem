@@ -16,6 +16,10 @@ class Lote:
     do tipo `Produtor` por ano, para o controle de escala (RN-CFE-12); `linhas_zeradas` e
     `repeticoes_entre_remessas` (linhas iguais salvo o número da distribuição e a data de criação, que não
     são duplicatas, RN-VPU-11) só informam.
+
+    Na arrecadação, `totais_por_uf` é a soma do arquivo nacional por UF e ano (chave `UF:ano`, arredondada ao
+    centavo só no fim, RN-CFE-11), base dos totais do Pará da estimativa pela lei (RN-CFE-26, exceção de
+    20/12/2026).
     """
 
     observacoes: tuple[Observacao, ...]
@@ -33,6 +37,7 @@ class Lote:
     totais_produtor: dict[str, str] = field(default_factory=dict)
     linhas_zeradas: int = 0
     repeticoes_entre_remessas: int = 0
+    totais_por_uf: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
