@@ -111,6 +111,7 @@ Eram as escolhas a revisar desta execução.
 | Arredondamento | Cada parcela é arredondada ao centavo por conta própria (RN-CFE-11). A soma dos destinos pode diferir da arrecadação em até R$ 0,02, e o relatório conta esses meses |
 | Parcela que arredonda a zero | Sai como `zero real`, com aviso. Só ocorre em Canaã dos Carajás, em dezembro de 2004 |
 | Referência do Pará | A linha "PA" é lida da mesma captura da página nacional, sem arquivo de referência próprio |
+| Conferência do Pará | Revista depois desta execução, em que os 22 anos conferiram com diferença zero: continua informativa (RN-CFE-26) |
 | Nome da cota municipal nos totais | "Municípios produtores" nos totais do Pará e do Brasil; "Município produtor" na linha de cada município |
 
 ## Teste do workflow (branch temporária `teste/cfem-estimada`, 23/12/2026)
