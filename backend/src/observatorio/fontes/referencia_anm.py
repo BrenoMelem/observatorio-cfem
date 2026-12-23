@@ -6,8 +6,9 @@ nacional do rodapé da tabela por estado (`arrecadacao_cfem_ano.aspx`) conferem 
 do Pará (`distribuicao_cfem_muni.aspx`, mesmo layout da arrecadação) confere a categoria `produtor`, e a coluna
 Município da tabela nacional por ano e mês (`distribuicao_cfem.aspx`, uma página com todos os anos) dá o total
 nacional do controle de escala. O corpo HTTP de cada página é guardado comprimido; o SHA-256 registrado é o do
-HTML. Célula vazia é lacuna, nunca zero (RN-CFE-07). A fonte não aprova nem publica: só produz as
-referências, que a validação usa.
+HTML. Célula vazia é lacuna, nunca zero (RN-CFE-07). A linha do Pará da mesma tabela
+por estado é a base conferida dos totais do Pará da estimativa pela lei (RN-CFE-26). A fonte não aprova nem
+publica: só produz as referências, que a validação usa.
 """
 
 import gzip
@@ -206,6 +207,24 @@ def extrair_nacional(html: str, ano: int) -> Decimal:
     _conferir_total(f"{ano} Brasil", meses, total)
     if total is None:
         raise ValueError(f"ANM Extra, {ano}: total nacional vazio")
+    return total
+
+
+def extrair_estado(html: str, ano: int, uf: str = "PA") -> Decimal | None:
+    """RN-CFE-12 e RN-CFE-26 (exceção de 20/12/2026): total anual da linha de uma UF na tabela por estado.
+
+    A tabela `arrecadacao_cfem_ano.aspx` traz uma linha por UF (sigla, 12 meses e total) antes do rodapé
+    nacional. É a base dos totais do Pará da estimativa pela lei, conferida em modo informativo. UF sem linha
+    devolve `None`, sem referência; linha cujos meses não fecham com o total indica leitura errada (RN-VPU-04).
+    """
+    linhas = [linha for linha in _ler(html).linhas if len(linha) == 2 + MESES and linha[0].strip() == uf]
+    if len(linhas) > 1:
+        raise ValueError(f"ANM Extra, {ano}: UF {uf} repetida na tabela por estado")
+    if not linhas:
+        return None
+    meses = [valor_brl(c) for c in linhas[0][1 : 1 + MESES]]
+    total = valor_brl(linhas[0][-1])
+    _conferir_total(f"{ano} {uf}", meses, total)
     return total
 
 

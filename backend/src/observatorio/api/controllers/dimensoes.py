@@ -46,7 +46,9 @@ CATEGORIA = Query(
     None,
     description=(
         "Código da categoria dentro do indicador (RN-MOD-03): na despesa por função, `12` (função), `12.361` "
-        "(subfunção), `12.demais` (Demais Subfunções) ou `total`. Omitido: todas as categorias."
+        "(subfunção), `12.demais` (Demais Subfunções) ou `total`; na CFEM recebida, `produtor` ou `afetado`; na "
+        "estimativa pela lei, `municipio`, `estado`, `afetados`, `uniao` ou uma parcela da União (`uniao.anm`, "
+        "`uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`). Omitido: todas as categorias."
     ),
     examples=["12"],
 )

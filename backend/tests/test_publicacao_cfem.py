@@ -175,7 +175,7 @@ def test_provisorio_so_no_ano_aberto_e_sem_total_anual(
 
 
 def test_pacote_anterior_sem_colunas_de_categoria_e_grupo() -> None:
-    """RN-VPU-02, RN-MOD-03: um parcial anterior às colunas `categoria` e `grupo` não derruba a publicação.
+    """RN-VPU-02, RN-MOD-03: um parcial anterior às colunas `categoria`, `grupo` e `territorio_id` não derruba a publicação.
 
     Em 05/12/2026 a coleta do SICONFI caiu ao publicar sobre o parcial de 26/11/2026, anterior à coluna `grupo`.
     """
@@ -188,7 +188,7 @@ def test_pacote_anterior_sem_colunas_de_categoria_e_grupo() -> None:
         schema={"municipio_id": pl.String, "nivel_territorial": pl.String, "ano": pl.Int64, "mes": pl.Int64},
     )
     assert _chaves_medias(antigo) == set()
-    assert _chaves(antigo) == {("1505635", None, 2024, None, None)}
+    assert _chaves(antigo) == {("1505635", None, None, 2024, None, None)}
 
 
 def test_filtro_por_indicador(tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch) -> None:

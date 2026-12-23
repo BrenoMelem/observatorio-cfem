@@ -37,6 +37,30 @@
     "estrategia": "recalculado",
     "municipios_comparacao": []
   },
+  "cfem_estimada": {
+    "nome": "CFEM estimada pela lei (repartição legal)",
+    "bloco": "Mineração",
+    "fonte": "Estimativa pela lei, calculada pelo observatório a partir da CFEM arrecadada (ANM, CFEM_Arrecadacao.csv); repartição da Lei 8.001/1990, art. 2º, § 2º, com a redação da Lei 9.993/2000 até 2017 e a da Lei 13.540/2017 desde 2018 (a de cada ano no campo `fonte` da observação)",
+    "unidade": "BRL nominal",
+    "frequencia": "mensal",
+    "metodo": "Arrecadação × percentual da repartição legal (RN-CFE-25), em decimal exato, arredondado ao centavo, metade para cima (RN-CFE-11). Por município da RI e mês, a partir de cada mês publicado da CFEM arrecadada, com o mesmo estado de validação; por ano, no Pará (`nivel_territorial` = `estado`, `territorio_id` 15) e no Brasil (`pais`, `territorio_id` 1), a partir da soma do arquivo nacional da arrecadação da UF e do país. O campo `categoria` traz os destinos (`municipio`, `estado`, `afetados`, `uniao`) e as parcelas da União (`uniao.*`), que somam a cota da União. Lei vigente no ano de referência da arrecadação: até 2017, 65% município, 23% estado e 12% União (DNPM 9,8, FNDCT 2 e Ibama 0,2 pontos), sem cota para afetados, inclusive de agosto a dezembro de 2017 (RN-CFE-25, exceção 1); desde 2018, 60% município, 15% estado, 15% afetados e 10% União (ANM 7%, FNDCT 1%, CETEM 1,8% e Ibama 0,2%). Série padrão da estimativa (RN-CFE-26).",
+    "limitacoes": "Análise derivada (RN-IND-05), não é o valor repassado: a CFEM recebida (`cfem_recebida`, RN-CFE-10) continua sendo a medida do que o ente recebeu, e as duas nunca se somam nem devem aparecer no mesmo eixo sem aviso (RN-CFE-26). A base é a CFEM arrecadada publicada: só os meses conferidos ao centavo com a tabela da ANM, com as mesmas lacunas; no ano ainda aberto os meses saem provisórios (RN-CFE-06), e o total anual por município só existe com os doze meses validados. Cada parcela é arredondada ao centavo uma a uma, sem ajuste: a soma dos destinos pode diferir da arrecadação, e a das parcelas da União da cota da União, em até 2 centavos; parcela menor que meio centavo sai como zero, com aviso. Os 15% dos afetados são atribuídos aos municípios afetados em todos os anos desde 2018, com a ressalva do campo `aviso` sobre o destino da parcela quando faltam as hipóteses da lei (RN-CFE-25, exceção 2). Totais do Pará e do Brasil só em ano fechado; a base do Brasil confere em 1% com o rodapé da tabela da ANM por estado (ano que não confere fica fora); a do Pará é conferida com a linha do Pará da mesma tabela só para informar (campo `conferencia`, RN-VPU-07). Valores nominais, sem correção pela inflação.",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "cfem_estimada_regra_atual": {
+    "nome": "CFEM estimada pela regra atual (simulação)",
+    "bloco": "Mineração",
+    "fonte": "Simulação: a regra atual (Lei 13.540/2017) aplicada também aos anos anteriores a 2018, calculada pelo observatório a partir da CFEM arrecadada (ANM, CFEM_Arrecadacao.csv); a Lei 13.540/2017 em todos os anos",
+    "unidade": "BRL nominal",
+    "frequencia": "mensal",
+    "metodo": "Arrecadação × percentual da repartição legal (RN-CFE-25), em decimal exato, arredondado ao centavo, metade para cima (RN-CFE-11). Por município da RI e mês, a partir de cada mês publicado da CFEM arrecadada, com o mesmo estado de validação; por ano, no Pará (`nivel_territorial` = `estado`, `territorio_id` 15) e no Brasil (`pais`, `territorio_id` 1), a partir da soma do arquivo nacional da arrecadação da UF e do país. O campo `categoria` traz os destinos (`municipio`, `estado`, `afetados`, `uniao`) e as parcelas da União (`uniao.*`), que somam a cota da União. Repartição da Lei 13.540/2017 em todos os anos, inclusive os anteriores a 2018: 60% município, 15% estado, 15% afetados e 10% União (ANM 7%, FNDCT 1%, CETEM 1,8% e Ibama 0,2%) (RN-CFE-26, exceção de 23/12/2026).",
+    "limitacoes": "Simulação: antes de 2018 a lei repartia de outro modo (65/23/12, sem cota para afetados), e a série padrão é `cfem_estimada`; a simulação nunca se soma a ela nem à CFEM recebida. Análise derivada (RN-IND-05), não é o valor repassado: a CFEM recebida (`cfem_recebida`, RN-CFE-10) continua sendo a medida do que o ente recebeu, e as duas nunca se somam nem devem aparecer no mesmo eixo sem aviso (RN-CFE-26). A base é a CFEM arrecadada publicada: só os meses conferidos ao centavo com a tabela da ANM, com as mesmas lacunas; no ano ainda aberto os meses saem provisórios (RN-CFE-06), e o total anual por município só existe com os doze meses validados. Cada parcela é arredondada ao centavo uma a uma, sem ajuste: a soma dos destinos pode diferir da arrecadação, e a das parcelas da União da cota da União, em até 2 centavos; parcela menor que meio centavo sai como zero, com aviso. Os 15% dos afetados são atribuídos aos municípios afetados em todos os anos desde 2018, com a ressalva do campo `aviso` sobre o destino da parcela quando faltam as hipóteses da lei (RN-CFE-25, exceção 2). Totais do Pará e do Brasil só em ano fechado; a base do Brasil confere em 1% com o rodapé da tabela da ANM por estado (ano que não confere fica fora); a do Pará é conferida com a linha do Pará da mesma tabela só para informar (campo `conferencia`, RN-VPU-07). Valores nominais, sem correção pela inflação.",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
   "despesa_funcao_empenhada": {
     "nome": "Despesa empenhada por função",
     "bloco": "Finanças públicas",

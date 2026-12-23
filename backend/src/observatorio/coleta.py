@@ -2,7 +2,9 @@
 
 Uso: python -m observatorio.coleta cfem --arquivo CSV --referencias referencias.json
 O arquivo pode ser o `.csv.gz` de uma Release `anm-*`; nesse caso, `--origem` registra a URL dele.
-Sem referência independente, gera relatório de reprovação e preserva publicação.
+Sem referência independente, gera relatório de reprovação e preserva publicação. Com o lote aprovado, publica
+também a estimativa pela lei (`cfem_estimada` e `cfem_estimada_regra_atual`, RN-CFE-25 e RN-CFE-26), derivada da
+arrecadação aprovada, no mesmo pacote parcial.
 
 Uso: python -m observatorio.coleta siconfi [--somente-se-mudou] [--distribuicao-anm distribuicao.csv.gz]
          [--cache-brasil pasta-do-ciclo]
@@ -53,9 +55,11 @@ from observatorio.fontes import (
     siconfi_receitas,
 )
 from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo
+from observatorio.fontes.referencia_anm import extrair_estado, ler_captura
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.publicacao.montagem import montar
 from observatorio.publicacao.pacote import publicar
+from observatorio.validacao import cfem_estimada
 from observatorio.validacao import cfem_recebida as validacao_recebida
 from observatorio.validacao import pib_ibge as validacao_pib
 from observatorio.validacao import pink_sheet as validacao_pink_sheet
@@ -109,6 +113,44 @@ def conferir_evidencias(
             raise ValueError(f"Captura ausente ou SHA-256 divergente: {base}")
 
 
+def referencias_estaduais(
+    nacionais: list[ReferenciaNacional], pasta: Path, uf: str = "PA"
+) -> list[cfem_estimada.ReferenciaEstadual]:
+    """RN-CFE-26 (exceção de 20/12/2026), RN-VPU-07: a linha da UF na tabela da ANM por estado de cada ano.
+
+    Lê a mesma captura `anm-brasil-AAAA` de onde veio o total nacional (o SHA-256 dela já foi conferido por
+    `conferir_evidencias`), com a mesma data de consulta. Ano sem captura ou sem a linha da UF fica sem
+    referência: a conferência do Pará é informativa.
+    """
+    saida: list[cfem_estimada.ReferenciaEstadual] = []
+    for nacional in nacionais:
+        captura = pasta / f"anm-brasil-{nacional.ano}.html.gz"
+        if not captura.is_file():
+            continue
+        pagina = ler_captura(captura)
+        if pagina.sha256 != nacional.sha256:
+            raise ValueError(f"Captura com SHA-256 divergente: {captura.name}")
+        valor = extrair_estado(pagina.html, nacional.ano, uf)
+        if valor is None:
+            continue
+        saida.append(
+            cfem_estimada.ReferenciaEstadual(
+                uf=uf,
+                ano=nacional.ano,
+                valor=valor,
+                documento=f"ANM Extra: Arrecadação CFEM por Ano/Estado, linha {uf}, {nacional.ano}",
+                url=nacional.url,
+                consultado_em=nacional.consultado_em,
+                sha256=nacional.sha256,
+            )
+        )
+    return saida
+
+
+INDICADORES_CFEM = frozenset({"cfem_arrecadada", *cfem_estimada.INDICADORES})
+"""Os indicadores do pacote parcial da CFEM: a arrecadação e a estimativa pela lei derivada dela (RN-CFE-26)."""
+
+
 def executar(
     arquivo: Path | None,
     referencias: Path | None,
@@ -160,9 +202,18 @@ def executar(
             if caminho.exists():
                 anterior = json.loads(caminho.read_bytes())
         resultado = validar(lote, refs, anterior, refs_nacionais)
+        # RN-CFE-26: a estimativa pela lei sai da arrecadação aprovada, no mesmo pacote parcial.
+        estaduais = referencias_estaduais(refs_nacionais, evidencias) if evidencias is not None else []
+        resultado = cfem_estimada.acrescentar(resultado, lote, refs_nacionais, estaduais)
         relatorio.update(resultado.relatorio)
         if resultado.aprovado:
-            versao = publicar(resultado, configuracao.publicado_dir, configuracao.manifesto, consumo)
+            versao = publicar(
+                resultado,
+                configuracao.publicado_dir,
+                configuracao.manifesto,
+                consumo,
+                indicadores_da_fonte=INDICADORES_CFEM,
+            )
             relatorio["versao_pacote"] = versao
         else:
             relatorio["pendencia"] = "Revisar erros; publicação anterior preservada (RN-VPU-03)"
@@ -192,7 +243,20 @@ def executar(
         "relatorio": str(caminho_relatorio),
         "linhas": relatorio.get("linhas_lidas"),
         "duplicatas": relatorio.get("duplicatas"),
+        "cfem_estimada": _resumo_estimada(relatorio.get("cfem_estimada")),
         "versao_pacote": relatorio.get("versao_pacote"),
+    }
+
+
+def _resumo_estimada(estimada: object) -> dict[str, object] | None:
+    """Contagens da estimativa pela lei para a saída da linha de comando (o detalhe fica no relatório)."""
+    if not isinstance(estimada, dict):
+        return None
+    return {
+        "observacoes": estimada.get("observacoes"),
+        "provisorias": estimada.get("provisorias"),
+        "conferencia_para": estimada.get("conferencia_para"),
+        "fora_da_publicacao": len(v) if isinstance(v := estimada.get("fora_da_publicacao"), list) else None,
     }
 
 
