@@ -52,4 +52,4 @@ Um município sem linha num mês não conta como zero (RN-CFE-07). Um titular qu
 - **CFEM recebida em 2013, 2018, 2019, 2022 e 2023:** os meses não são somados, porque faltam meses no arquivo da ANM e, em 2022 e 2023, o mês é o do lançamento (RN-CFE-08). Uma nota avisa, e os meses aparecem ao agrupar por `ano` e `mes`. Com um recorte só de meses presentes, 2013, 2018 e 2019 são somados.
 - **CFEM recebida em 2025:** o total sai com `parcial` verdadeiro, sem julho.
 - **Estimativa pela lei:** a categoria `uniao` já contém as `uniao.*`; não some as duas.
-- **Médias do Pará e do Brasil (RN-CFE-27):** não saem desta rota. Serão publicadas no pacote (D3).
+- **Médias do Pará e do Brasil (RN-CFE-27):** não saem desta rota. Estão na rota por dimensão, nos indicadores `cfem_arrecadada_media` e `cfem_arrecadada_media_acumulada` ([pipeline-cfem.md](pipeline-cfem.md)).

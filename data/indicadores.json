@@ -37,6 +37,30 @@
     "estrategia": "recalculado",
     "municipios_comparacao": []
   },
+  "cfem_arrecadada_media": {
+    "nome": "CFEM arrecadada: média por município do Pará e do Brasil",
+    "bloco": "Mineração",
+    "fonte": "ANM, CFEM_Arrecadacao.csv",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "metodo": "Soma do arquivo nacional no ano, dividida pelo número de municípios com registro ou pelo total de municípios, com e sem Parauapebas e Canaã dos Carajás (campo `categoria`), arredondada ao centavo. O número usado está em `municipios_na_media`.",
+    "limitacoes": "Compara municípios muito diferentes: poucos concentram a arrecadação, e a média fica longe do município típico. O denominador `com_registro` ignora os municípios sem CFEM e dá uma média maior que a de `todos`; o gráfico deve declarar qual está em uso (RN-CFE-27). Os totais de 144 municípios no Pará e 5.570 no Brasil são fixos. As linhas do arquivo sem código de município válido ficam fora, e a soma delas está no relatório de qualidade. O numerador do ano fechado confere em 1% com a tabela da ANM por estado: no Brasil, o ano que não confere fica fora; no Pará, a conferência só informa (campo `conferencia`, RN-VPU-07). Valores nominais. No ano em aberto entram só os meses fechados pelo critério de volume (RN-CFE-06), a média sai provisória e não se compara com a de anos inteiros: use a acumulada.",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "cfem_arrecadada_media_acumulada": {
+    "nome": "CFEM arrecadada: média por município do Pará e do Brasil, acumulada até o mês",
+    "bloco": "Mineração",
+    "fonte": "ANM, CFEM_Arrecadacao.csv",
+    "unidade": "BRL nominal",
+    "frequencia": "mensal",
+    "metodo": "A mesma média de `cfem_arrecadada_media`, com a soma de janeiro até o mês do campo `mes`. O denominador `com_registro` conta os municípios com registro de janeiro até esse mês.",
+    "limitacoes": "É acumulada: os meses não se somam. Compara municípios muito diferentes: poucos concentram a arrecadação, e a média fica longe do município típico. O denominador `com_registro` ignora os municípios sem CFEM e dá uma média maior que a de `todos`; o gráfico deve declarar qual está em uso (RN-CFE-27). Os totais de 144 municípios no Pará e 5.570 no Brasil são fixos. As linhas do arquivo sem código de município válido ficam fora, e a soma delas está no relatório de qualidade. O numerador do ano fechado confere em 1% com a tabela da ANM por estado: no Brasil, o ano que não confere fica fora; no Pará, a conferência só informa (campo `conferencia`, RN-VPU-07). Valores nominais. No ano em aberto a média sai provisória, até o último mês fechado (RN-CFE-06).",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
   "cfem_recebida": {
     "nome": "CFEM recebida",
     "bloco": "Mineração",

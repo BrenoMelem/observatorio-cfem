@@ -51,7 +51,7 @@ from observatorio.modelo.lote import (
     Resultado,
 )
 from observatorio.modelo.observacao import Observacao
-from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.modelo.territorios import MUNICIPIOS, MUNICIPIOS_FOCO
 
 ESTAGIOS = ("empenhada", "liquidada", "paga")
 ZERO = Decimal(0)
@@ -59,7 +59,7 @@ TOLERANCIA_CFEM = (Decimal(1), Decimal("0.005"))  # RN-CFE-24, revisão de 28/11
 SITUACOES_PUBLICADAS = frozenset({"identificado", "receita_sem_despesa"})  # despesa no próprio município
 SITUACOES_MEDIA = frozenset({"identificado"})  # RN-CFE-24, 05/12/2026: como o notebook
 SITUACOES_MEDIA_RI = frozenset({"identificado", "sem_cfem"})  # demais da RI: sem CFEM entra com zero
-FOCO = frozenset({"1505536", "1502152"})  # Parauapebas e Canaã dos Carajás (RN-TER-13), fora das médias
+FOCO = MUNICIPIOS_FOCO  # Parauapebas e Canaã dos Carajás (RN-TER-13), fora das médias
 GRUPOS = (
     "mineradores_pa",
     "demais_ri",
