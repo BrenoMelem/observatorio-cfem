@@ -25,6 +25,18 @@
     "estrategia": "recalculado",
     "municipios_comparacao": []
   },
+  "cfem_arrecadada_detalhada": {
+    "nome": "CFEM arrecadada por substância e titular",
+    "bloco": "Mineração",
+    "fonte": "ANM, CFEM_Arrecadacao.csv; nome do titular em CFEM_Autuacao.csv",
+    "unidade": "BRL nominal",
+    "frequencia": "mensal",
+    "metodo": "A CFEM arrecadada de cada município da RI e mês aberta por substância e titular (CPF/CNPJ), em soma decimal. A substância é agrupada sem o prefixo MINÉRIO DE (RN-CFE-28). Só sai o município e mês publicado em `cfem_arrecadada`, com o mesmo estado de validação, e se a soma do detalhe fechar ao centavo com ele.",
+    "limitacoes": "É a abertura de `cfem_arrecadada`: as duas não se somam. O arquivo da arrecadação não traz o nome do titular; o nome vem das autuações da ANM quando o CNPJ aparece lá, e os demais saem só com o CNPJ. Ter o nome nas autuações não quer dizer que o valor pago seja de autuação. O titular é cada CNPJ, sem juntar filiais nem empresas do mesmo grupo. O CPF já vem mascarado pela ANM, e há poucas linhas sem titular informado. Só o prefixo MINÉRIO DE é agrupado; outros nomes equivalentes de uma mesma substância ficam separados. Valores nominais.",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
   "cfem_recebida": {
     "nome": "CFEM recebida",
     "bloco": "Mineração",

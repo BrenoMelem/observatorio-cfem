@@ -61,6 +61,9 @@ def _chaves(tabela: pl.DataFrame) -> set[tuple[object, ...]]:
     separa o Pará do Brasil nos níveis `estado` e `pais` (RN-MOD-03), como na leitura da API. As médias de
     grupo (RN-CFE-24, nível `grupo`) ficam fora: são recalculadas a cada coleta e mudam quando muda quem entra
     no grupo.
+
+    A substância e o titular da arrecadação detalhada também ficam fora: a ANM pode corrigir o CNPJ ou a substância
+    de um registro antigo sem mudar o total, e isso não é a série encolher. O município e mês não pode sumir.
     """
     for coluna in ("categoria", "grupo", "territorio_id"):
         if coluna not in tabela.columns:

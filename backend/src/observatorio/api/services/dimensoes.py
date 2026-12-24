@@ -34,6 +34,7 @@ DIMENSOES = {
     ),
     "economica": (
         "cfem_arrecadada",
+        "cfem_arrecadada_detalhada",
         "cfem_recebida",
         "cfem_estimada",
         "cfem_estimada_regra_atual",
@@ -94,6 +95,7 @@ DIMENSOES = {
 }
 MOTIVOS = {
     "cfem_arrecadada": "Lote da API CFEM sem homologação demonstrada para esta camada (RN-VPU-10).",
+    "cfem_arrecadada_detalhada": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-28).",
     "cfem_recebida": (
         "Distribuição da CFEM da ANM sem publicação homologada nesta camada (RN-CFE-10, RN-CFE-12): falta a "
         "referência capturada da página da ANM ou nenhum lote foi aprovado."
@@ -534,6 +536,14 @@ def consultar(
             "Brasil, grupos `_br`; demais municípios da RI; sempre sem Parauapebas e Canaã), com "
             "`municipios_na_media` e `aviso` abaixo de 5 municípios; o filtro de município não as esconde."
         )
+    if any(o.indicador == CFEM_DETALHADA for o in todas):
+        notas.append(
+            "CFEM arrecadada detalhada: a mesma `cfem_arrecadada` aberta por `substancia` (sem o prefixo MINÉRIO DE, "
+            "RN-CFE-28) e titular (`titular_id`, `titular_nome`); a soma de cada município e mês fecha ao centavo "
+            "com ela, e as duas não se somam. O arquivo da arrecadação não traz o nome: ele vem das autuações da ANM "
+            "quando o CNPJ aparece lá, o que não quer dizer que o valor pago seja de autuação. O CPF já vem "
+            "mascarado pela ANM."
+        )
     if any(o.indicador == CFEM_RECEBIDA for o in todas):
         notas.append(
             "CFEM recebida (distribuição da ANM, RN-CFE-10): o campo `categoria` separa `produtor` (o tipo Produtor, "
@@ -595,10 +605,11 @@ def consultar(
     )
 
 
+CFEM_DETALHADA = "cfem_arrecadada_detalhada"
 CFEM_RECEBIDA = "cfem_recebida"
 ESTIMADAS = frozenset({"cfem_estimada", "cfem_estimada_regra_atual"})
 """A estimativa pela lei e a simulação pela regra atual (RN-CFE-26): mensais por município, anuais no Pará e no Brasil."""
-MENSAIS = frozenset({"cfem_arrecadada", CFEM_RECEBIDA}) | ESTIMADAS
+MENSAIS = frozenset({"cfem_arrecadada", CFEM_DETALHADA, CFEM_RECEBIDA}) | ESTIMADAS
 """Indicadores mensais cujo total anual a API calcula (RN-CFE-05/11)."""
 MESES_AUSENTES_NO_ARQUIVO = {(CFEM_RECEBIDA, 2025): frozenset({7})}
 """RN-CFE-08 (19/11/2026): julho de 2025 falta no arquivo de distribuição; o total de 2025 sai marcado incompleto."""
@@ -608,14 +619,43 @@ AVISO_INCOMPLETO = (
 )
 
 
+def _agregar_detalhe(observacoes: list[Observacao]) -> tuple[list[Observacao], list[str]]:
+    """RN-CFE-05/11: total anual por substância e titular, só no município e ano com os 12 meses validados."""
+    anos: dict[tuple[str | None, int], list[Observacao]] = defaultdict(list)
+    for item in observacoes:
+        anos[(item.municipio_id, item.ano)].append(item)
+    saida: list[Observacao] = []
+    notas: list[str] = []
+    for (codigo, ano), itens in anos.items():
+        if {o.mes for o in itens} != set(range(1, 13)) or any(
+            o.estado_validacao != "validado" for o in itens
+        ):
+            notas.append(f"{CFEM_DETALHADA} {codigo}/{ano}: ano incompleto, sem total anual homologado.")
+            continue
+        partes: dict[tuple[str | None, str | None], list[Observacao]] = defaultdict(list)
+        for item in itens:
+            partes[(item.substancia, item.titular_id)].append(item)
+        for meses in partes.values():
+            total = sum((Decimal(str(o.valor)) for o in meses), Decimal(0))
+            natureza = "zero real" if total == 0 else "informado"
+            saida.append(
+                meses[0].model_copy(update={"mes": None, "valor": total, "natureza_valor": natureza})
+            )
+    return saida, notas
+
+
 def agregar_anos(observacoes: list[Observacao]) -> tuple[list[Observacao], list[str]]:
     """RN-CFE-05/11: somente 12 meses validados, soma decimal calculada no servidor.
 
     Na CFEM recebida, o total é por categoria (`produtor` e `afetado` nunca se somam, RN-CFE-10), e o de 2025 sai
     com os 11 meses presentes no arquivo, marcado como incompleto no campo `aviso` (RN-CFE-08). Na estimativa pela
     lei (RN-CFE-26), também por categoria; os totais do Pará e do Brasil já são anuais e passam como estão, e o
-    ano incompleto de um município gera uma nota só, não uma por categoria.
+    ano incompleto de um município gera uma nota só, não uma por categoria. Na arrecadação detalhada, os 12 meses
+    são os do município, somadas todas as substâncias e titulares: quem não pagou num mês não torna o ano incompleto.
     """
+    detalhadas = [o for o in observacoes if o.indicador == CFEM_DETALHADA]
+    if detalhadas:
+        observacoes = [o for o in observacoes if o.indicador != CFEM_DETALHADA]
     grupos: dict[tuple[str, str | None, int, str | None], list[Observacao]] = defaultdict(list)
     saida = [o for o in observacoes if o.indicador not in MENSAIS or o.mes is None]
     notas: list[str] = []
@@ -623,6 +663,10 @@ def agregar_anos(observacoes: list[Observacao]) -> tuple[list[Observacao], list[
     for item in observacoes:
         if item.indicador in MENSAIS and item.mes is not None:
             grupos[(item.indicador, item.municipio_id, item.ano, item.categoria)].append(item)
+    if detalhadas:
+        anuais, avisos = _agregar_detalhe(detalhadas)
+        saida.extend(anuais)
+        notas.extend(avisos)
     for (indicador, codigo, ano, categoria), meses in grupos.items():
         faltam = MESES_AUSENTES_NO_ARQUIVO.get((indicador, ano), frozenset())
         esperados = set(range(1, 13)) - faltam

@@ -157,6 +157,29 @@ class Observacao(BaseModel):
         description="Nome do território nos níveis `estado` e `pais`, por exemplo `Pará`. Nulo nos outros níveis.",
         examples=["Pará"],
     )
+    substancia: str | None = Field(
+        default=None,
+        description=(
+            "Substância agrupada, sem o prefixo `MINÉRIO DE` (RN-CFE-28), na CFEM arrecadada detalhada (RN-MOD-03, "
+            "exceção de 23/12/2026). Nulo nos outros indicadores."
+        ),
+        examples=["FERRO"],
+    )
+    titular_id: str | None = Field(
+        default=None,
+        description=(
+            "CNPJ do titular (14 dígitos), CPF já mascarado pela ANM ou `não informado`, na CFEM arrecadada "
+            "detalhada. Nulo nos outros indicadores."
+        ),
+        examples=["33592510000154"],
+    )
+    titular_nome: str | None = Field(
+        default=None,
+        description=(
+            "Titular para exibição: o nome, quando o CNPJ aparece nas autuações da ANM, com o CNPJ formatado; só o "
+            "CNPJ; ou `Pessoa física` com o CPF mascarado."
+        ),
+    )
 
     @model_validator(mode="after")
     def conferir_valor(self) -> "Observacao":
@@ -190,4 +213,6 @@ class Observacao(BaseModel):
             raise ValueError("Estado e país não levam município (RN-MOD-03)")
         if (self.categoria is None) != (self.categoria_nome is None):
             raise ValueError("Categoria e nome da categoria vêm juntos")
+        if len({self.substancia is None, self.titular_id is None, self.titular_nome is None}) != 1:
+            raise ValueError("Substância, titular e nome do titular vêm juntos (RN-MOD-03)")
         return self
