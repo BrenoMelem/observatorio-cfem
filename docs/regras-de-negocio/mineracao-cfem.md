@@ -283,8 +283,11 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
   - **Recortes:** anual e acumulado de janeiro até o mês.
   - **Conferência:** confere-se o numerador com a tabela da ANM (RN-CFE-12, limite de 1%). No Brasil, o total nacional, em modo trava; no Pará, a linha do estado, em modo informativo (RN-VPU-07). O denominador vai para o relatório de qualidade.
   - **Ano aberto:** a média usa só os meses fechados pelo critério de volume (RN-CFE-06) e sai provisória.
+  - **Indicadores (24/12/2026):** `cfem_arrecadada_media`, anual, e `cfem_arrecadada_media_acumulada`, de janeiro até o mês. As categorias são `com_registro`, `todos`, `com_registro_sem_foco` e `todos_sem_foco`, e cada observação leva o número de municípios usado (RN-MOD-17).
+  - **Linhas sem município:** as linhas do arquivo sem código IBGE válido (R$ 7,6 milhões de 2008 a 2026, medidos em 24/12/2026) não entram na média, e a soma delas vai para o relatório de qualidade.
+  - **Conferência no ano aberto:** não há tabela anual comparável, e a média sai com `conferencia` "sem referência".
 - **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026 e de 23/12/2026; `obcefem_api`, README §Filtros e `app/dominio.py`.
-- **Relacionadas:** RN-TER-09, RN-MOD-18
+- **Relacionadas:** RN-TER-09, RN-MOD-03, RN-MOD-17, RN-MOD-18, RN-VPU-07
 
 ### RN-CFE-28: Substâncias agrupadas pelo nome sem o prefixo "MINÉRIO DE"
 - **Status:** DECIDIDA
