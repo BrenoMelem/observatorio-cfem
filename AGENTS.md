@@ -10,7 +10,7 @@ Cada fonte do produto é coletada pela linha de comando `observatorio.coleta` nu
 
 | Fonte | Workflow | Guia |
 | --- | --- | --- |
-| Arrecadação da CFEM (ANM) e a estimativa pela lei derivada dela (`cfem_estimada` e `cfem_estimada_regra_atual`, RN-CFE-26), chamada pelo arquivamento da ANM (`arquivar-anm.yml`) quando a arrecadação muda; referências da validação em `atualizar-referencias-anm.yml` | `coletar-cfem.yml` | [pipeline-cfem.md](docs/guias/pipeline-cfem.md) |
+| Arrecadação da CFEM (ANM), a abertura dela por substância e titular (`cfem_arrecadada_detalhada`, RN-CFE-28) e a estimativa pela lei derivada dela (`cfem_estimada` e `cfem_estimada_regra_atual`, RN-CFE-26), chamada pelo arquivamento da ANM (`arquivar-anm.yml`) quando a arrecadação muda; referências da validação em `atualizar-referencias-anm.yml` | `coletar-cfem.yml` | [pipeline-cfem.md](docs/guias/pipeline-cfem.md) |
 | CFEM recebida (distribuição da ANM, `cfem_recebida`, RN-CFE-10), chamada pelo arquivamento quando a distribuição muda; referências capturadas à mão com `observatorio.referencias` | `coletar-cfem-recebida.yml` | [pipeline-cfem-recebida.md](docs/guias/pipeline-cfem-recebida.md) |
 | SICONFI: despesa por função, CFEM declarada (RN-CFE-24), receita corrente, cota-parte do ICMS e investimento (RN-ENT-12); médias do Brasil em `coletar-siconfi-brasil.yml` | `coletar-siconfi.yml` | [pipeline-siconfi.md](docs/guias/pipeline-siconfi.md) |
 | Preços de ferro e cobre (Pink Sheet do World Bank) | `coletar-pinksheet.yml` | [pipeline-pinksheet.md](docs/guias/pipeline-pinksheet.md) |

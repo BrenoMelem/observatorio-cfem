@@ -55,3 +55,11 @@ municipais e nacionais sintéticas, iguais ao recorte, marcadas como sintéticas
 em 25/11/2026 (`data/evidencias-anm/anm-brasil-2018.html.gz`): só a tabela, com o cabeçalho, as linhas de MG e
 PA e o rodapé `Total:`, como vieram. A linha do Pará (R$ 1.294.063.533,93) é a referência real da conferência
 informativa do total do Pará.
+
+## Nomes dos titulares (24/12/2026)
+
+`autuacao-nomes.csv` tem o cabeçalho e linhas reais do `CFEM_Autuacao.csv` da ANM, na edição da Release
+`anm-2026-12-24-1529`, em latin-1, separadas por `;` e com os espaços de preenchimento, sem alteração de byte.
+Recortado em 24/12/2026 com `awk` sobre o arquivo descompactado, para o teste do nome dos titulares da arrecadação
+detalhada (RN-CFE-18, RN-CFE-28): uma linha com aspas soltas dentro do nome (`VEND"AGUA`), as duas primeiras do
+CNPJ 33.592.510/0001-54, a primeira do CNPJ 05.212.138/0001-78 (titular do recorte da arrecadação) e a primeira de pessoa física, com o CPF já mascarado.

@@ -283,7 +283,7 @@ def _gz(pasta: Path, nome: str, conteudo: bytes) -> str:
 def test_coleta_publica_as_duas_series_e_a_api_serve(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
 ) -> None:
-    """RN-CFE-26 de ponta a ponta: coleta da CFEM → pacote parcial com os 3 indicadores → API em JSON e CSV."""
+    """RN-CFE-26 de ponta a ponta: coleta da CFEM → pacote parcial com os 4 indicadores → API em JSON e CSV."""
     from observatorio import coleta
     from observatorio.api.main import app
 
@@ -332,7 +332,12 @@ def test_coleta_publica_as_duas_series_e_a_api_serve(
         para_2018[0]["referencia"] == "1294063533.93" and para_2018[0]["documento"]["sha256"] == sha_br_2018
     )
     pacote = json.loads((tmp_path / "publicado" / "pacote.json").read_text(encoding="utf-8"))
-    assert set(pacote["indicadores"]) == {"cfem_arrecadada", INDICADOR, INDICADOR_REGRA_ATUAL}
+    assert set(pacote["indicadores"]) == {
+        "cfem_arrecadada",
+        "cfem_arrecadada_detalhada",
+        INDICADOR,
+        INDICADOR_REGRA_ATUAL,
+    }
 
     cliente = TestClient(app)
     parametros = {"indicador": [INDICADOR, INDICADOR_REGRA_ATUAL]}

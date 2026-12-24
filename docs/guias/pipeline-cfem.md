@@ -38,7 +38,7 @@ O download direto da ANM costuma falhar na verificação TLS (a cadeia do servid
 ```bash
 TAG=$(gh release list --limit 100 --json tagName -q '[.[] | select(.tagName | startswith("anm-"))][0].tagName')
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-gh release download "$TAG" --pattern arrecadacao.csv.gz --dir tmp/anm --clobber
+gh release download "$TAG" --pattern arrecadacao.csv.gz --pattern autuacao.csv.gz --dir tmp/anm --clobber
 ```
 
 `tmp/` e `output/` não são versionados.
@@ -191,6 +191,22 @@ registros por mês dos anos anteriores, exceção de 08/11/2026 da RN-CFE-06), o
 - meses posteriores ao último mês com registro ainda não aconteceram e não contam como ausentes.
 
 A demo desenha os meses provisórios com linha pontilhada.
+
+## Arrecadação por substância e titular (RN-CFE-28)
+
+A mesma coleta publica `cfem_arrecadada_detalhada`: a arrecadação de cada município da RI e mês aberta por substância
+agrupada (sem `MINÉRIO DE`) e titular, nos campos `substancia`, `titular_id` e `titular_nome` (RN-MOD-03, exceção de
+23/12/2026).
+
+- **Conferência:** só sai o município e mês publicado em `cfem_arrecadada`, e só se a soma do detalhe fechar ao
+  centavo com ele. O que não fecha vai para `cfem_detalhada.fora_da_publicacao`, no relatório de qualidade.
+- **Nome do titular:** passe `--autuacao tmp/anm/autuacao.csv.gz`. Sem a opção, os titulares saem só com o CNPJ. O
+  workflow sempre a passa. O relatório registra o SHA-256 do arquivo e quantos CNPJs têm nome. Os nomes só são
+  atualizados quando a arrecadação é coletada de novo.
+- **Total anual:** por substância e titular, quando o município tem os 12 meses validados. Quem não pagou num mês não
+  torna o ano incompleto.
+- **Correção na fonte:** se a ANM corrigir o CNPJ ou a substância de um registro antigo, a publicação segue; se um
+  município e mês já publicado sumir, ela para (RN-VPU-02).
 
 ## Estimativa pela lei (RN-CFE-25 e RN-CFE-26)
 

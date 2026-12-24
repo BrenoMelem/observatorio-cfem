@@ -19,7 +19,7 @@ class Lote:
 
     Na arrecadação, `totais_por_uf` é a soma do arquivo nacional por UF e ano (chave `UF:ano`, arredondada ao
     centavo só no fim, RN-CFE-11), base dos totais do Pará da estimativa pela lei (RN-CFE-26, exceção de
-    20/12/2026).
+    20/12/2026), e `detalhe` abre cada município e mês por substância agrupada e titular (D4 de 23/12/2026).
     """
 
     observacoes: tuple[Observacao, ...]
@@ -38,6 +38,7 @@ class Lote:
     linhas_zeradas: int = 0
     repeticoes_entre_remessas: int = 0
     totais_por_uf: dict[str, str] = field(default_factory=dict)
+    detalhe: tuple[Observacao, ...] = ()
 
 
 @dataclass(frozen=True)
