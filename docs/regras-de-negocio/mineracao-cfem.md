@@ -53,7 +53,12 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
 - **Motivo:** Somar com um mês faltando produz um total que parece completo e não é.
 - **Exemplo:** O CSV de distribuição não tem nenhuma linha de julho de 2025, mas a ANM publicou que repassou R$ 478.839.591,45 em julho de 2025 aos estados e municípios produtores; por isso o total anual de distribuição de 2025 estava bloqueado; desde 19/11/2026 ele é publicado marcado como incompleto (RN-CFE-08) (transcrito do relatório VAL-15/10; reproduzido em 25/10/2026: arquivo da ANM e notícia da ANM).
 - **Exceção de 08/11/2026 (DECISÃO-MANTENEDOR):** na `obcefem_api` o total anual do ano em curso é calculado e rotulado "(parcial)", e o mantenedor decidiu manter esse comportamento. A API não verifica meses ausentes no meio da série; esses meses entram como soma menor. Ver também RN-CFE-06.
-- **Fonte:** VAL-15/10 §Resposta ao orientador (item 1), §Marco 2, §Rodada adicional; CONSUMO §Validação complementar de 15/10/2026.
+- **Exceção de 24/12/2026 (DECISÃO-MANTENEDOR), somas da RI na rota de agregação da API:** vale para o total da RI Carajás, a participação e o ranking calculados sobre as observações publicadas; o total anual por município da consulta por dimensão continua exigindo os 12 meses.
+  - **Município com meses ausentes:** entra na soma com os meses que tem, e o resultado avisa quais municípios têm meses ausentes e quantos. O mês ausente não vira zero (RN-CFE-07).
+  - **Ano em aberto:** os meses disponíveis são somados e o resultado sai marcado como parcial e provisório, com o último mês somado. O recorte de meses permite comparar o mesmo período dos outros anos.
+  - **Motivo:** exigir os 12 meses de todos os municípios deixaria a RI sem total em nenhum ano. Medido em 24/12/2026, os municípios com meses ausentes pesam menos de 0,1% do total em 18 dos 22 anos de 2004 a 2025, 9,8% em 2004 e 7,5% em 2014.
+  - **CFEM recebida:** seguem valendo as exceções de RN-CFE-08. Não são somados os meses de 2022 e de 2023 nem os de um ano fechado em que um mês pedido falta no arquivo inteiro (2013, 2018 e 2019); o total de 2025 sai parcial, sem julho.
+- **Fonte:** VAL-15/10 §Resposta ao orientador (item 1), §Marco 2, §Rodada adicional; CONSUMO §Validação complementar de 15/10/2026. DECISÃO-MANTENEDOR de 24/12/2026 (somas da RI).
 - **Relacionadas:** RN-CFE-06, RN-CFE-08, RN-VPU-05, RN-MOD-08
 
 ### RN-CFE-06: O ano só fecha com os 12 meses; meses disponíveis saem como provisórios
