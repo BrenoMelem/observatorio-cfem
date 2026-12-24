@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from observatorio import config
+from observatorio.api.controllers.agregacoes import router as router_agregacoes
 from observatorio.api.controllers.dimensoes import router
 from observatorio.api.dtos.publicacao import Saude
 from observatorio.api.repositories.publicacao import (
@@ -30,6 +31,10 @@ publicação oficial independente, e um lote reprovado não substitui o anterior
 """
 TAGS = [
     {"name": "dimensoes", "description": "Observações por dimensão do observatório, em JSON ou CSV."},
+    {
+        "name": "agregacoes",
+        "description": "Somas, participações e rankings da CFEM na RI Carajás, calculados sobre o pacote publicado.",
+    },
     {"name": "indicadores", "description": "Situação de publicação de cada indicador."},
     {"name": "saude", "description": "Estado do pacote publicado."},
 ]
@@ -66,6 +71,7 @@ app = FastAPI(
     openapi_tags=TAGS,
 )
 app.include_router(router)
+app.include_router(router_agregacoes)
 # Compressão gzip (decisão do mantenedor de 09/12/2026, etapa 4 do plano de desempenho): a página econômica cai de
 # ~989 KB para ~35 KB. Nível 5: quase o tamanho do nível 9 com metade do processador. Quem não pede gzip recebe sem.
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
