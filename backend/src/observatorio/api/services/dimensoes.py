@@ -424,7 +424,7 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
     )
 
 
-def _status(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
+def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
     originais = pacote.por_indicador.get(id_, [])
     datas = [o.atualizado_em for o in originais if o.atualizado_em]
     try:
@@ -454,7 +454,7 @@ def status_geral(pasta: Path | None = None, pacote: Pacote | None = None) -> lis
     pacote = pacote or ler_pacote(pasta)
     mapeados = {id_ for ids in DIMENSOES.values() for id_ in ids}
     return [
-        _status(
+        status_indicador(
             id_, pacote, None if id_ in mapeados else "Indicador do manifesto sem dimensão definida na API."
         )
         for id_ in pacote.definicoes
@@ -599,7 +599,7 @@ def consultar(
         versao_dados=pacote.versao,
         notas=notas,
         dados=linhas,
-        status=[_status(id_, pacote) for id_ in permitidos],
+        status=[status_indicador(id_, pacote) for id_ in permitidos],
         metadados={id_: _metadados(id_, pacote) for id_ in permitidos},
         lacunas=lacunas,
     )

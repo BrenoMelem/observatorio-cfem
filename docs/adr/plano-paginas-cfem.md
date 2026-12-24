@@ -50,6 +50,7 @@ Nenhuma destas estava tomada em 14/12/2026. As decisões estão registradas em c
     - **Na hora:** é calculado, numa rota de agregação genérica e não numa rota por gráfico, o que só soma, divide ou ordena observações já publicadas: total da RI, participação, ranking, recorte de meses ou de substância e peso das duas cidades. O resultado herda o pior estado de validação das partes e a versão do pacote.
     - **Por que não tudo no pacote:** com recortes fixos, o pacote ficaria em poucos MB, mas os filtros livres de meses, substância e titular (D2) não caberiam.
     - **Por que não tudo na hora:** as médias exigiriam guardar no pacote a arrecadação nacional, de 20 a 40 MB.
+  - **Implementada em 24/12/2026, com a D2 e o peso das cidades da D9:** rota `GET /api/v1/agregacoes/{indicador}`, descrita em [agregacoes-cfem.md](../guias/agregacoes-cfem.md). Na mesma data, o mantenedor decidiu que o município com meses ausentes entra na soma com aviso e que o ano em aberto sai como parcial (RN-CFE-05, exceção de 24/12/2026).
 - **D2. Filtros dinâmicos.** Faltam os filtros de substância, titular, período e meses (por exemplo, comparar todos os anos de janeiro a junho). Calcular as médias com qualquer combinação desses filtros exige guardar no pacote a arrecadação por município, mês, substância e titular, do país inteiro. Isso mexe no tamanho do pacote e no tempo de leitura (ver o [plano de desempenho](plano-desempenho-api.md)). A alternativa é publicar só alguns recortes fixos.
   - **Decidida em 23/12/2026, com a D1:** os filtros livres de período, meses, substância e titular valem para as contas sobre a RI, que são feitas na hora. As médias do Pará e do Brasil têm recortes fixos: anual e acumulado de janeiro até o mês.
 
@@ -72,6 +73,7 @@ Nenhuma destas estava tomada em 14/12/2026. As decisões estão registradas em c
     - **Granularidade:** uma tabela única no pacote, com município, mês, substância agrupada (RN-CFE-28), titular e valor; na RI são cerca de 6 mil linhas, medidas em 23/12/2026. A soma de cada município e mês é conferida ao centavo com a `cfem_arrecadada`.
     - **Recorte:** a API devolve todos os itens, ordenados pelo valor, com limite opcional.
     - **Titular:** como na `obcefem_api`. O arquivo de arrecadação não traz o nome, só `CPF_CNPJ`, com o CPF já mascarado pela ANM. O nome vem do arquivo de autuações quando o CNPJ aparece lá, acompanhado do CNPJ formatado; pessoa física aparece como "Pessoa física (CPF mascarado)".
+  - **Implementada em 24/12/2026:** indicador `cfem_arrecadada_detalhada`; a ordenação e o limite estão na rota de agregação ([agregacoes-cfem.md](../guias/agregacoes-cfem.md)).
 - **D5. Autuações (RN-CFE-13 a 17).** É uma fonte nova no produto, com a pendência da referência independente, a da agenda e a do arquivamento (skill `adicionar-fonte`). Falta decidir também se entra nesta leva.
   - **Decidida em 23/12/2026:** fica para depois desta leva, como fonte própria pela skill `adicionar-fonte`. Até lá, o arquivo de autuações serve só para dar os nomes dos titulares (D4).
 
