@@ -65,6 +65,7 @@ Nenhuma destas estava tomada em 14/12/2026. As decisões estão registradas em c
     - **Variantes:** o pacote publica as quatro combinações (com registro e todos; com e sem Parauapebas e Canaã), separadas pelo campo `categoria`.
     - **Validação:** confere-se o numerador, como na `cfem_estimada`: o total do Brasil com o total nacional da ANM, em modo trava, com 1%; o do Pará com a linha do estado na tabela da ANM, em modo informativo. O denominador vai para o relatório.
     - **Ano aberto:** a média usa só os meses fechados pelo critério de volume (RN-CFE-06) e sai provisória. O acumulado até o mês permite comparar o mesmo período entre os anos.
+  - **Implementada em 24/12/2026:** indicadores `cfem_arrecadada_media` e `cfem_arrecadada_media_acumulada` ([pipeline-cfem.md](../guias/pipeline-cfem.md)).
 - **D4. Substâncias (RN-CFE-28) e titulares (RN-CFE-18).**
   - **Granularidade:** em que nível guardar no pacote.
   - **Recorte:** se a API devolve os N maiores ou todos.
