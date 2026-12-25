@@ -61,6 +61,29 @@ class Lote:
 
 
 @dataclass(frozen=True)
+class LoteAutuacoes:
+    """O arquivo de autuações da ANM lido (RN-CFE-13): os eventos da RI e as bases da série e das médias.
+
+    `eventos`: uma observação por autuação da RI, ao centavo. `somas`: (código do município ou `RI`, ano) → soma com
+    todas as casas do arquivo (RN-CFE-11). `acumulados`: a soma do ano na RI, no Pará e no Brasil e os municípios
+    com autuação nela, base das médias (RN-CFE-27), com `mes` = 12. `fora_sem_ano`: linhas do arquivo nacional cujo
+    processo não traz um ano válido (códigos 8888 e 9999); `repetidas`: linhas idênticas (RN-VPU-11).
+    """
+
+    eventos: tuple[Observacao, ...]
+    somas: dict[tuple[str, int], Decimal]
+    acumulados: tuple[AcumuladoNacional, ...]
+    sha256: str
+    coletado_em: str
+    origem: str
+    linhas_lidas: int
+    repetidas: tuple[str, ...]
+    fora_sem_ano: tuple[str, ...]
+    fora_sem_ano_ri: tuple[str, ...]
+    municipios_pa: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Resultado:
     """Saída de uma validação: o que pode ser publicado e o relatório do lote (RN-VPU-06)."""
 

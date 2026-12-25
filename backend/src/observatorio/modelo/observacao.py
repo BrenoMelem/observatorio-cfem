@@ -164,7 +164,7 @@ class Observacao(BaseModel):
         default=None,
         description=(
             "Substância agrupada, sem o prefixo `MINÉRIO DE` (RN-CFE-28), na CFEM arrecadada detalhada (RN-MOD-03, "
-            "exceção de 23/12/2026). Nulo nos outros indicadores."
+            "exceção de 23/12/2026) e nas autuações (25/12/2026). Nulo nos outros indicadores."
         ),
         examples=["FERRO"],
     )
@@ -172,7 +172,7 @@ class Observacao(BaseModel):
         default=None,
         description=(
             "CNPJ do titular (14 dígitos), CPF já mascarado pela ANM ou `não informado`, na CFEM arrecadada "
-            "detalhada. Nulo nos outros indicadores."
+            "detalhada e nas autuações. Nulo nos outros indicadores."
         ),
         examples=["33592510000154"],
     )
@@ -180,8 +180,31 @@ class Observacao(BaseModel):
         default=None,
         description=(
             "Titular para exibição: o nome, quando o CNPJ aparece nas autuações da ANM, com o CNPJ formatado; só o "
-            "CNPJ; ou `Pessoa física` com o CPF mascarado."
+            "CNPJ; ou `Pessoa física` com o CPF mascarado. Nas autuações, o nome e o CPF/CNPJ como a ANM os publica."
         ),
+    )
+
+    processo_cobranca: str | None = Field(
+        default=None,
+        description=(
+            "Processo de cobrança da autuação, `NNNNNN/AAAA`; o ano dele é o `ano` da observação (RN-CFE-14, "
+            "exceção de 25/12/2026). Só em `cfem_autuacao`, como os quatro campos seguintes (RN-MOD-03)."
+        ),
+        examples=["950245/2016"],
+    )
+    numero_auto: str | None = Field(
+        default=None, description="Número do auto, quando o arquivo da ANM o traz. Só em `cfem_autuacao`."
+    )
+    processo_minerario: str | None = Field(
+        default=None, description="Processo minerário fiscalizado, `NNNNNN/AAAA`. Só em `cfem_autuacao`."
+    )
+    ano_publicacao: int | None = Field(
+        default=None,
+        description="Ano da publicação da autuação no Diário Oficial, quando informado. Só em `cfem_autuacao`.",
+    )
+    mes_publicacao: int | None = Field(
+        default=None,
+        description="Mês da publicação no Diário Oficial, quando informado. Só em `cfem_autuacao`.",
     )
 
     @model_validator(mode="after")
@@ -223,4 +246,9 @@ class Observacao(BaseModel):
             raise ValueError("Categoria e nome da categoria vêm juntos")
         if len({self.substancia is None, self.titular_id is None, self.titular_nome is None}) != 1:
             raise ValueError("Substância, titular e nome do titular vêm juntos (RN-MOD-03)")
+        if self.processo_cobranca is None and any(
+            v is not None
+            for v in (self.numero_auto, self.processo_minerario, self.ano_publicacao, self.mes_publicacao)
+        ):
+            raise ValueError("Os campos da autuação exigem o processo de cobrança (RN-CFE-13)")
         return self
