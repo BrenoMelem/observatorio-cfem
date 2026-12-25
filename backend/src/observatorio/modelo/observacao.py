@@ -114,8 +114,8 @@ class Observacao(BaseModel):
     municipios_na_media: int | None = Field(
         default=None,
         description=(
-            "Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026) e nas médias do Pará "
-            "e do Brasil (RN-CFE-27)."
+            "Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026) e nas médias da RI, "
+            "do Pará e do Brasil (RN-CFE-27)."
         ),
         examples=[12],
     )
@@ -202,10 +202,11 @@ class Observacao(BaseModel):
             raise ValueError("Mês de referência inválido")
         if self.municipios_na_media is not None and self.nivel_territorial not in {
             "grupo",
+            "RI",
             "estado",
             "pais",
         }:
-            raise ValueError("Número de municípios só vale para média de grupo, do estado ou do país")
+            raise ValueError("Número de municípios só vale para média de grupo, da RI, do estado ou do país")
         if self.nivel_territorial == "global" and (self.municipio_id or self.municipio_nome):
             raise ValueError("Série global não leva município (RN-MOD-19)")
         if (self.nivel_territorial == "grupo") != (self.grupo is not None):

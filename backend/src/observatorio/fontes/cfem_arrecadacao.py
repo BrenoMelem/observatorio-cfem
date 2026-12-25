@@ -144,7 +144,7 @@ def _detalhar(recorte: pl.DataFrame, sha256: str, agora: str) -> tuple[Observaca
 
 
 def _acumular(por_municipio: pl.DataFrame) -> tuple[tuple[AcumuladoNacional, ...], dict[str, str]]:
-    """RN-CFE-27: soma de janeiro a cada mês e municípios com valor no período, no Pará e no Brasil.
+    """RN-CFE-27: soma de janeiro a cada mês e municípios com valor no período, na RI, no Pará e no Brasil.
 
     Com e sem Parauapebas e Canaã. A linha sem código IBGE de 7 dígitos não entra numa média por município; a soma
     dela, por ano, volta à parte para o relatório.
@@ -160,8 +160,12 @@ def _acumular(por_municipio: pl.DataFrame) -> tuple[tuple[AcumuladoNacional, ...
         (pl.col("Mês") == pl.col("Mês").min().over("CodigoMunicipio", "Ano")).alias("novo")
     )
     saida: list[AcumuladoNacional] = []
-    for territorio in ("15", "1"):
-        do_territorio = com_valor if territorio == "1" else com_valor.filter(pl.col("UF") == "PA")
+    territorios = {
+        "RI": com_valor.filter(pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS))),
+        "15": com_valor.filter(pl.col("UF") == "PA"),
+        "1": com_valor,
+    }
+    for territorio, do_territorio in territorios.items():
         for sem_foco in (False, True):
             recorte = (
                 do_territorio.filter(~pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS_FOCO)))
