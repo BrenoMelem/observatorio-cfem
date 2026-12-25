@@ -33,6 +33,7 @@ MEDIAS_CFEM = (
     "cfem_cota_municipal_regra_atual_media",
     "cfem_cota_municipal_regra_atual_media_acumulada",
 )
+AUTUACOES = ("cfem_autuada", "cfem_autuacao", "cfem_autuada_media")
 DIMENSOES = {
     "social": (
         "populacao_estimada",
@@ -49,6 +50,9 @@ DIMENSOES = {
         "cfem_cota_municipal_media_acumulada",
         "cfem_cota_municipal_regra_atual_media",
         "cfem_cota_municipal_regra_atual_media_acumulada",
+        "cfem_autuada",
+        "cfem_autuacao",
+        "cfem_autuada_media",
         "cfem_recebida",
         "cfem_estimada",
         "cfem_estimada_regra_atual",
@@ -111,6 +115,7 @@ MOTIVOS = {
     "cfem_arrecadada": "Lote da API CFEM sem homologação demonstrada para esta camada (RN-VPU-10).",
     "cfem_arrecadada_detalhada": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-28).",
     **dict.fromkeys(MEDIAS_CFEM, "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-27)."),
+    **dict.fromkeys(AUTUACOES, "Sai com a primeira coleta aprovada das autuações da ANM (RN-CFE-13)."),
     "cfem_recebida": (
         "Distribuição da CFEM da ANM sem publicação homologada nesta camada (RN-CFE-10, RN-CFE-12): falta a "
         "referência capturada da página da ANM ou nenhum lote foi aprovado."
@@ -570,6 +575,17 @@ def consultar(
             "Os indicadores com `_acumulada` são a média da soma de janeiro ao `mes`; os demais, a do ano. No "
             "ano em aberto entram só os meses fechados, até `mes_referencia`, como provisória. O filtro de município "
             "esconde as médias."
+        )
+    if any(o.indicador in AUTUACOES for o in todas):
+        notas.append(
+            "Autuações da CFEM (ANM, RN-CFE-13 a RN-CFE-18): valor do auto de cobrança, não é valor pago nem devido, e "
+            "nunca se soma à CFEM arrecadada nem à recebida. A ANM pode alterar ou cancelar uma autuação, e a série "
+            "pode diminuir. O ano é o do processo de cobrança; o de publicação, quando existe, está em "
+            "`ano_publicacao`. Não há conferência externa (`conferencia` = `sem referência`). `cfem_autuacao` traz uma "
+            "linha por autuação; `cfem_autuada`, a soma do ano por município e na RI (`nivel_territorial` = `RI`); "
+            "`cfem_autuada_media`, a média por município da RI, do Pará e do Brasil, com o denominador em `categoria`. "
+            "Ano ou município sem linha quer dizer que o arquivo da ANM não traz autuação ali; não é falha nem zero "
+            "informado."
         )
     if any(o.indicador == CFEM_RECEBIDA for o in todas):
         notas.append(

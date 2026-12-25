@@ -137,8 +137,9 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
 - **Regra:** Cada autuação deve ser guardada como um evento (data de publicação, valor, processo, município e titular), e a série do gráfico deve ser derivada dos eventos.
 - **Motivo:** O evento preserva o detalhe; a série é só uma visão.
 - **Exemplo:** O arquivo completo tem 21.029 linhas; 176 estão no recorte dos 12 municípios (transcrito do relatório VAL-15/10; reproduzido em 25/10/2026: arquivos da ANM).
-- **Fonte:** DECISÕES §Bloco 3; BLOCOS §Bloco 3 (Autuações).
-- **Relacionadas:** RN-CFE-14, RN-CFE-16, RN-TER-06
+- **Publicação (DECISÃO-MANTENEDOR de 25/12/2026):** saem os eventos (`cfem_autuacao`), a série anual por município e na RI (`cfem_autuada`) e a média por município da RI, do Pará e do Brasil (`cfem_autuada_media`, RN-CFE-27). Não há conferência externa: tudo sai como "sem referência" (RN-VPU-07), como na `obcefem_api`. Ano ou município sem autuação no arquivo fica ausente, com aviso, e não como zero (RN-MOD-10); nisso o produto difere da `obcefem_api`, que mostra zero.
+- **Fonte:** DECISÕES §Bloco 3; BLOCOS §Bloco 3 (Autuações); DECISÃO-MANTENEDOR de 25/12/2026.
+- **Relacionadas:** RN-CFE-14, RN-CFE-16, RN-TER-06, RN-VPU-07
 
 ### RN-CFE-14: A série de autuações usa a data de lavratura
 - **Status:** DECIDIDA
@@ -146,6 +147,7 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
 - **Motivo:** O arquivo não traz o fato gerador, e a data de lavratura é também a mais honesta para o observatório.
 - **Exemplo:** O ano de lavratura é o ano em que a ANM emitiu a autuação; o fato gerador é o ano em que o débito se originou.
 - **Exceção de 08/11/2026 (DECISÃO-MANTENEDOR):** na `obcefem_api` o ano da autuação é o do processo de cobrança, extraído do número do processo (descartados os códigos 8888 e 9999), e o mantenedor decidiu manter esse critério em vez da data de lavratura. Ver RN-CFE-16.
+- **Exceção de 25/12/2026 (DECISÃO-MANTENEDOR):** o produto usa o mesmo critério: o ano da autuação é o do processo de cobrança, com aviso. O ano e o mês de publicação, quando o arquivo os traz, ficam guardados em cada autuação.
 - **Fonte:** DECISÕES §Bloco 3 (Data da autuação), §Glossário (lavratura, fato gerador); BLOCOS §Bloco 3.
 - **Relacionadas:** RN-CFE-13, RN-CFE-16
 
@@ -164,6 +166,7 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
 - **Exemplo:** Em Canaã dos Carajás e Curionópolis, mais de 99% do valor das autuações do recorte está sem ano. 81 das 87 linhas sem ano têm número de processo de 2006 a 2011 e seis têm número de 2026 (R$ 11,7 bi, 88% do valor sem ano) (calculado em 31/10/2026 sobre o arquivo da ANM; só agregados; a interpretação do número do processo é hipótese não confirmada pela ANM).
 - **Exceções:** RN-CFE-02 e RN-CFE-17 continuam valendo: autuação nunca se soma à arrecadada nem à recebida, e não é valor devido nem arrecadado. A contagem do recorte mudou de 176 (88 sem ano), em 25 e 27/10/2026, para 171 (87 sem ano), em 31/10/2026; a causa não foi investigada (hipótese: o arquivo da ANM foi atualizado). Só 7 dos 12 municípios têm autuação; o arquivo não traz código IBGE, só o nome do município.
 - **Exceção de 08/11/2026 (DECISÃO-MANTENEDOR):** a `obcefem_api` remove as autuações sem ano e não mostra a faixa "sem ano"; o mantenedor decidiu manter esse comportamento. Isso contraria a regra acima, que proíbe inferir o ano por outro campo, e o total de autuações da API deixa de incluir as sem ano.
+- **Exceção de 25/12/2026 (DECISÃO-MANTENEDOR):** o produto também não tem a faixa "sem ano": a autuação sem ano de publicação entra no ano do processo de cobrança (RN-CFE-14). Só ficam fora os processos sem ano válido (códigos 8888 e 9999), listados no relatório de qualidade. Verificado em 25/12/2026: as 176 autuações da RI têm ano no processo, e a `obcefem_api` mostra todas; das três linhas do país sem ano válido, nenhuma é da RI.
 - **Fonte:** DECISÃO-MANTENEDOR de 31/10/2026; VAL-15/10 §Matriz operacional, §Rodada adicional; DECISÃO-MANTENEDOR de 24/10/2026 (resposta à pergunta 6: deixar em aberto, agora superada).
 - **Relacionadas:** RN-CFE-13, RN-CFE-14, RN-CFE-17, RN-MOD-10
 
@@ -289,7 +292,7 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
 - **Exceção de 25/12/2026 (DECISÃO-MANTENEDOR), médias que a `obcefem_api` também mostra:**
   - **RI:** a média por município da RI sai nas mesmas quatro variantes e nos mesmos recortes; o total de municípios é 12. A média é conferida quando a soma do arquivo iguala a da CFEM arrecadada publicada, que é conferida por município e mês.
   - **Cota municipal estimada:** a RI, o Pará e o Brasil ganham também a média da cota do município produtor, pela lei do ano (`cfem_cota_municipal_media`) e pela regra atual em todos os anos (`cfem_cota_municipal_regra_atual_media`), com as versões acumuladas. É estimativa (RN-CFE-26), não o valor repassado.
-  - **Autuações:** a RI, o Pará e o Brasil terão também a média das autuações, publicada com a fonte das autuações (RN-CFE-13).
+  - **Autuações:** a RI, o Pará e o Brasil têm também a média anual das autuações (`cfem_autuada_media`), publicada com a fonte das autuações (RN-CFE-13), nas mesmas quatro variantes.
 - **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026, de 23/12/2026 e de 25/12/2026; `obcefem_api`, README §Filtros e `app/dominio.py`.
 - **Relacionadas:** RN-TER-09, RN-MOD-03, RN-MOD-17, RN-MOD-18, RN-VPU-07
 

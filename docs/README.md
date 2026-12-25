@@ -19,6 +19,7 @@ A documentação, em especial as regras de negócio, é a parte central do repos
 | Consultar somas, participação e ranking da CFEM na RI | [guias/agregacoes-cfem.md](guias/agregacoes-cfem.md) |
 | Rodar o pipeline da CFEM da coleta à API, com o Swagger | [guias/pipeline-cfem.md](guias/pipeline-cfem.md) |
 | Rodar o pipeline da CFEM recebida (distribuição da ANM) | [guias/pipeline-cfem-recebida.md](guias/pipeline-cfem-recebida.md) |
+| Rodar o pipeline das autuações da CFEM | [guias/pipeline-cfem-autuacoes.md](guias/pipeline-cfem-autuacoes.md) |
 | Rodar o pipeline da despesa por função do SICONFI | [guias/pipeline-siconfi.md](guias/pipeline-siconfi.md) |
 | Rodar o pipeline dos preços de ferro e cobre (Pink Sheet) | [guias/pipeline-pinksheet.md](guias/pipeline-pinksheet.md) |
 | Rodar o pipeline do PIB municipal (IBGE SIDRA) | [guias/pipeline-pib.md](guias/pipeline-pib.md) |
