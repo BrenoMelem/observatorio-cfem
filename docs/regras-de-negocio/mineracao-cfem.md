@@ -286,7 +286,11 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
   - **Indicadores (24/12/2026):** `cfem_arrecadada_media`, anual, e `cfem_arrecadada_media_acumulada`, de janeiro até o mês. As categorias são `com_registro`, `todos`, `com_registro_sem_foco` e `todos_sem_foco`, e cada observação leva o número de municípios usado (RN-MOD-17).
   - **Linhas sem município:** as linhas do arquivo sem código IBGE válido (R$ 7,6 milhões de 2008 a 2026, medidos em 24/12/2026) não entram na média, e a soma delas vai para o relatório de qualidade.
   - **Conferência no ano aberto:** não há tabela anual comparável, e a média sai com `conferencia` "sem referência".
-- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026 e de 23/12/2026; `obcefem_api`, README §Filtros e `app/dominio.py`.
+- **Exceção de 25/12/2026 (DECISÃO-MANTENEDOR), médias que a `obcefem_api` também mostra:**
+  - **RI:** a média por município da RI sai nas mesmas quatro variantes e nos mesmos recortes; o total de municípios é 12. A média é conferida quando a soma do arquivo iguala a da CFEM arrecadada publicada, que é conferida por município e mês.
+  - **Cota municipal estimada:** a RI, o Pará e o Brasil ganham também a média da cota do município produtor, pela lei do ano (`cfem_cota_municipal_media`) e pela regra atual em todos os anos (`cfem_cota_municipal_regra_atual_media`), com as versões acumuladas. É estimativa (RN-CFE-26), não o valor repassado.
+  - **Autuações:** a RI, o Pará e o Brasil terão também a média das autuações, publicada com a fonte das autuações (RN-CFE-13).
+- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026, de 23/12/2026 e de 25/12/2026; `obcefem_api`, README §Filtros e `app/dominio.py`.
 - **Relacionadas:** RN-TER-09, RN-MOD-03, RN-MOD-17, RN-MOD-18, RN-VPU-07
 
 ### RN-CFE-28: Substâncias agrupadas pelo nome sem o prefixo "MINÉRIO DE"
