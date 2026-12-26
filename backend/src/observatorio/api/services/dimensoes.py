@@ -239,7 +239,7 @@ def conferir_tamanho(linhas: int) -> None:
     """RN-ENT-03: recusa o recorte grande antes de montar a resposta."""
     if linhas > MAX_LINHAS:
         raise RespostaGrande(
-            f"O recorte tem {linhas} linhas e o limite é {MAX_LINHAS}: filtre por `indicador`, município ou ano"
+            f"O recorte tem {linhas} linhas e o limite é {MAX_LINHAS}: peça menos `indicador` por vez ou filtre por `categoria`"
         )
 
 
