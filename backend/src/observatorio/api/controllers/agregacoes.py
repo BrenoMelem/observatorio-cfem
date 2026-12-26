@@ -9,7 +9,7 @@ from fastapi.responses import Response
 
 from observatorio.api.controllers.comum import CACHE_CONTROL, etag_da_resposta, nao_mudou, texto_seguro
 from observatorio.api.dtos.agregacao import Agregado, RespostaAgregacao
-from observatorio.api.dtos.publicacao import Erro
+from observatorio.api.dtos.publicacao import Erro, ErroFiltro
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.agregacao import AGREGAVEIS, Base, Grupo, Recorte, agregar
 from observatorio.api.services.dimensoes import RespostaGrande, ler_pacote
@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/v1", tags=["agregacoes"])
 
 ERROS: dict[int | str, dict[str, object]] = {
     404: {"model": Erro, "description": "Indicador sem agregação."},
+    422: {"model": ErroFiltro, "description": "Filtro inválido ou recorte acima do limite de linhas."},
     503: {"model": Erro, "description": "Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03)."},
 }
 

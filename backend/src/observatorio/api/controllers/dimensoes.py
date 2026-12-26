@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.responses import Response
 
 from observatorio.api.controllers.comum import CACHE_CONTROL, etag_da_resposta, nao_mudou, texto_seguro
-from observatorio.api.dtos.publicacao import Erro, RespostaDimensao, StatusIndicador
+from observatorio.api.dtos.publicacao import Erro, ErroFiltro, RespostaDimensao, StatusIndicador
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.dimensoes import (
     DIMENSOES,
@@ -64,6 +64,7 @@ INDICADOR = Query(
 )
 ERROS: dict[int | str, dict[str, object]] = {
     404: {"model": Erro, "description": "Dimensão desconhecida."},
+    422: {"model": ErroFiltro, "description": "Filtro inválido ou recorte acima do limite de linhas."},
     503: {"model": Erro, "description": "Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03)."},
 }
 EXEMPLO_CSV = (
