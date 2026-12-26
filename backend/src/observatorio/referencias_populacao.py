@@ -82,7 +82,7 @@ def capturar(
             valores=valores,
         )
     corpo = buscar(pib_ibge.URL_BASE_PER_CAPITA)
-    per_capita, pib = pib_ibge.ler_base_per_capita(corpo, instante)
+    lida = pib_ibge.ler_base(corpo, instante)
     base = BasePib(
         url=pib_ibge.URL_BASE_PER_CAPITA,
         edicao=pib_ibge.EDICAO_PER_CAPITA,
@@ -91,9 +91,9 @@ def capturar(
         valores={
             str(ano): {
                 o.municipio_id: RazaoPib.model_validate(
-                    {"pib_mil_reais": pib[(o.municipio_id, ano)], "pib_per_capita": o.valor}
+                    {"pib_mil_reais": lida.pib[(o.municipio_id, ano)], "pib_per_capita": o.valor}
                 )
-                for o in per_capita
+                for o in lida.per_capita
                 if o.ano == ano and o.municipio_id is not None
             }
             for ano in populacao_ibge.AVISOS_CENSITARIA

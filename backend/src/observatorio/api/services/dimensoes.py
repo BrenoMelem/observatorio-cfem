@@ -45,6 +45,14 @@ POR_HABITANTE_IBGE = (
     "investimento_pago_por_habitante",
 )
 """Valores por habitante com a população do IBGE (RN-IND-12); os demais `_por_habitante` usam a da DCA."""
+IMPOSTOS = (
+    "impostos_proprios",
+    "iptu",
+    "issqn",
+    "cota_parte_fpm",
+    "percentual_impostos_na_receita_corrente",
+    "percentual_impostos_no_pib",
+)
 DIMENSOES = {
     "social": (
         "populacao_estimada",
@@ -71,8 +79,11 @@ DIMENSOES = {
         "preco_minerio_ferro_contrato",
         "preco_minerio_ferro_spot",
         "preco_cobre",
-        "pib_municipal",
+        "pib",
         "pib_per_capita",
+        "participacao_pib_para",
+        "participacao_pib_brasil",
+        "atividade_principal_vab",
         "pib_impostos_liquidos",
         "vab_total",
         "vab_agropecuaria",
@@ -120,6 +131,7 @@ DIMENSOES = {
         "investimento_pago",
         "percentual_investimento_na_despesa",
         *POR_HABITANTE_IBGE,
+        *IMPOSTOS,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -193,7 +205,9 @@ MOTIVOS = {
     **{
         indicador: "PIB dos Municípios do SIDRA sem publicação homologada nesta camada (RN-FNT-02)."
         for indicador in (
-            "pib_municipal",
+            "pib",
+            "participacao_pib_para",
+            "participacao_pib_brasil",
             "pib_impostos_liquidos",
             "vab_total",
             "vab_agropecuaria",
@@ -202,6 +216,10 @@ MOTIVOS = {
             "vab_administracao_publica",
         )
     },
+    **dict.fromkeys(IMPOSTOS, "Sai com a próxima coleta aprovada do SICONFI (RN-IND-14)."),
+    "percentual_impostos_no_pib": (
+        "Calculado na montagem do pacote: sai quando ele tem os impostos próprios do SICONFI e o PIB do IBGE (RN-IND-14)."
+    ),
     "pib_per_capita": "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada para o per capita.",
     **dict.fromkeys(
         ("populacao_estimada", "populacao_censitaria"),
@@ -212,7 +230,11 @@ MOTIVOS = {
         "Calculado na montagem do pacote; falta a publicação do valor de origem ou a da população do IBGE "
         "(RN-IND-12).",
     ),
+    "atividade_principal_vab": (
+        "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada das atividades (RN-FNT-02)."
+    ),
 }
+PIB_REGIONAL = frozenset({"pib", "participacao_pib_para", "participacao_pib_brasil"})
 RECEITAS_DCA = frozenset(
     {
         "receita_corrente_bruta",
@@ -236,6 +258,14 @@ LACUNAS = {
         (
             "Receita corrente, cota-parte do ICMS, divisão do ICMS e investimento: o ano corrente fica ausente até "
             "a DCA (RN-ENT-12)."
+        ),
+        (
+            "Impostos próprios, IPTU, ISSQN e FPM: o ano corrente fica ausente até a DCA; a proporção do PIB vai só "
+            "até o último ano com PIB municipal (RN-IND-14)."
+        ),
+        (
+            "Valor adicionado por setor e atividades de maior valor adicionado: o IBGE publicou 2022 e 2023 só com o "
+            "PIB e o PIB per capita; não há indústria extrativa em separado por município (RN-FNT-02)."
         ),
         (
             "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
@@ -580,7 +610,9 @@ def validar_manifesto_dimensao(dimensao: str, pacote: Pacote) -> None:
         and (id_ not in POSTERIORES_AO_MANIFESTO or pacote.por_indicador.get(id_))
     ]
     if faltantes:
-        raise PublicacaoInvalida(f"Manifesto de indicadores sem: {', '.join(faltantes)}")
+        # Só os primeiros: com a dimensão inteira faltando, a lista passaria do tamanho de uma mensagem de erro.
+        resto = f" e mais {len(faltantes) - 10}" if len(faltantes) > 10 else ""
+        raise PublicacaoInvalida(f"Manifesto de indicadores sem: {', '.join(faltantes[:10])}{resto}")
 
 
 def consultar(
@@ -627,20 +659,23 @@ def consultar(
     )
     notas = [
         (
-            "Somente observações conferidas com a fonte oficial; no ano ainda aberto saem como provisórias "
-            "(RN-CFE-06). Ausência não equivale a zero."
+            "Somente observações de lotes aprovados na validação; no ano ainda aberto saem como provisórias "
+            "(RN-CFE-06). Onde a conferência só informa, o resultado está no campo `conferencia` (RN-VPU-07). "
+            "Ausência não equivale a zero."
         )
     ]
     if any(o.indicador.startswith("despesa_funcao_") for o in todas):
         notas.append(
-            "Despesa por função: só o município, exercício e estágio que coincidem ao centavo com o RREO "
-            "(empenhada e liquidada) ou com a MSC (paga), declarações do próprio município (RN-FNT-04). "
+            "Despesa por função: tudo o que o município declarou na DCA (RN-FNT-04, 26/12/2026). A conferência com o "
+            "RREO (empenhada e liquidada) ou com a MSC (paga), outras declarações dele, só informa: veja o campo "
+            "`conferencia` (`conferido` quando coincide ao centavo em todas as linhas, `divergente`, `sem referência`). "
             "Funções, subfunções e o total estão na mesma série: filtre por `categoria` antes de somar."
         )
     if any(
         o.indicador.startswith(
             ("despesa_cfem_", "despesa_nao_cfem_", "despesa_total_", "receita_cfem_", "percentual_")
         )
+        and o.indicador not in IMPOSTOS
         for o in todas
     ):
         notas.append(
@@ -734,6 +769,23 @@ def consultar(
         notas.append(
             "População censitária: em 2022, a primeira apuração do Censo 2022; em 2023, a relação enviada ao TCU, com "
             "referência em 2022. Não são estimativas e não formam uma série com `populacao_estimada` (RN-MOD-13)."
+        )
+    if any(o.indicador in IMPOSTOS for o in todas):
+        notas.append(
+            "Impostos próprios (IPTU, ISSQN, ITBI e o imposto de renda retido na fonte), IPTU, ISSQN e FPM: DCA do "
+            "SICONFI, Anexo I-C, desde 2013, só anos encerrados (RN-IND-14). O IPTU e o ISSQN já estão nos impostos "
+            "próprios: não some. As proporções da receita corrente bruta e do PIB são calculadas pelo observatório. As "
+            "linhas da RI (`nivel_territorial` = `RI`) e do Pará (`estado`, `territorio_id` 15) são somas "
+            "dos municípios, ou razões delas, e não do governo do Estado; o `aviso` diz quantos faltaram. O filtro "
+            "de município as esconde."
+        )
+    if any(o.indicador in PIB_REGIONAL for o in todas):
+        notas.append(
+            "PIB (IBGE, RN-FNT-02, RN-IND-09): `pib` traz os municípios da RI e, com `nivel_territorial` = `estado` "
+            "(`territorio_id` 15) e `pais` (`territorio_id` 1), os totais do Pará e do Brasil: filtre pelo nível antes de "
+            "somar. `participacao_pib_para` e `participacao_pib_brasil` são a soma do PIB dos 12 municípios sobre o "
+            "PIB da base, no nível `RI`, ausentes no ano em que falte algum município. O filtro de município esconde os "
+            "totais e as participações."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

@@ -13,7 +13,7 @@ from functools import partial
 import polars as pl
 
 from observatorio.modelo.observacao import Observacao
-from observatorio.publicacao import por_habitante
+from observatorio.publicacao import impostos_no_pib, por_habitante
 
 Tabelas = Mapping[str, pl.DataFrame]
 """Indicador do pacote → as suas observações publicadas."""
@@ -40,7 +40,15 @@ POR_HABITANTE = tuple(
 )
 """RN-IND-12: um derivador por numerador, para a falta de uma fonte não derrubar os demais."""
 
-DERIVADORES: tuple[Derivador, ...] = (*POR_HABITANTE,)
+DERIVADORES: tuple[Derivador, ...] = (
+    Derivador(
+        nome="percentual_impostos_no_pib",
+        entradas=frozenset({impostos_no_pib.IMPOSTOS, impostos_no_pib.PIB}),
+        saidas=frozenset({impostos_no_pib.INDICADOR}),
+        calcular=impostos_no_pib.calcular,
+    ),
+    *POR_HABITANTE,
+)
 """Os cálculos da montagem, na ordem em que rodam. Um derivado não lê a saída de outro."""
 
 

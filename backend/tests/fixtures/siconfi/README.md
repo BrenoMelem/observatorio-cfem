@@ -9,8 +9,9 @@ Respostas da API pública do SICONFI (`https://apidatalake.tesouro.gov.br/ords/s
 | `msc.json` | `msc_orcamentaria?id_ente=1505635&an_referencia=2024&me_referencia=12&co_tipo_matriz=MSCC&classe_conta=6&id_tv=ending_balance` | 691 de 1.978 linhas (baixadas de novo em 28/11/2026; as 10 da conta 6.2.1.3.1.01, dedução para o FUNDEB, acrescentadas em 05/12/2026): contas 6.2.1.2 (receita realizada), 6.2.1.3.1.01 e 6.2.2.1.3.xx (despesa); só os campos que o produto lê, inclusive `fonte_recursos` e `natureza_receita` |
 | `dca-ic.json` | `dca?an_exercicio=2024&id_ente=1505635&no_anexo=DCA-Anexo I-C` | 87 de 99 linhas (28/11/2026): coluna Receitas Brutas Realizadas; em 05/12/2026, também a coluna Deduções - FUNDEB das receitas correntes e do ICMS |
 | `dca-id.json` | `dca?an_exercicio=2024&id_ente=1505635&no_anexo=DCA-Anexo I-D` | 15 de 133 linhas (05 e 06/12/2026): Despesas Correntes (3.0), Despesas de Capital (4.0) e Investimentos (4.4.00.00.00), todas as colunas |
-| `rreo-anexo01.json` | `rreo?...&no_anexo=RREO-Anexo 01&id_ente=1505635` (6º bimestre) | 17 de 263 linhas (05/12/2026): `ReceitasCorrentes`, `ReceitasCorrentesIntra` e `Investimentos` |
-| `rreo-anexo03.json` | `rreo?...&no_anexo=RREO-Anexo 03&id_ente=1505635` (6º bimestre) | 29 de 324 linhas (05/12/2026): receitas correntes (I), cota-parte do ICMS e outras receitas correntes |
+| `rreo-anexo01.json` | `rreo?...&no_anexo=RREO-Anexo 01&id_ente=1505635` (6º bimestre) | 20 de 263 linhas (05/12/2026): `ReceitasCorrentes`, `ReceitasCorrentesIntra` e `Investimentos`; em 26/12/2026, 3 linhas de `Impostos` |
+| `rreo-anexo03.json` | `rreo?...&no_anexo=RREO-Anexo 03&id_ente=1505635` (6º bimestre) | 37 de 324 linhas (05/12/2026): receitas correntes (I), cota-parte do ICMS e outras receitas correntes; em 26/12/2026, 8 linhas de IPTU, ISS, IRRF e cota-parte do FPM (total e previsão) |
+| `dca-ic-periodos.json` | `dca?...&no_anexo=DCA-Anexo I-C` (em 2013, `Anexo I-C`) | Outros municípios e anos: Canaã dos Carajás (`1502152`) de 2013, 2017, 2020, 2022 e 2023 e Parauapebas (`1505536`) de 2023, só as contas da receita corrente, dos impostos, do IPTU, do ISSQN e do FPM (26/12/2026, das respostas guardadas na Release `fonte-siconfi-2026-12-10-0314`) |
 | `extrato.json` | `extrato_entregas?id_ente=1505635&an_referencia=2024` | 4 de 39 entregas: DCA, RREO do 6º bimestre e MSC de dezembro |
 
 Em 28/11/2026 a receita de CFEM da MSC (fonte `1708`, R$ 10.027.214,86) coincidiu com a conta 1.7.1.2.51.0.0 da DCA I-C, e a empenhada total da MSC com a DCA I-E (R$ 130.725.615,10).
@@ -18,3 +19,5 @@ Em 28/11/2026 a receita de CFEM da MSC (fonte `1708`, R$ 10.027.214,86) coincidi
 Em 25/11/2026 a DCA de Piçarra 2024 coincidiu ao centavo com o RREO (empenhada e liquidada) e com a MSC (paga), nas sondas `scripts/sondas/siconfi_rreo_dca.py` e `scripts/sondas/siconfi_msc_dca_paga.py`.
 
 Em 05/12/2026 a receita corrente bruta (R$ 107.232.310,12), a líquida do FUNDEB (R$ 101.020.724,69), a cota-parte do ICMS (R$ 15.657.160,27) e o investimento pago (R$ 19.713.458,43) de Piçarra 2024 coincidiram ao centavo entre a DCA, o RREO (Anexos 3 e 1) e a MSC de dezembro (RN-ENT-12).
+
+Em 26/12/2026 os impostos próprios (R$ 3.207.814,07), o IPTU (R$ 93.696,16), o ISSQN (R$ 1.356.921,71) e a cota-parte do FPM (R$ 19.095.798,58) de Piçarra 2024 coincidiram ao centavo entre a DCA, o RREO (Anexos 1 e 3) e a MSC de dezembro (RN-IND-14).

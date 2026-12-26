@@ -79,7 +79,8 @@ class Observacao(BaseModel):
             "despesa por função, `12` (função), `12.361` (subfunção), `12.demais` (Demais Subfunções) ou "
             "`total`; na CFEM recebida, `produtor` ou `afetado`, que nunca se somam (RN-CFE-10, exceção de "
             "20/12/2026); na estimativa pela lei, o destino (`municipio`, `estado`, `afetados`, `uniao`) ou a "
-            "parcela da União (`uniao.anm`, `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`; RN-CFE-26). "
+            "parcela da União (`uniao.anm`, `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`; RN-CFE-26); em "
+            "`atividade_principal_vab`, a atividade econômica, com a posição (1 a 3) em `valor` (RN-FNT-02). "
             "Nulo nos indicadores sem categoria."
         ),
         examples=["12.361"],
@@ -104,7 +105,8 @@ class Observacao(BaseModel):
         description=(
             "Conferência com uma segunda declaração, quando ela só informa (RN-CFE-24, decisão de 05/12/2026): na "
             "CFEM declarada pelo município, `conferido` (MSC igual à DCA na tolerância), `divergente` ou "
-            "`sem referência`; nas médias, quantos membros não conferiam; na CFEM recebida, `sem referência` na "
+            "`sem referência`; na despesa por função, desde 26/12/2026, os mesmos três, contra o RREO ou a MSC, ao "
+            "centavo (RN-FNT-04); nas receitas e nos impostos da DCA, em até R$ 1 ou 0,5% (RN-ENT-12, RN-IND-14); nas médias, quantos membros não conferiam; na CFEM recebida, `sem referência` na "
             "categoria `afetado`, publicada sem referência externa (RN-VPU-07, 20/12/2026); na estimativa pela "
             "lei, a base do total do Pará contra a tabela da ANM por estado, em 1% (RN-CFE-26). Nulo nos indicadores "
             "e categorias em que a conferência é trava de publicação (RN-VPU-07)."

@@ -9,9 +9,9 @@ arrecadação aprovada, no mesmo pacote parcial.
 Uso: python -m observatorio.coleta siconfi [--somente-se-mudou] [--distribuicao-anm distribuicao.csv.gz]
          [--cache-brasil pasta-do-ciclo]
      python -m observatorio.coleta siconfi-brasil --cache-brasil pasta-do-ciclo [--prazo segundos]
-Baixa a despesa por função da DCA e as referências (RREO, MSC) da API do SICONFI e publica só o que
-coincide (RN-FNT-04), e a CFEM declarada pelo município (receita e despesa com e sem fonte CFEM, RN-CFE-24)
-conferida com a DCA. Com `--somente-se-mudou`, para antes da coleta se o extrato de entregas for igual
+Baixa a despesa por função da DCA e as referências (RREO, MSC) da API do SICONFI e publica tudo o que a DCA
+traz, com a marca da conferência (RN-FNT-04), as receitas e os impostos próprios (RN-ENT-12, RN-IND-14) e a CFEM
+declarada pelo município (receita e despesa com e sem fonte CFEM, RN-CFE-24), conferida com a DCA. Com `--somente-se-mudou`, para antes da coleta se o extrato de entregas for igual
 ao do relatório publicado (RN-TMP-02, exceção de 25/11/2026).
 
 Uso: python -m observatorio.coleta pinksheet [--somente-se-mudou]
@@ -20,9 +20,11 @@ e publica o que passa (RN-FNT-05). Com `--somente-se-mudou`, termina sem publica
 mesmo SHA-256 do relatório publicado (RN-TMP-02).
 
 Uso: python -m observatorio.coleta pib [--somente-se-mudou]
-Baixa o PIB, os impostos e o VAB dos 12 municípios do SIDRA (agregado 5938) e o PIB per capita oficial da base
-2010–2023. Confere as identidades contábeis do SIDRA (RN-FNT-02; exceção de RN-VPU-07 de 27/11/2026). Com
-`--somente-se-mudou`, só publica se as datas de modificação do SIDRA ou os hashes dos brutos mudaram (RN-TMP-02).
+Baixa o PIB, os impostos e o VAB dos 12 municípios e o PIB do Pará e do Brasil do SIDRA (agregado 5938), e o PIB per
+capita oficial e as três atividades de maior valor adicionado da base 2010–2023; calcula a participação da RI no PIB
+(RN-IND-09). Confere as identidades contábeis do SIDRA (RN-FNT-02; exceção de RN-VPU-07 de 27/11/2026). Com
+`--somente-se-mudou`, só publica se as datas de modificação do SIDRA, os hashes dos brutos ou a versão do tratamento
+mudaram (RN-TMP-02).
 
 Uso: python -m observatorio.coleta populacao [--referencias REF.json] [--somente-se-mudou]
 Baixa a população estimada (SIDRA 6579) e os denominadores de 2022 e 2023 (Censo 2022 e relação enviada ao TCU) e
@@ -85,6 +87,7 @@ INDICADORES_SICONFI = (
     | frozenset(siconfi_receitas.INDICADORES)
     | {siconfi_receitas.INDICADOR_PERCENTUAL_INVESTIMENTO}
     | frozenset(validacao_siconfi.INDICADORES_ICMS)
+    | {validacao_siconfi.INDICADOR_PERCENTUAL_IMPOSTOS}
 )
 
 
@@ -530,8 +533,9 @@ def executar_siconfi(
             somente_se_mudou
             and anterior is not None
             and anterior.get("entregas") == validacao_siconfi.resumo_entregas(entregas)
-            # Indicador novo da fonte (a CFEM declarada, 28/11/2026; as receitas da DCA, 05/12/2026) obriga a
-            # coletar mesmo sem entrega nova.
+            # Indicador novo da fonte (a CFEM declarada, 28/11/2026; as receitas da DCA, 05/12/2026; os impostos
+            # próprios, 26/12/2026, com a despesa por função no modo informativo) obriga a coletar mesmo sem
+            # entrega nova.
             and set(_lista(anterior.get("indicadores"))) >= INDICADORES_SICONFI
             and _mesma_distribuicao(anterior, distribuicao_anm)
             and _filtro(anterior, "cache_brasil") in (filtro_brasil, None if resumo_brasil else filtro_brasil)
@@ -714,7 +718,7 @@ def executar_pinksheet(
 def executar_pib(
     somente_se_mudou: bool = False, buscar: pib_ibge.Buscar = pib_ibge.buscar_http
 ) -> dict[str, object]:
-    """RN-FNT-02 e RN-VPU-06: coleta, confere e publica o PIB municipal; relatório sempre gravado."""
+    """RN-FNT-02, RN-IND-09 e RN-VPU-06: coleta, confere e publica o PIB e os derivados; relatório sempre gravado."""
     configuracao = config.carregar()
     qualidade = configuracao.dados_dir / "qualidade"
     qualidade.mkdir(parents=True, exist_ok=True)
@@ -728,7 +732,7 @@ def executar_pib(
         if somente_se_mudou and anterior is not None and all(anterior.get(k) == v for k, v in edicao.items()):
             relatorio.update(
                 situacao="sem_mudanca",
-                motivo="Datas de modificação do SIDRA e hashes dos dois brutos iguais aos publicados (RN-TMP-02)",
+                motivo="Datas do SIDRA, hashes dos dois brutos e versão do tratamento iguais aos publicados (RN-TMP-02)",
                 **edicao,
             )
         else:
@@ -742,6 +746,7 @@ def executar_pib(
                     configuracao.manifesto,
                     qualidade="qualidade-pib.json",
                     indicadores_da_fonte=frozenset(pib_ibge.INDICADORES),
+                    categoria_revisavel=frozenset({pib_ibge.INDICADOR_ATIVIDADE}),
                 )
                 relatorio["versao_pacote"] = versao
             else:

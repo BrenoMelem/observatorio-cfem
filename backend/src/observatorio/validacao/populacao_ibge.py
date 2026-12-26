@@ -1,6 +1,6 @@
 """Conferência da população por trava, com tolerância zero, e relatório do lote (RN-VPU-07, RN-VPU-02, RN-VPU-06).
 
-Decisão do mantenedor confirmada em 26/12/2026: só sai o ano da estimativa em que os 12 municípios são iguais aos da
+A população estimada está no modo trava da RN-VPU-07: só sai o ano da estimativa em que os 12 municípios são iguais aos da
 tabela oficial do IBGE (DOU ou TCU). O ano sem tabela capturada, incompleto ou divergente fica fora, com o motivo em
 `anos_fora`; se ele já estava publicado, a publicação para (RN-VPU-02) em vez de o ano sumir.
 

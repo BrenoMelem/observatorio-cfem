@@ -1,4 +1,8 @@
 {
+ "atividade_principal_vab": {
+  "linhas": 456,
+  "mensal": false
+ },
  "cfem_arrecadada": {
   "linhas": 1511,
   "mensal": true
@@ -63,6 +67,10 @@
   "linhas": 58,
   "mensal": false
  },
+ "cota_parte_fpm": {
+  "linhas": 144,
+  "mensal": false
+ },
  "cota_parte_icms": {
   "linhas": 144,
   "mensal": false
@@ -92,27 +100,27 @@
   "mensal": false
  },
  "despesa_funcao_empenhada": {
-  "linhas": 2405,
+  "linhas": 7547,
   "mensal": false
  },
  "despesa_funcao_empenhada_por_habitante": {
-  "linhas": 2405,
+  "linhas": 7547,
   "mensal": false
  },
  "despesa_funcao_liquidada": {
-  "linhas": 2484,
+  "linhas": 7523,
   "mensal": false
  },
  "despesa_funcao_liquidada_por_habitante": {
-  "linhas": 2484,
+  "linhas": 7523,
   "mensal": false
  },
  "despesa_funcao_paga": {
-  "linhas": 3094,
+  "linhas": 7504,
   "mensal": false
  },
  "despesa_funcao_paga_por_habitante": {
-  "linhas": 3094,
+  "linhas": 7504,
   "mensal": false
  },
  "despesa_nao_cfem_empenhada": {
@@ -163,6 +171,10 @@
   "linhas": 17061,
   "mensal": false
  },
+ "impostos_proprios": {
+  "linhas": 157,
+  "mensal": false
+ },
  "investimento_pago": {
   "linhas": 144,
   "mensal": false
@@ -171,8 +183,24 @@
   "linhas": 144,
   "mensal": false
  },
+ "iptu": {
+  "linhas": 138,
+  "mensal": false
+ },
+ "issqn": {
+  "linhas": 144,
+  "mensal": false
+ },
  "participacao_icms_na_ri": {
   "linhas": 144,
+  "mensal": false
+ },
+ "participacao_pib_brasil": {
+  "linhas": 14,
+  "mensal": false
+ },
+ "participacao_pib_para": {
+  "linhas": 14,
   "mensal": false
  },
  "participacao_ri_no_icms_pa": {
@@ -215,15 +243,23 @@
   "linhas": 99,
   "mensal": false
  },
+ "percentual_impostos_na_receita_corrente": {
+  "linhas": 170,
+  "mensal": false
+ },
+ "percentual_impostos_no_pib": {
+  "linhas": 135,
+  "mensal": false
+ },
  "percentual_investimento_na_despesa": {
   "linhas": 202,
   "mensal": false
  },
- "pib_impostos_liquidos": {
-  "linhas": 168,
+ "pib": {
+  "linhas": 196,
   "mensal": false
  },
- "pib_municipal": {
+ "pib_impostos_liquidos": {
   "linhas": 168,
   "mensal": false
  },

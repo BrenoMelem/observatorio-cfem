@@ -49,3 +49,14 @@ As linhas ausentes são de 2007 e 2010, anos sem população do IBGE.
 | Parauapebas | 2025 | 3.607,09 | 7.909,00 | 982,64 |
 
 Em Canaã dos Carajás a CFEM arrecadada por habitante cai de 47.490,99 em 2021 para 13.760,80 em 2022. Parte da queda vem do denominador, que passa de 39.103 (estimativa) para 77.079 pessoas (Censo): é a quebra que o `aviso` marca.
+
+## Junção com o PIB regional e as finanças do SICONFI (26/12/2026)
+
+Medido depois de juntar as três frentes (PRs #121, #122 e #123), num pacote montado localmente com os parciais reais: `fonte-cfem-2026-12-24-1532`, `fonte-pinksheet-2026-12-08-0130`, os parciais do PIB, do SICONFI e da população publicados pelos testes de workflow desta data e a coleta local da CFEM recebida.
+
+- **Pacote:** 70 indicadores; os sete derivados foram calculados. Um recálculo à parte de 22.839 valores (despesa e investimento por habitante e impostos sobre o PIB) não achou diferença.
+- **Despesa por função por habitante**, com a despesa em modo informativo (RN-FNT-04): 7.547 linhas na empenhada, 7.523 na liquidada e 7.504 na paga, com 144 municípios e anos em cada estágio. Substituem os números da tabela acima.
+- **Impostos sobre o PIB do Pará** (RN-IND-14), que dependia do PIB do Estado: 1,63% em 2022 e 1,78% em 2023.
+- **Linhas por dimensão, sem filtro:** 22.862 na social e 22.574 na ambiental e na institucional, de um teto de 25.000. A econômica tem 387.830 e exige `indicador`.
+- **Fora desse pacote:** autuações, CFEM detalhada, médias da CFEM e estimativa pela lei, sem parcial em produção.
+- **Limpeza:** as Releases `teste-*` das três frentes, as suas tags e as branches `teste/*` foram apagadas com autorização do mantenedor. As demais Releases, a Latest e as issues abertas são as de antes dos testes.
