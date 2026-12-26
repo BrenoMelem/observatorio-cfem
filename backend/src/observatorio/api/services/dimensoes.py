@@ -459,7 +459,7 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
             limitacoes="O pacote publicado é anterior à inclusão desta série.",
         )
     definicao = pacote.definicoes[id_]
-    edicoes = [o.edicao_fonte for o in pacote.por_indicador.get(id_, []) if o.edicao_fonte]
+    edicoes = {o.edicao_fonte for o in pacote.por_indicador.get(id_, []) if o.edicao_fonte}
     return Metadados(
         fonte=str(definicao["fonte"]),
         metodo=str(definicao["metodo"]),
@@ -470,7 +470,9 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
 
 def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
     originais = pacote.por_indicador.get(id_, [])
-    datas = [o.atualizado_em for o in originais if o.atualizado_em]
+    # Conjunto: milhares de linhas repetem poucas datas, e interpretar cada linha levava 1,1 s no status geral.
+    # Em ordem, para que o desempate entre datas iguais escritas de formas diferentes não varie.
+    datas = sorted({o.atualizado_em for o in originais if o.atualizado_em})
     try:
         atualizado_em = max(datas, key=_chave_data, default=None)
     except ValueError as erro:
