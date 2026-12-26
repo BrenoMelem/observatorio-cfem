@@ -139,7 +139,7 @@ RN-IND-14, decisão de 26/12/2026. Usa a DCA I-C, o RREO e a MSC que a coleta j�
 | `percentual_impostos_no_pib` | Impostos ÷ PIB do mesmo ano: município, RI e, com o PIB do Pará publicado, o Estado | `publicacao/impostos_no_pib.py`, na montagem do pacote |
 
 - **Conferência:** informativa, como a das receitas: RREO Anexo 1 (impostos) ou Anexo 3 (os outros) e, sem RREO, de 2019 em diante, a MSC de dezembro.
-- **PIB:** o cálculo usa `pib` e, no pacote que ainda não o tem, `pib_municipal`. Com os dois, vale `pib`. O caminho por `pib_municipal` sai quando a troca de RN-MOD-03 estiver publicada. O PIB está em mil reais; unidade diferente reprova a montagem.
+- **PIB:** o cálculo usa `pib`; um parcial do IBGE anterior à troca de nome já entra na montagem como `pib`. O PIB está em mil reais; unidade diferente reprova a montagem.
 - **RI e Pará:** razão das somas, com o `aviso` de quem falta. O Estado só tem o percentual do PIB no ano em que todos os municípios do Pará têm DCA.
 - **Relatório:** `receitas.percentual_impostos`, por ano: `municipios_ri`, `ri_sem_valor`, `municipios_pa` e `pa_sem_valor`. O do PIB fica em `qualidade-derivados.json`, do pacote montado.
 

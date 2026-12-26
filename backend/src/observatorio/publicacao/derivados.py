@@ -8,7 +8,6 @@ observações no modelo comum. Se falta o parcial de uma delas, o indicador não
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from functools import partial
 
 import polars as pl
 
@@ -27,24 +26,14 @@ class Derivador:
     entradas: frozenset[str]
     saidas: frozenset[str]
     calcular: Callable[[Tabelas], list[Observacao]]
-    dispensado_por: frozenset[str] = frozenset()
-    """Indicadores que, presentes no pacote, tornam este cálculo desnecessário (uma entrada substituída por outra)."""
 
 
 DERIVADORES: tuple[Derivador, ...] = (
     Derivador(
         nome="percentual_impostos_no_pib",
-        entradas=frozenset({impostos_no_pib.IMPOSTOS, "pib"}),
+        entradas=frozenset({impostos_no_pib.IMPOSTOS, impostos_no_pib.PIB}),
         saidas=frozenset({impostos_no_pib.INDICADOR}),
-        calcular=partial(impostos_no_pib.calcular, "pib"),
-    ),
-    # Sai quando o `pib` (RN-MOD-03, 15/12/2026) tiver substituído o `pib_municipal` nos pacotes publicados.
-    Derivador(
-        nome="percentual_impostos_no_pib_pelo_pib_municipal",
-        entradas=frozenset({impostos_no_pib.IMPOSTOS, "pib_municipal"}),
-        saidas=frozenset({impostos_no_pib.INDICADOR}),
-        calcular=partial(impostos_no_pib.calcular, "pib_municipal"),
-        dispensado_por=frozenset({"pib"}),
+        calcular=impostos_no_pib.calcular,
     ),
 )
 """Os cálculos da montagem, na ordem em que rodam. Um derivado não lê a saída de outro."""
@@ -58,9 +47,6 @@ def derivar(
     relatorio: dict[str, object] = {}
     publicados = set(tabelas)
     for derivador in derivadores:
-        if substitutas := sorted(derivador.dispensado_por & tabelas.keys()):
-            relatorio[derivador.nome] = {"situacao": "dispensado", "por": substitutas}
-            continue
         if faltam := sorted(derivador.entradas - tabelas.keys()):
             relatorio[derivador.nome] = {"situacao": "sem_entrada", "faltam": faltam}
             continue

@@ -184,8 +184,8 @@ def test_ri_e_para_sao_razao_das_somas_com_aviso(tmp_path: Path) -> None:
     assert not any(o.nivel_territorial == "estado" for o in sem_uf)
 
 
-def _pib(codigo: str | None, valor: str, indicador: str = "pib", **campos: Any) -> Observacao:
-    return _obs(indicador, codigo, valor, **({"unidade": "BRL mil nominal", "edicao_fonte": "2023"} | campos))
+def _pib(codigo: str | None, valor: str, **campos: Any) -> Observacao:
+    return _obs("pib", codigo, valor, **({"unidade": "BRL mil nominal", "edicao_fonte": "2023"} | campos))
 
 
 def _tabelas(*observacoes: Observacao) -> dict[str, pl.DataFrame]:
@@ -202,10 +202,9 @@ IMPOSTOS_2023 = (
 PIB_2023 = {CANAA: "16621560", PARAUAPEBAS: "26421067"}
 
 
-@pytest.mark.parametrize("indicador", ["pib", "pib_municipal"])
-def test_percentual_do_pib_com_pib_ou_pib_municipal(indicador: str) -> None:
+def test_percentual_do_pib() -> None:
     """RN-IND-14: o PIB está em mil reais e o imposto em reais; 1,39% em Canaã e 1,51% em Parauapebas (2023)."""
-    tabelas = _tabelas(*IMPOSTOS_2023, *(_pib(c, v, indicador) for c, v in PIB_2023.items()))
+    tabelas = _tabelas(*IMPOSTOS_2023, *(_pib(c, v) for c, v in PIB_2023.items()))
     observacoes, relatorio = derivar(tabelas, DERIVADORES)
     saida = [o for o in observacoes if o.indicador == impostos_no_pib.INDICADOR]
     por_municipio = {o.municipio_id: o for o in saida if o.nivel_territorial == "município"}
@@ -219,18 +218,6 @@ def test_percentual_do_pib_com_pib_ou_pib_municipal(indicador: str) -> None:
     assert str(relatorio).count("'calculado'") == 1
 
 
-def test_com_os_dois_pibs_vale_o_pib() -> None:
-    """RN-MOD-03 (15/12/2026): `pib` substitui `pib_municipal`; os dois no pacote não repetem o indicador."""
-    tabelas = _tabelas(*IMPOSTOS_2023, _pib(CANAA, "16621560"), _pib(CANAA, "1", "pib_municipal"))
-    observacoes, relatorio = derivar(tabelas, DERIVADORES)
-    canaa = [o for o in observacoes if o.indicador == impostos_no_pib.INDICADOR and o.municipio_id == CANAA]
-    assert [o.valor for o in canaa] == [Decimal("1.39")]
-    assert relatorio["percentual_impostos_no_pib_pelo_pib_municipal"] == {
-        "situacao": "dispensado",
-        "por": ["pib"],
-    }
-
-
 def test_para_so_com_todos_os_municipios() -> None:
     """RN-IND-14: com município sem DCA, a soma dos impostos sobre o PIB do Estado inteiro sairia menor."""
     completo = _obs(receitas.INDICADOR_IMPOSTOS, None, "4522276003.32")
@@ -242,7 +229,7 @@ def test_para_so_com_todos_os_municipios() -> None:
         aviso="3 município(s) do Pará sem DCA no ano",
     )
     tabelas = _tabelas(completo, faltando, _pib(None, "250000000"), _pib(None, "260000000", ano=2024))
-    saida = impostos_no_pib.calcular("pib", tabelas)
+    saida = impostos_no_pib.calcular(tabelas)
     assert [(o.ano, o.nivel_territorial, o.valor) for o in saida] == [(2023, "estado", Decimal("1.81"))]
 
 
@@ -250,8 +237,8 @@ def test_pib_em_unidade_errada_ou_zero() -> None:
     """RN-IND-14: unidade trocada reprova; sem PIB do ano, ou com PIB zero, não há razão (RN-MOD-10)."""
     em_reais = _tabelas(IMPOSTOS_2023[0], _pib(CANAA, "16621560000", unidade="BRL nominal"))
     with pytest.raises(ValueError, match="RN-IND-14"):
-        impostos_no_pib.calcular("pib", em_reais)
+        impostos_no_pib.calcular(em_reais)
     outro_ano = _tabelas(IMPOSTOS_2023[0], _pib(CANAA, "16621560", ano=2022))
-    assert impostos_no_pib.calcular("pib", outro_ano) == []
+    assert impostos_no_pib.calcular(outro_ano) == []
     zero = _tabelas(IMPOSTOS_2023[0], _pib(CANAA, "0", natureza_valor="zero real"))
-    assert impostos_no_pib.calcular("pib", zero) == []
+    assert impostos_no_pib.calcular(zero) == []

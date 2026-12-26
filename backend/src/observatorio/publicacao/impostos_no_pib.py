@@ -1,9 +1,7 @@
 """Impostos próprios como proporção do PIB, calculados na montagem (RN-IND-14, RN-MOD-17, RN-MOD-18).
 
 Cruza o SICONFI (`impostos_proprios`, em reais) com o IBGE (PIB a preços correntes, em mil reais), sempre no mesmo ano.
-O PIB vem do indicador `pib`, que substitui `pib_municipal` (RN-MOD-03, decisão de 15/12/2026). Enquanto o pacote
-não o tiver, o segundo derivador usa `pib_municipal`; quando os dois existem, só o `pib` vale. O derivador de
-`pib_municipal` sai do código quando a troca estiver publicada.
+Um parcial do IBGE anterior à troca de nome chega aqui já como `pib` (`RENOMEADOS`, RN-FNT-02).
 """
 
 import re
@@ -19,6 +17,7 @@ from observatorio.modelo.territorios import MUNICIPIOS
 
 INDICADOR = "percentual_impostos_no_pib"
 IMPOSTOS = "impostos_proprios"
+PIB = "pib"
 UNIDADE_PIB = "BRL mil nominal"
 MIL = Decimal(1000)
 CENTESIMO = Decimal("0.01")
@@ -77,7 +76,7 @@ def _data(edicao: str) -> str:
     return edicao.rsplit(" ", 1)[-1]
 
 
-def calcular(indicador_pib: str, tabelas: Tabelas) -> list[Observacao]:
+def calcular(tabelas: Tabelas) -> list[Observacao]:
     """RN-IND-14: o percentual de cada município, da RI e, se a fonte tiver o PIB do Pará, do Estado.
 
     RI: razão das somas dos municípios que têm imposto e PIB no ano, com o aviso de quantos são. Pará: a soma dos
@@ -85,7 +84,7 @@ def calcular(indicador_pib: str, tabelas: Tabelas) -> list[Observacao]:
     faltam, e a razão sairia menor do que é.
     """
     impostos = _linhas(tabelas, IMPOSTOS, "BRL nominal")
-    pibs = _linhas(tabelas, indicador_pib, UNIDADE_PIB)
+    pibs = _linhas(tabelas, PIB, UNIDADE_PIB)
     pib_municipio = {(x["municipio_id"], x["ano"]): x for x in pibs if x["nivel_territorial"] == "município"}
     pib_para = {
         x["ano"]: x for x in pibs if x["nivel_territorial"] == "estado" and x["territorio_id"] == PARA
