@@ -113,7 +113,7 @@ def test_manifesto_incompleto_nao_responde_304(
 ) -> None:
     """RN-VPU-03: mesmo com hashes válidos, a falta de indicador no manifesto da dimensão dá 503."""
     definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
-    del definicoes["pib_municipal"]
+    del definicoes["pib"]
     incompleto = tmp_path / "indicadores.json"
     incompleto.write_text(json.dumps(definicoes, ensure_ascii=False), encoding="utf-8")
     destino = tmp_path / "publicado"
@@ -124,7 +124,7 @@ def test_manifesto_incompleto_nao_responde_304(
     resposta = cliente.get(rota, headers={"If-None-Match": "*"})
 
     assert resposta.status_code == 503
-    assert "pib_municipal" in resposta.json()["detail"]
+    assert resposta.json()["detail"].endswith("sem: pib")
 
 
 def test_erro_de_filtro_continua_antes_do_etag(pasta: Path) -> None:

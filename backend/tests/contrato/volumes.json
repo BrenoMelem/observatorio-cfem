@@ -1,4 +1,8 @@
 {
+ "atividade_principal_vab": {
+  "linhas": 456,
+  "mensal": false
+ },
  "cfem_arrecadada": {
   "linhas": 1511,
   "mensal": true
@@ -151,6 +155,14 @@
   "linhas": 144,
   "mensal": false
  },
+ "participacao_pib_brasil": {
+  "linhas": 14,
+  "mensal": false
+ },
+ "participacao_pib_para": {
+  "linhas": 14,
+  "mensal": false
+ },
  "participacao_ri_no_icms_pa": {
   "linhas": 13,
   "mensal": false
@@ -195,11 +207,11 @@
   "linhas": 202,
   "mensal": false
  },
- "pib_impostos_liquidos": {
-  "linhas": 168,
+ "pib": {
+  "linhas": 196,
   "mensal": false
  },
- "pib_municipal": {
+ "pib_impostos_liquidos": {
   "linhas": 168,
   "mensal": false
  },

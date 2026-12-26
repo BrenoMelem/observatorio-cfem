@@ -55,12 +55,12 @@ CATEGORIA = Query(
 INDICADOR = Query(
     None,
     description=(
-        "Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`). "
+        "Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`). "
         "Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03). "
         "Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000 linhas "
         "por resposta; acima dele, a consulta responde 422."
     ),
-    examples=[["cfem_arrecadada", "pib_municipal"]],
+    examples=[["cfem_arrecadada", "pib"]],
 )
 ERROS: dict[int | str, dict[str, object]] = {
     404: {"model": Erro, "description": "Dimensão desconhecida."},
