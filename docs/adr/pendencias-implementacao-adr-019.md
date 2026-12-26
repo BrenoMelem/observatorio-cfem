@@ -35,6 +35,8 @@ Sem elas, o front-end não cumpre RN-ENT-01 e RN-ENT-05. Item: PB-01, subtarefa 
 
 Em 15/12/2026, F22 segue parcial. O [registro da retomada econômica](../registros/retomada-economica-2026-12-15.md#cobertura-do-painel-econômico) mapeia os gráficos para as séries publicadas e documenta as dependências dos dados por habitante e dos gráficos que ainda usam o protótipo.
 
+**Guia de 26/12/2026.** A consulta de cada gráfico do portal (F22, F26 e F27) e das páginas da CFEM (F28), com o que ainda falta na API, está em [consumo-da-api-pelo-frontend.md](../guias/consumo-da-api-pelo-frontend.md).
+
 **Revisão de 09/12/2026:** dois problemas de apresentação, apontados pelo mantenedor, valem para todos os gráficos ligados à API. F23 contraria RN-CFE-06 na forma de mostrar o dado; F24 é de linguagem.
 
 | # | Pendência | O que está no código | Pronto quando | Regras |
