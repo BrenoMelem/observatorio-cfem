@@ -47,6 +47,8 @@ Na branch temporária `teste/pib-regional`, com Releases de prefixo `teste-`:
 
 A limpeza ficou pendente ao fim desta execução: as Releases `teste-fonte-pib-2026-12-26-1712` e `teste-pacote-2026-12-26-1712`, com as suas tags, e a branch remota `teste/pib-regional`. Nenhuma delas é a Latest, e as coletas da `main` não as leem.
 
+Mais tarde, em 26/12/2026, com autorização do mantenedor, as duas Releases, as suas tags e a branch remota foram apagadas. Conferido depois: a lista de Releases, a Latest (`anm-2026-12-24-1529`) e as issues abertas são as de antes do teste.
+
 ## Achado
 
 Guamaré (RN) tem PIB negativo na base em 2012 (-19.046,434 mil reais). O número entra na soma do Brasil; a exigência de valor positivo vale só para os 12 municípios.
