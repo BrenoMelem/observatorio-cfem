@@ -225,6 +225,23 @@ LACUNAS = {
 }
 
 
+MAX_LINHAS = 25_000
+"""Teto de linhas por resposta (decisão do mantenedor de 26/12/2026): a dimensão econômica inteira dava 1,1 GiB de CSV
+e levava a API a 4,9 GiB de memória. Cada indicador cabe inteiro, e o CSV aberto continua completo (RN-ENT-03)."""
+
+
+class RespostaGrande(Exception):
+    """O recorte passa de `MAX_LINHAS`; a mensagem diz como reduzi-lo."""
+
+
+def conferir_tamanho(linhas: int) -> None:
+    """RN-ENT-03: recusa o recorte grande antes de montar a resposta."""
+    if linhas > MAX_LINHAS:
+        raise RespostaGrande(
+            f"O recorte tem {linhas} linhas e o limite é {MAX_LINHAS}: filtre por `indicador`, município ou ano"
+        )
+
+
 @dataclass(frozen=True)
 class Pacote:
     """O pacote publicado lido uma vez por requisição, para não misturar versões se ele for trocado no meio."""
@@ -506,7 +523,8 @@ def consultar(
     """RN-MOD-19: consulta a dimensão e oculta séries globais sob filtro municipal.
 
     RN-ENT-03: `indicadores` restringe a resposta (observações, status e metadados) a indicadores da dimensão,
-    para o consumidor não baixar a dimensão inteira; indicador de fora da dimensão é erro (`ValueError`).
+    para o consumidor não baixar a dimensão inteira; indicador de fora da dimensão é erro (`ValueError`), e recorte
+    acima de `MAX_LINHAS`, `RespostaGrande`.
     `pacote`: o já lido na mesma requisição, para não conferir os hashes duas vezes.
     """
     fora = sorted(set(indicadores or ()) - set(DIMENSOES[dimensao]))
@@ -527,6 +545,12 @@ def consultar(
         and (ano_fim is None or o.ano <= ano_fim)
         and (categoria is None or o.categoria == categoria)
     ]
+    # No anual, as séries mensais ainda encolhem: aqui contam só as linhas que passam como estão.
+    conferir_tamanho(
+        len(linhas)
+        if periodicidade == "mensal"
+        else sum(1 for o in linhas if o.mes is None or o.indicador not in MENSAIS)
+    )
     notas = [
         (
             "Somente observações conferidas com a fonte oficial; no ano ainda aberto saem como provisórias "
@@ -626,6 +650,7 @@ def consultar(
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)
         notas.extend(avisos)
+        conferir_tamanho(len(linhas))
     lacunas = LACUNAS[dimensao].copy()
     if "pib_per_capita" in permitidos and "pib_per_capita" not in pacote.definicoes:
         lacunas.append("PIB per capita: o pacote publicado é anterior à inclusão desta série.")

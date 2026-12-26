@@ -14,6 +14,7 @@ from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.dimensoes import (
     DIMENSOES,
     Pacote,
+    RespostaGrande,
     consultar,
     ler_pacote,
     status_geral,
@@ -56,7 +57,8 @@ INDICADOR = Query(
     description=(
         "Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`). "
         "Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03). "
-        "Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão."
+        "Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000 linhas "
+        "por resposta; acima dele, a consulta responde 422."
     ),
     examples=[["cfem_arrecadada", "pib_municipal"]],
 )
@@ -125,6 +127,8 @@ def _consultar(
         )
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
+    except RespostaGrande as erro:
+        raise HTTPException(422, detail=str(erro)) from erro
 
 
 @router.get(
@@ -237,7 +241,7 @@ def dimensao(
 
     Indicador sem publicação aparece em `status` com o motivo, sem observação inventada; temas ainda sem
     indicador aparecem em `lacunas`. Filtro inválido (`municipio_id` sem 7 dígitos, `ano_inicio` maior que
-    `ano_fim`) responde 422.
+    `ano_fim`) responde 422, e também o recorte com mais de 25.000 linhas: filtre por `indicador`.
 
     A resposta traz `ETag`; com o mesmo valor em `If-None-Match`, a API responde 304, sem corpo.
     """

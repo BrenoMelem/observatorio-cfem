@@ -20,6 +20,7 @@ from observatorio.api.services.dimensoes import (
     ESTIMADAS,
     MESES_AUSENTES_NO_ARQUIVO,
     Pacote,
+    conferir_tamanho,
     status_indicador,
 )
 from observatorio.modelo.territorios import MUNICIPIOS
@@ -339,6 +340,7 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
             key=lambda a: (-a.valor, a.municipio_id or "", a.substancia or "", a.titular_id or ""),
         )
         dados.extend(itens[: recorte.limite])
+    conferir_tamanho(len(dados))
     categorias = sorted({c for _, c in cobertura.da_ri}, key=lambda c: c or "")
     return RespostaAgregacao(
         filtros={
