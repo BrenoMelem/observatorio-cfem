@@ -16,6 +16,7 @@ Cada fonte do produto é coletada pela linha de comando `observatorio.coleta` nu
 | SICONFI: despesa por função, CFEM declarada (RN-CFE-24), receita corrente, cota-parte do ICMS e investimento (RN-ENT-12); médias do Brasil em `coletar-siconfi-brasil.yml` | `coletar-siconfi.yml` | [pipeline-siconfi.md](docs/guias/pipeline-siconfi.md) |
 | Preços de ferro e cobre (Pink Sheet do World Bank) | `coletar-pinksheet.yml` | [pipeline-pinksheet.md](docs/guias/pipeline-pinksheet.md) |
 | PIB municipal (IBGE, SIDRA 5938) | `coletar-pib.yml` | [pipeline-pib.md](docs/guias/pipeline-pib.md) |
+| População do IBGE (`populacao_estimada`, SIDRA 6579, e `populacao_censitaria`, 2022 e 2023; RN-FNT-01), base dos valores por habitante calculados na montagem (RN-IND-12); referências capturadas à mão com `observatorio.referencias_populacao` | `coletar-populacao.yml` | [pipeline-populacao.md](docs/guias/pipeline-populacao.md) |
 
 O idioma do projeto é o português do Brasil. Use datas absolutas (por exemplo, 30/10/2026), nunca "ontem" ou "semana passada".
 

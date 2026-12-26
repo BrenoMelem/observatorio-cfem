@@ -23,6 +23,7 @@ A documentação, em especial as regras de negócio, é a parte central do repos
 | Rodar o pipeline da despesa por função do SICONFI | [guias/pipeline-siconfi.md](guias/pipeline-siconfi.md) |
 | Rodar o pipeline dos preços de ferro e cobre (Pink Sheet) | [guias/pipeline-pinksheet.md](guias/pipeline-pinksheet.md) |
 | Rodar o pipeline do PIB municipal (IBGE SIDRA) | [guias/pipeline-pib.md](guias/pipeline-pib.md) |
+| Rodar o pipeline da população do IBGE e dos valores por habitante | [guias/pipeline-populacao.md](guias/pipeline-populacao.md) |
 | Ver o contrato da API do produto (para o front) | [api/openapi-producao.yaml](api/openapi-producao.yaml) |
 | Rodar o front-end e ver o que falta nele | [../frontend/README.md](../frontend/README.md) e [adr/pendencias-implementacao-adr-019.md](adr/pendencias-implementacao-adr-019.md) |
 | Ver o plano para a lentidão da API e o diagnóstico de 09/12/2026 | [adr/plano-desempenho-api.md](adr/plano-desempenho-api.md) e [registros/desempenho-api-2026-12-09.md](registros/desempenho-api-2026-12-09.md) |
