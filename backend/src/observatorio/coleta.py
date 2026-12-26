@@ -24,6 +24,11 @@ Baixa o PIB, os impostos e o VAB dos 12 municípios do SIDRA (agregado 5938) e o
 2010–2023. Confere as identidades contábeis do SIDRA (RN-FNT-02; exceção de RN-VPU-07 de 27/11/2026). Com
 `--somente-se-mudou`, só publica se as datas de modificação do SIDRA ou os hashes dos brutos mudaram (RN-TMP-02).
 
+Uso: python -m observatorio.coleta populacao [--referencias REF.json] [--somente-se-mudou]
+Baixa a população estimada (SIDRA 6579) e os denominadores de 2022 e 2023 (Censo 2022 e relação enviada ao TCU) e
+publica só os anos iguais à tabela oficial do IBGE (RN-FNT-01, RN-VPU-07), capturada por
+`observatorio.referencias_populacao`.
+
 Uso: python -m observatorio.coleta cfem-autuacoes --arquivo autuacao.csv.gz [--origem URL] [--somente-se-mudou]
 Lê as autuações da CFEM (RN-CFE-13), sem referência externa, e publica os eventos, a série anual e as médias.
 
@@ -53,6 +58,7 @@ from observatorio.fontes import (
     cfem_recebida,
     pib_ibge,
     pink_sheet,
+    populacao_ibge,
     siconfi,
     siconfi_brasil,
     siconfi_cfem,
@@ -61,12 +67,14 @@ from observatorio.fontes import (
 from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo
 from observatorio.fontes.referencia_anm import extrair_estado, ler_captura
 from observatorio.modelo.pacote import DescricaoPacote
+from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
 from observatorio.publicacao.montagem import montar
 from observatorio.publicacao.pacote import publicar
 from observatorio.validacao import cfem_autuacoes, cfem_detalhe, cfem_estimada, cfem_medias
 from observatorio.validacao import cfem_recebida as validacao_recebida
 from observatorio.validacao import pib_ibge as validacao_pib
 from observatorio.validacao import pink_sheet as validacao_pink_sheet
+from observatorio.validacao import populacao_ibge as validacao_populacao
 from observatorio.validacao import siconfi as validacao_siconfi
 from observatorio.validacao.cfem import Referencia, ReferenciaNacional, validar
 
@@ -757,6 +765,67 @@ def executar_pib(
     }
 
 
+REFERENCIA_POPULACAO = Path("data/referencia-populacao-ibge.json")
+
+
+def executar_populacao(
+    referencias: Path = REFERENCIA_POPULACAO,
+    somente_se_mudou: bool = False,
+    buscar: pib_ibge.Buscar = pib_ibge.buscar_http,
+) -> dict[str, object]:
+    """RN-FNT-01, RN-VPU-06/07: coleta, confere com a tabela oficial e publica a população; relatório sempre gravado."""
+    configuracao = config.carregar()
+    qualidade = configuracao.dados_dir / "qualidade"
+    qualidade.mkdir(parents=True, exist_ok=True)
+    execucao = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex[:8]
+    relatorio: dict[str, object] = {"execucao": execucao, "situacao": "reprovado"}
+    pasta_bruta = configuracao.dados_dir / "bruto" / "populacao" / execucao
+    try:
+        corpo = referencias.read_bytes()
+        oficiais = ReferenciaPopulacao.model_validate_json(corpo)
+        anterior = _relatorio_publicado(configuracao.publicado_dir, "qualidade-populacao.json")
+        lote = populacao_ibge.coletar(pasta_bruta, buscar)
+        edicao = validacao_populacao.resumo_edicao(lote, hashlib.sha256(corpo).hexdigest())
+        if somente_se_mudou and anterior is not None and all(anterior.get(k) == v for k, v in edicao.items()):
+            relatorio.update(
+                situacao="sem_mudanca",
+                motivo="Datas do SIDRA, brutos e referências iguais aos publicados (RN-TMP-02)",
+                **edicao,
+            )
+        else:
+            resultado = validacao_populacao.validar(lote, oficiais)
+            relatorio.update(resultado.relatorio)
+            relatorio.update(edicao)
+            relatorio["bruto"] = str(pasta_bruta)
+            if resultado.aprovado:
+                relatorio["versao_pacote"] = publicar(
+                    replace(resultado, relatorio=resultado.relatorio | edicao),
+                    configuracao.publicado_dir,
+                    configuracao.manifesto,
+                    qualidade="qualidade-populacao.json",
+                    indicadores_da_fonte=frozenset(populacao_ibge.INDICADORES),
+                )
+            else:
+                relatorio["pendencia"] = "Revisar erros; publicação anterior preservada (RN-VPU-03)"
+    except (OSError, ValueError) as erro:
+        relatorio.update(
+            situacao="reprovado",
+            erros=[str(erro)],
+            pendencia="Coleta falhou; publicação anterior preservada (RN-VPU-03)",
+        )
+    finally:
+        caminho_relatorio = qualidade / f"populacao-{execucao}.json"
+        caminho_relatorio.write_text(json.dumps(relatorio, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "situacao": relatorio["situacao"],
+        "relatorio": str(caminho_relatorio),
+        "bruto": str(pasta_bruta),
+        "linhas": relatorio.get("linhas_lidas"),
+        "conferencia": relatorio.get("conferencia"),
+        "versao_pacote": relatorio.get("versao_pacote"),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -769,6 +838,7 @@ def main() -> int:
             "siconfi-brasil",
             "pinksheet",
             "pib",
+            "populacao",
             "montar",
         ],
     )
@@ -791,7 +861,7 @@ def main() -> int:
         action="store_true",
         help="SICONFI: não coleta se o extrato de entregas for igual ao do pacote publicado; "
         "Pink Sheet: não publica se as planilhas forem iguais às do pacote publicado; "
-        "PIB: não publica se as datas de modificação do SIDRA e os dois brutos forem iguais; "
+        "PIB e população: não publica se as datas de modificação do SIDRA e os brutos forem iguais; "
         "cfem-recebida: não publica se o arquivo e as referências forem os do pacote publicado",
     )
     parser.add_argument(
@@ -840,6 +910,16 @@ def main() -> int:
         resumo_brasil = executar_siconfi_brasil(args.cache_brasil, args.prazo)
         print(json.dumps(resumo_brasil, ensure_ascii=False))
         return 0 if resumo_brasil["situacao"] in ("completo", "em_andamento", "sem_mudanca") else 1
+    if args.fonte == "populacao":
+        if any(
+            v is not None
+            for v in (args.arquivo, args.origem, args.referencias_nacionais, args.evidencias)
+            + (args.consumo_assistente,)
+        ):
+            parser.error("a população só aceita --referencias e --somente-se-mudou")
+        resumo = executar_populacao(args.referencias or REFERENCIA_POPULACAO, args.somente_se_mudou)
+        print(json.dumps(resumo, ensure_ascii=False))
+        return 0 if resumo["situacao"] in {"aprovado", "sem_mudanca"} else 1
     if args.fonte == "cfem-autuacoes":
         if args.arquivo is None:
             parser.error("cfem-autuacoes exige --arquivo (o autuacao.csv.gz da Release anm-*)")

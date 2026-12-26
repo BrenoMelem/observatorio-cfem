@@ -190,6 +190,8 @@ def _montar(
                     )
     elif (pasta / "populacao.json").exists():
         arquivos["populacao.json"] = (pasta / "populacao.json").read_bytes()
+    if "populacao_estimada" in substituidos:
+        arquivos.pop("populacao.json", None)  # o formato da Fase 1 dá lugar ao parquet (RN-FNT-01)
     arquivos["indicadores.json"] = manifesto.read_bytes()
     definicoes = json.loads(arquivos["indicadores.json"])
     publicados = sorted({o.indicador for o in resultado.observacoes})
