@@ -8,10 +8,12 @@ observações no modelo comum. Se falta o parcial de uma delas, o indicador não
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 
 import polars as pl
 
 from observatorio.modelo.observacao import Observacao
+from observatorio.publicacao import por_habitante
 
 Tabelas = Mapping[str, pl.DataFrame]
 """Indicador do pacote → as suas observações publicadas."""
@@ -27,7 +29,18 @@ class Derivador:
     calcular: Callable[[Tabelas], list[Observacao]]
 
 
-DERIVADORES: tuple[Derivador, ...] = ()
+POR_HABITANTE = tuple(
+    Derivador(
+        nome=numerador + por_habitante.SUFIXO,
+        entradas=por_habitante.POPULACOES | {numerador},
+        saidas=frozenset({numerador + por_habitante.SUFIXO}),
+        calcular=partial(por_habitante.calcular, numerador),
+    )
+    for numerador in por_habitante.NUMERADORES
+)
+"""RN-IND-12: um derivador por numerador, para a falta de uma fonte não derrubar os demais."""
+
+DERIVADORES: tuple[Derivador, ...] = (*POR_HABITANTE,)
 """Os cálculos da montagem, na ordem em que rodam. Um derivado não lê a saída de outro."""
 
 

@@ -25,6 +25,7 @@ from observatorio.api.repositories.publicacao import (
     resolver_pacote,
 )
 from observatorio.modelo.pacote import DescricaoPacote
+from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO, MESES_AUSENTES_NO_ARQUIVO
 
 MEDIAS_CFEM = (
     "cfem_arrecadada_media",
@@ -35,9 +36,19 @@ MEDIAS_CFEM = (
     "cfem_cota_municipal_regra_atual_media_acumulada",
 )
 AUTUACOES = ("cfem_autuada", "cfem_autuacao", "cfem_autuada_media")
+POR_HABITANTE_IBGE = (
+    "cfem_arrecadada_por_habitante",
+    "cfem_recebida_por_habitante",
+    "despesa_funcao_empenhada_por_habitante",
+    "despesa_funcao_liquidada_por_habitante",
+    "despesa_funcao_paga_por_habitante",
+    "investimento_pago_por_habitante",
+)
+"""Valores por habitante com a população do IBGE (RN-IND-12); os demais `_por_habitante` usam a da DCA."""
 DIMENSOES = {
     "social": (
         "populacao_estimada",
+        "populacao_censitaria",
         "despesa_funcao_empenhada",
         "despesa_funcao_liquidada",
         "despesa_funcao_paga",
@@ -108,6 +119,7 @@ DIMENSOES = {
         "participacao_ri_no_icms_pa",
         "investimento_pago",
         "percentual_investimento_na_despesa",
+        *POR_HABITANTE_IBGE,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -191,6 +203,15 @@ MOTIVOS = {
         )
     },
     "pib_per_capita": "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada para o per capita.",
+    **dict.fromkeys(
+        ("populacao_estimada", "populacao_censitaria"),
+        "Sai com a primeira coleta aprovada da população do IBGE (RN-FNT-01, RN-IND-12).",
+    ),
+    **dict.fromkeys(
+        POR_HABITANTE_IBGE,
+        "Calculado na montagem do pacote; falta a publicação do valor de origem ou a da população do IBGE "
+        "(RN-IND-12).",
+    ),
 }
 RECEITAS_DCA = frozenset(
     {
@@ -219,6 +240,10 @@ LACUNAS = {
         (
             "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
             "(RN-CFE-24); o motivo está no relatório de qualidade do SICONFI."
+        ),
+        (
+            "Valores por habitante com a população do IBGE: 2007 e 2010 ficam ausentes, porque o IBGE não publicou "
+            "estimativa municipal nesses anos (RN-IND-12)."
         ),
     ],
     "ambiental": ["Uso do solo, emissões e saneamento domiciliar: sem publicação homologada nesta camada."],
@@ -314,7 +339,8 @@ o pacote inteiro cada uma, disputando o mesmo processo (diagnóstico de 09/12/20
 def _montar_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
     """RN-VPU-01: lê e confere os parquets, o manifesto e o controle do assistente de uma versão."""
     definicoes = manifesto_publicado(pasta)
-    populacao = populacao_publicada(pasta)
+    # O `populacao.json` da Fase 1 só vale enquanto o pacote não traz o parquet da fonte (RN-FNT-01).
+    populacao = [] if "populacao_estimada" in descricao.indicadores else populacao_publicada(pasta)
     populacao.extend(indicadores_publicados(pasta, descricao))
     try:
         consumo = json.loads((pasta / "consumo_assistente.json").read_bytes())
@@ -482,11 +508,25 @@ def _resumo(id_: str, pacote: Pacote) -> _Resumo:
     return resumo
 
 
+POSTERIORES_AO_MANIFESTO = {
+    "pib_per_capita": "PIB per capita",
+    "populacao_censitaria": "População do Censo 2022 e da relação de 2023",
+    **{i: f"`{i}`" for i in POR_HABITANTE_IBGE},
+}
+"""Indicadores que podem faltar no manifesto de um pacote antigo, que continua legível (RN-VPU-03)."""
+
+
 def _metadados(id_: str, pacote: Pacote) -> Metadados:
     if id_ == "pib_per_capita" and id_ not in pacote.definicoes:
         return Metadados(
             fonte="IBGE, PIB dos Municípios, base 2010–2023 (TXT)",
             metodo="Valor oficial do PIB por habitante a preços correntes.",
+            limitacoes="O pacote publicado é anterior à inclusão desta série.",
+        )
+    if id_ in POSTERIORES_AO_MANIFESTO and id_ not in pacote.definicoes:
+        return Metadados(
+            fonte="IBGE" if id_ == "populacao_censitaria" else "Calculado pelo observatório",
+            metodo="Sem descrição no pacote publicado.",
             limitacoes="O pacote publicado é anterior à inclusão desta série.",
         )
     definicao = pacote.definicoes[id_]
@@ -532,11 +572,12 @@ def status_geral(pasta: Path | None = None, pacote: Pacote | None = None) -> lis
 
 
 def validar_manifesto_dimensao(dimensao: str, pacote: Pacote) -> None:
-    """RN-VPU-03: exige os indicadores da dimensão, com compatibilidade para pacotes anteriores ao PIB per capita."""
+    """RN-VPU-03: exige os indicadores da dimensão, com compatibilidade para pacotes anteriores (`POSTERIORES_AO_MANIFESTO`)."""
     faltantes = [
         id_
         for id_ in DIMENSOES[dimensao]
-        if id_ not in pacote.definicoes and (id_ != "pib_per_capita" or pacote.por_indicador.get(id_))
+        if id_ not in pacote.definicoes
+        and (id_ not in POSTERIORES_AO_MANIFESTO or pacote.por_indicador.get(id_))
     ]
     if faltantes:
         raise PublicacaoInvalida(f"Manifesto de indicadores sem: {', '.join(faltantes)}")
@@ -680,13 +721,30 @@ def consultar(
             "`estado` (`territorio_id` 15), a parte da RI na soma dos municípios do Pará com DCA; o `aviso` diz "
             "quantos municípios faltaram. O filtro de município esconde a linha do Pará."
         )
+    if any(o.indicador in POR_HABITANTE_IBGE for o in todas):
+        notas.append(
+            "Valores por habitante com a população do IBGE (RN-IND-12): `cfem_arrecadada_por_habitante`, "
+            "`cfem_recebida_por_habitante`, `despesa_funcao_*_por_habitante` e `investimento_pago_por_habitante`, "
+            "calculados pelo observatório. O `aviso` de cada ponto diz a população usada: a estimativa do ano e, em "
+            "2022 e 2023, a do Censo 2022, com quebra metodológica nesses anos. Não compare com os indicadores por "
+            "habitante da CFEM declarada (`despesa_total_*`, `despesa_cfem_*`, `despesa_nao_cfem_*` e "
+            "`receita_cfem_declarada`), que usam a população da DCA."
+        )
+    if any(o.indicador == "populacao_censitaria" for o in todas):
+        notas.append(
+            "População censitária: em 2022, a primeira apuração do Censo 2022; em 2023, a relação enviada ao TCU, com "
+            "referência em 2022. Não são estimativas e não formam uma série com `populacao_estimada` (RN-MOD-13)."
+        )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)
         notas.extend(avisos)
         conferir_tamanho(len(linhas))
     lacunas = LACUNAS[dimensao].copy()
-    if "pib_per_capita" in permitidos and "pib_per_capita" not in pacote.definicoes:
-        lacunas.append("PIB per capita: o pacote publicado é anterior à inclusão desta série.")
+    lacunas.extend(
+        f"{nome}: o pacote publicado é anterior à inclusão desta série."
+        for id_, nome in POSTERIORES_AO_MANIFESTO.items()
+        if id_ in permitidos and id_ not in pacote.definicoes
+    )
     return RespostaDimensao(
         filtros={
             "dimensao": dimensao,
@@ -712,12 +770,6 @@ ESTIMADAS = frozenset({"cfem_estimada", "cfem_estimada_regra_atual"})
 """A estimativa pela lei e a simulação pela regra atual (RN-CFE-26): mensais por município, anuais no Pará e no Brasil."""
 MENSAIS = frozenset({"cfem_arrecadada", CFEM_DETALHADA, CFEM_RECEBIDA}) | ESTIMADAS
 """Indicadores mensais cujo total anual a API calcula (RN-CFE-05/11)."""
-MESES_AUSENTES_NO_ARQUIVO = {(CFEM_RECEBIDA, 2025): frozenset({7})}
-"""RN-CFE-08 (19/11/2026): julho de 2025 falta no arquivo de distribuição; o total de 2025 sai marcado incompleto."""
-AVISO_INCOMPLETO = (
-    "Total anual incompleto: 11 de 12 meses, sem julho de 2025, ausente no arquivo da ANM (RN-CFE-08); não use "
-    "em comparações entre anos."
-)
 
 
 def _agregar_detalhe(observacoes: list[Observacao]) -> tuple[list[Observacao], list[str]]:

@@ -18,12 +18,12 @@ from observatorio.api.services.dimensoes import (
     CFEM_DETALHADA,
     CFEM_RECEBIDA,
     ESTIMADAS,
-    MESES_AUSENTES_NO_ARQUIVO,
     Pacote,
     conferir_tamanho,
     status_indicador,
 )
 from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.modelo.totais_anuais import MESES_AUSENTES_NO_ARQUIVO
 
 Grupo = Literal["ano", "mes", "municipio", "categoria", "substancia", "titular"]
 Base = Literal["recorte", "ri", "para", "brasil"]
