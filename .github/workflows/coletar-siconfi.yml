@@ -11,6 +11,8 @@
 name: Coletar SICONFI
 
 on:
+  push:
+    branches: ["teste/financas-municipais"]
   schedule:
     - cron: "30 6 5 * *" # dia 5 de cada mês, 06:30 UTC, depois da coleta diária da CFEM
   workflow_dispatch:
@@ -25,7 +27,7 @@ permissions:
   issues: write # abre ou comenta a issue de falha
 
 concurrency:
-  group: coletar-siconfi
+  group: teste-coletar-siconfi
   cancel-in-progress: false
 
 jobs:
@@ -48,7 +50,7 @@ jobs:
       - name: Baixar o pacote parcial anterior do SICONFI
         id: base
         run: |
-          BASE=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-siconfi-"))][0].tagName // empty')
+          BASE=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | .tagName] | ([.[] | select(startswith("teste-fonte-siconfi-"))] + [.[] | select(startswith("fonte-siconfi-"))])[0] // empty')
           echo "Pacote parcial de partida: ${BASE:-nenhum}"
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           {
@@ -118,7 +120,7 @@ jobs:
           VERSAO=$(jq -r .versao_pacote resumo.json)
           RELATORIO=$(jq -r .relatorio resumo.json)
           BRUTO=$(jq -r .bruto resumo.json)
-          TAG="fonte-siconfi-$(date -u +%Y-%m-%d-%H%M)"
+          TAG="teste-fonte-siconfi-$(date -u +%Y-%m-%d-%H%M)"
           # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
           if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
           tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
@@ -144,7 +146,7 @@ jobs:
       - name: Abrir ou comentar a issue de falha
         if: failure()
         run: |
-          TITULO="Coleta do SICONFI falhou"
+          TITULO="teste-Coleta do SICONFI falhou"
           {
             echo "A coleta agendada do SICONFI falhou; a publicação anterior foi preservada (RN-VPU-03)."
             echo

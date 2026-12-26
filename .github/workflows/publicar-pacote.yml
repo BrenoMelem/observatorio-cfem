@@ -14,7 +14,7 @@ permissions:
   issues: write # abre ou comenta a issue de falha
 
 concurrency:
-  group: publicar-pacote # uma montagem por vez
+  group: teste-publicar-pacote # uma montagem por vez
   cancel-in-progress: false
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
           LISTA=""
           # A tag é fonte-<fonte>-AAAA-MM-DD-HHMM: o dígito depois do nome separa fonte-cfem-* de fonte-cfem-recebida-*.
           for FONTE in cfem cfem-recebida cfem-autuacoes siconfi pinksheet pib; do
-            TAG=$(gh release list --limit 100 --json tagName,isDraft --jq "[.[] | select(.isDraft | not) | select(.tagName | test(\"^fonte-$FONTE-[0-9]\"))][0].tagName // empty")
+            TAG=$(gh release list --limit 100 --json tagName,isDraft --jq "[.[] | select(.isDraft | not) | .tagName] | ([.[] | select(test(\"^teste-fonte-$FONTE-[0-9]\"))] + [.[] | select(test(\"^fonte-$FONTE-[0-9]\"))])[0] // empty")
             if [ -z "$TAG" ]; then
               echo "Fonte $FONTE: nenhum pacote parcial ainda"
               continue
@@ -74,7 +74,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           VERSAO=$(jq -r .versao_pacote resumo.json)
-          TAG="pacote-$(date -u +%Y-%m-%d-%H%M)"
+          TAG="teste-pacote-$(date -u +%Y-%m-%d-%H%M)"
           # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
           if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
           tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
@@ -94,7 +94,7 @@ jobs:
       - name: Abrir ou comentar a issue de falha
         if: failure()
         run: |
-          TITULO="Montagem do pacote falhou"
+          TITULO="teste-Montagem do pacote falhou"
           {
             echo "A montagem do pacote falhou; o pacote publicado anterior foi preservado (RN-VPU-03)."
             echo
