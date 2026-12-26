@@ -111,6 +111,17 @@ DEFEITOS: dict[str, Defeito] = {
     "manifesto muito aninhado": _escrever("indicadores.json", b"[" * 200_000 + b"]" * 200_000),
     "consumo muito aninhado": _escrever("consumo_assistente.json", b"[" * 200_000 + b"]" * 200_000),
     "população muito aninhada": _escrever("populacao.json", b"[" * 200_000 + b"]" * 200_000),
+    "método com surrogate isolado": _manifesto(
+        lambda d: {**d, "cfem_arrecadada": {"fonte": "f", "metodo": "a\ud800", "limitacoes": "l"}}
+    ),
+    "indicador com surrogate isolado": _manifesto(
+        lambda d: {**d, "\ud800": {"fonte": "f", "metodo": "m", "limitacoes": "l"}}
+    ),
+    "população com surrogate isolado": _escrever(
+        "populacao.json",
+        json.dumps([linha("populacao_estimada", valor=1, unidade="habitantes", fonte="\ud800")]).encode(),
+    ),
+    "CFEM fora de BRL": _linhas("cfem_arrecadada", unidade="USD", valor=1e308),
     "definição sem método": _manifesto(lambda d: {**d, "cfem_arrecadada": {"fonte": "x"}}),
     "sem cfem_arrecadada": _sem("cfem_arrecadada"),
     "sem cfem_arrecadada_detalhada": _sem("cfem_arrecadada_detalhada"),
@@ -191,3 +202,76 @@ def test_edicao_estranha_nao_esconde_a_edicao_datada(pasta: Path, cliente: TestC
     trocar_arquivo(pasta, ALVO, parquet(linhas))
     corpo = cliente.get("/api/v1/dimensoes/economica?indicador=cfem_arrecadada").json()
     assert corpo["metadados"]["cfem_arrecadada"]["edicao"] == boa
+
+
+# Status, econômica, social e agregação da arrecadada. Fora daqui, o defeito invalida o pacote: tudo 503.
+ESPERADO: dict[str, tuple[int, int, int, int]] = {
+    "manifesto {}": (200, 503, 503, 503),
+    "sem cfem_arrecadada": (200, 503, 200, 503),
+    "sem cfem_arrecadada_detalhada": (200, 503, 200, 200),
+    "sem pib_per_capita": (200, 503, 200, 200),
+    "sem populacao_estimada": (200, 200, 503, 200),
+    "data de atualização inválida": (503, 503, 200, 503),
+    **dict.fromkeys(
+        (
+            "indicador a mais no manifesto",
+            "edição com data impossível",
+            "edição só com dígito sobrescrito",
+            "detalhe de um ano inteiro sem valor",
+            "valor enorme",
+        ),
+        (200, 200, 200, 200),
+    ),
+}
+
+
+@pytest.mark.parametrize("defeito", DEFEITOS)
+def test_defeito_tem_o_status_esperado(pasta: Path, cliente: TestClient, defeito: str) -> None:
+    """RN-VPU-01: conteúdo estragado não é servido como bom, e `/saude` conta a mesma história."""
+    DEFEITOS[defeito](pasta)
+    rotas = ("indicadores/status", "dimensoes/economica", "dimensoes/social", "agregacoes/cfem_arrecadada")
+    obtido = tuple(cliente.get(f"/api/v1/{rota}").status_code for rota in rotas)
+    assert obtido == ESPERADO.get(defeito, (503, 503, 503, 503))
+    saude = cliente.get("/saude").json()["estado"]
+    assert saude == ("pronto" if defeito in ESPERADO else "publicacao_invalida")
+
+
+def test_panico_do_polars_responde_503_e_nao_rele_a_cada_pedido(
+    pasta: Path, cliente: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Parquet com bytes trocados pode dar pânico no polars, que não é `Exception` (visto em 26/12/2026)."""
+    leituras = []
+
+    def panico(_: object) -> None:
+        leituras.append(1)
+        raise pl.exceptions.PanicException("index out of bounds")
+
+    monkeypatch.setattr(pl, "read_parquet", panico)
+    assert _pedir_tudo(cliente) == []
+    assert cliente.get("/saude").json()["estado"] == "publicacao_invalida"
+    assert len(leituras) == 1
+
+
+def test_participacao_enorme_na_agregacao_nao_da_500(pasta: Path, cliente: TestClient) -> None:
+    """RN-MOD-17: base minúscula dá participação com mais de 28 dígitos."""
+    municipais = [
+        linha(
+            "cfem_estimada", mes=m, categoria="municipio", categoria_nome="Município", valor=Decimal(10) ** 33
+        )
+        for m in range(1, 13)
+    ]
+    para = linha(
+        "cfem_estimada",
+        municipio_id=None,
+        municipio_nome=None,
+        nivel_territorial="estado",
+        territorio_id="15",
+        territorio_nome="Pará",
+        categoria="municipio",
+        categoria_nome="Município",
+        valor=Decimal("0.01"),
+    )
+    trocar_arquivo(pasta, "cfem_estimada.parquet", parquet([*municipais, para]))
+    resposta = cliente.get("/api/v1/agregacoes/cfem_estimada?categoria=municipio&base=para")
+    assert resposta.status_code == 200, resposta.text
+    assert Decimal(resposta.json()["dados"][0]["participacao"]) == Decimal(12) * 10**37

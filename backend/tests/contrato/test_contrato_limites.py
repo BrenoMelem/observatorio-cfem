@@ -102,6 +102,7 @@ def test_resposta_limitada_ou_recusada(volume: TestClient, url: str) -> None:
     """Qualquer pedido cabe nos limites, ou é recusado depressa dizendo como filtrar."""
     resposta, segundos = _medir(volume, url, vezes=1)
     if resposta.status_code == 422:
+        assert url.startswith(E_), "só a dimensão econômica passa do limite de linhas"
         assert len(resposta.content) <= limites.MAX_BYTES_ERRO
         assert "indicador" in resposta.json()["detail"]
         assert str(limites.MAX_LINHAS) in resposta.json()["detail"]
@@ -187,3 +188,5 @@ def test_fronteira_do_limite_de_linhas(
     recusa = cliente.get(url)
     assert recusa.status_code == 422
     assert f"{linhas} linhas" in recusa.json()["detail"]
+    # A recusa sugere só o que a rota aceita.
+    assert ("`limite`" if "/agregacoes/" in rota else "`indicador`") in recusa.json()["detail"]

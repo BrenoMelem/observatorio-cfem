@@ -235,12 +235,21 @@ class RespostaGrande(Exception):
     """O recorte passa de `MAX_LINHAS`; a mensagem diz como reduzi-lo."""
 
 
-def conferir_tamanho(linhas: int) -> None:
+def conferir_tamanho(
+    linhas: int, como: str = "peça menos `indicador` por vez ou filtre por `categoria`"
+) -> None:
     """RN-ENT-03: recusa o recorte grande antes de montar a resposta."""
     if linhas > MAX_LINHAS:
-        raise RespostaGrande(
-            f"O recorte tem {linhas} linhas e o limite é {MAX_LINHAS}: peça menos `indicador` por vez ou filtre por `categoria`"
-        )
+        raise RespostaGrande(f"O recorte tem {linhas} linhas e o limite é {MAX_LINHAS}: {como}")
+
+
+@dataclass(frozen=True)
+class _Resumo:
+    """O que o status diz da série inteira; não muda enquanto o pacote é o mesmo."""
+
+    ano_referencia: int | None
+    atualizado_em: str | None
+    edicao: str | None
 
 
 @dataclass(frozen=True)
@@ -252,6 +261,8 @@ class Pacote:
     versao: str
     consumo: dict[str, dict[str, object]] | None = None
     por_indicador: dict[str, list[Observacao]] = field(init=False, repr=False, compare=False)
+    resumos: dict[str, "_Resumo"] = field(init=False, repr=False, compare=False, default_factory=dict)
+    """Preenchido no primeiro uso de cada indicador (`_resumo`)."""
 
     def __post_init__(self) -> None:
         indice: dict[str, list[Observacao]] = defaultdict(list)
@@ -451,6 +462,26 @@ def _chave_data(texto: str) -> datetime:
     return data if data.tzinfo else data.replace(tzinfo=UTC)
 
 
+def _resumo(id_: str, pacote: Pacote) -> _Resumo:
+    """RN-ENT-04: lê a série uma vez por pacote; o status de todos os indicadores levava 1,1 s por pedido."""
+    if (pronto := pacote.resumos.get(id_)) is not None:
+        return pronto
+    observacoes = pacote.por_indicador.get(id_, [])
+    # Em ordem, para o desempate entre datas iguais escritas de formas diferentes não variar.
+    datas = sorted({o.atualizado_em for o in observacoes if o.atualizado_em})
+    try:
+        atualizado_em = max(datas, key=_chave_data, default=None)
+    except ValueError as erro:
+        raise PublicacaoInvalida(f"Data de atualização inválida em {id_}") from erro
+    resumo = _Resumo(
+        ano_referencia=max((o.ano for o in observacoes), default=None),
+        atualizado_em=atualizado_em,
+        edicao=max({o.edicao_fonte for o in observacoes if o.edicao_fonte}, key=_chave_edicao, default=None),
+    )
+    pacote.resumos[id_] = resumo
+    return resumo
+
+
 def _metadados(id_: str, pacote: Pacote) -> Metadados:
     if id_ == "pib_per_capita" and id_ not in pacote.definicoes:
         return Metadados(
@@ -459,24 +490,17 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
             limitacoes="O pacote publicado é anterior à inclusão desta série.",
         )
     definicao = pacote.definicoes[id_]
-    edicoes = {o.edicao_fonte for o in pacote.por_indicador.get(id_, []) if o.edicao_fonte}
     return Metadados(
         fonte=str(definicao["fonte"]),
         metodo=str(definicao["metodo"]),
         limitacoes=str(definicao["limitacoes"]),
-        edicao=max(edicoes, key=_chave_edicao, default=None),
+        edicao=_resumo(id_, pacote).edicao,
     )
 
 
 def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
     originais = pacote.por_indicador.get(id_, [])
-    # Conjunto: milhares de linhas repetem poucas datas, e interpretar cada linha levava 1,1 s no status geral.
-    # Em ordem, para que o desempate entre datas iguais escritas de formas diferentes não varie.
-    datas = sorted({o.atualizado_em for o in originais if o.atualizado_em})
-    try:
-        atualizado_em = max(datas, key=_chave_data, default=None)
-    except ValueError as erro:
-        raise PublicacaoInvalida(f"Data de atualização inválida em {id_}") from erro
+    resumo = _resumo(id_, pacote)
     motivo = (
         None
         if originais
@@ -486,8 +510,8 @@ def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None)
         indicador=id_,
         situacao="publicado" if originais else "sem_dado_validado",
         motivo=motivo,
-        ano_referencia=max((o.ano for o in originais), default=None),
-        atualizado_em=atualizado_em,
+        ano_referencia=resumo.ano_referencia,
+        atualizado_em=resumo.atualizado_em,
         metadados=_metadados(id_, pacote),
     )
 
