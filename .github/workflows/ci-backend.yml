@@ -41,5 +41,10 @@ jobs:
       - name: import-linter (ADR-013)
         run: uv run lint-imports
       - name: pytest
-        run: uv run pytest
+        run: uv run pytest --ignore=tests/contrato
+      # Contrato da API: esquema, filtros, limites de tamanho e latência, pacote estragado nunca dá 500.
+      # Roda mesmo se o passo anterior falhar, para o PR mostrar as duas situações de uma vez.
+      - name: pytest (contrato da API)
+        if: ${{ !cancelled() }}
+        run: uv run pytest tests/contrato
 

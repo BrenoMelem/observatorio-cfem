@@ -5,7 +5,7 @@
 
 export type DimensaoId = "social" | "economica" | "ambiental" | "institucional";
 export type Periodicidade = "mensal" | "anual";
-export type NivelTerritorial = "município" | "RI" | "global" | "grupo";
+export type NivelTerritorial = "município" | "RI" | "global" | "grupo" | "estado" | "pais";
 export type NaturezaValor =
   | "informado"
   | "zero real"

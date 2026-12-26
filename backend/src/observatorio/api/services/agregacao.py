@@ -8,7 +8,7 @@ pior estado de validação das partes.
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Literal
 
 from observatorio.api.dtos.agregacao import Agregado, MesesAusentes, RespostaAgregacao
@@ -20,6 +20,7 @@ from observatorio.api.services.dimensoes import (
     ESTIMADAS,
     MESES_AUSENTES_NO_ARQUIVO,
     Pacote,
+    conferir_tamanho,
     status_indicador,
 )
 from observatorio.modelo.territorios import MUNICIPIOS
@@ -30,6 +31,8 @@ Base = Literal["recorte", "ri", "para", "brasil"]
 AGREGAVEIS = ("cfem_arrecadada", CFEM_RECEBIDA, *sorted(ESTIMADAS))
 COM_CATEGORIA = ESTIMADAS | {CFEM_RECEBIDA}
 TERRITORIO_DA_BASE = {"para": "15", "brasil": "1"}
+PRECISAO = Context(prec=60)
+"""Cabe a maior soma de `Decimal(38, 2)` sobre a menor base; os 28 dígitos padrão estouravam no arredondamento."""
 MES_DO_LANCAMENTO = frozenset({2022, 2023})
 """RN-CFE-08 (19/12/2026): na CFEM recebida, nesses anos o mês é o do lançamento, e faltam meses."""
 
@@ -315,7 +318,9 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
                 unidade=primeira.unidade,
                 natureza_valor="zero real" if soma.valor == 0 else "informado",
                 valor_base=base.valor if base else None,
-                participacao=(soma.valor / base.valor * 100).quantize(Decimal("0.0001"), ROUND_HALF_UP)
+                participacao=(soma.valor / base.valor * 100).quantize(
+                    Decimal("0.0001"), ROUND_HALF_UP, PRECISAO
+                )
                 if base and base.valor
                 else None,
                 estado_validacao="provisório"
@@ -339,6 +344,7 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
             key=lambda a: (-a.valor, a.municipio_id or "", a.substancia or "", a.titular_id or ""),
         )
         dados.extend(itens[: recorte.limite])
+    conferir_tamanho(len(dados), "use `limite`, um período menor ou menos campos em `agrupar`")
     categorias = sorted({c for _, c in cobertura.da_ri}, key=lambda c: c or "")
     return RespostaAgregacao(
         filtros={

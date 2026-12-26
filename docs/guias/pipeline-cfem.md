@@ -80,8 +80,8 @@ uv run --project backend uvicorn observatorio.api.main:app
 | `http://127.0.0.1:8000/saude` | `pronto`, `sem_publicacao` ou `publicacao_invalida` com o motivo |
 | `http://127.0.0.1:8000/docs` | Swagger: as rotas, os filtros e os esquemas de resposta, com botão para testar |
 | `http://127.0.0.1:8000/openapi.json` | a especificação OpenAPI gerada pela aplicação |
-| `/api/v1/dimensoes/economica?periodicidade=anual` | CFEM anual (só anos com 12 meses validados) |
-| `/api/v1/dimensoes/economica.csv` | o mesmo recorte em CSV, com fonte, método e limitações em cada linha |
+| `/api/v1/dimensoes/economica?indicador=cfem_arrecadada&periodicidade=anual` | CFEM anual (só anos com 12 meses validados) |
+| `/api/v1/dimensoes/economica.csv?indicador=cfem_arrecadada&periodicidade=anual` | o mesmo recorte em CSV, com fonte, método e limitações em cada linha. Sem `indicador`, a dimensão econômica passa do limite de 25.000 linhas por resposta e a API responde 422 |
 | `/api/v1/agregacoes/cfem_arrecadada` | total da RI por ano, participação e ranking; ver [agregacoes-cfem.md](agregacoes-cfem.md) |
 | `/api/v1/indicadores/status` | situação de cada indicador do manifesto |
 

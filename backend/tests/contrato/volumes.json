@@ -1,0 +1,258 @@
+{
+ "cfem_arrecadada": {
+  "linhas": 1511,
+  "mensal": true
+ },
+ "cfem_arrecadada_detalhada": {
+  "linhas": 5607,
+  "mensal": true
+ },
+ "cfem_arrecadada_media": {
+  "linhas": 276,
+  "mensal": false
+ },
+ "cfem_arrecadada_media_acumulada": {
+  "linhas": 3240,
+  "mensal": true
+ },
+ "cfem_autuacao": {
+  "linhas": 176,
+  "mensal": false
+ },
+ "cfem_autuada": {
+  "linhas": 65,
+  "mensal": false
+ },
+ "cfem_autuada_media": {
+  "linhas": 220,
+  "mensal": false
+ },
+ "cfem_cota_municipal_media": {
+  "linhas": 276,
+  "mensal": false
+ },
+ "cfem_cota_municipal_media_acumulada": {
+  "linhas": 3240,
+  "mensal": true
+ },
+ "cfem_cota_municipal_regra_atual_media": {
+  "linhas": 276,
+  "mensal": false
+ },
+ "cfem_cota_municipal_regra_atual_media_acumulada": {
+  "linhas": 3240,
+  "mensal": true
+ },
+ "cfem_estimada": {
+  "linhas": 10614,
+  "mensal": true
+ },
+ "cfem_estimada_regra_atual": {
+  "linhas": 12440,
+  "mensal": true
+ },
+ "cfem_recebida": {
+  "linhas": 1278,
+  "mensal": true
+ },
+ "cota_parte_icms": {
+  "linhas": 144,
+  "mensal": false
+ },
+ "despesa_cfem_empenhada": {
+  "linhas": 15554,
+  "mensal": false
+ },
+ "despesa_cfem_empenhada_por_habitante": {
+  "linhas": 15554,
+  "mensal": false
+ },
+ "despesa_cfem_liquidada": {
+  "linhas": 15405,
+  "mensal": false
+ },
+ "despesa_cfem_liquidada_por_habitante": {
+  "linhas": 15405,
+  "mensal": false
+ },
+ "despesa_cfem_paga": {
+  "linhas": 15332,
+  "mensal": false
+ },
+ "despesa_cfem_paga_por_habitante": {
+  "linhas": 15332,
+  "mensal": false
+ },
+ "despesa_funcao_empenhada": {
+  "linhas": 2405,
+  "mensal": false
+ },
+ "despesa_funcao_liquidada": {
+  "linhas": 2484,
+  "mensal": false
+ },
+ "despesa_funcao_paga": {
+  "linhas": 3094,
+  "mensal": false
+ },
+ "despesa_nao_cfem_empenhada": {
+  "linhas": 15554,
+  "mensal": false
+ },
+ "despesa_nao_cfem_empenhada_por_habitante": {
+  "linhas": 15554,
+  "mensal": false
+ },
+ "despesa_nao_cfem_liquidada": {
+  "linhas": 15405,
+  "mensal": false
+ },
+ "despesa_nao_cfem_liquidada_por_habitante": {
+  "linhas": 15405,
+  "mensal": false
+ },
+ "despesa_nao_cfem_paga": {
+  "linhas": 15332,
+  "mensal": false
+ },
+ "despesa_nao_cfem_paga_por_habitante": {
+  "linhas": 15332,
+  "mensal": false
+ },
+ "despesa_total_empenhada": {
+  "linhas": 17294,
+  "mensal": false
+ },
+ "despesa_total_empenhada_por_habitante": {
+  "linhas": 17294,
+  "mensal": false
+ },
+ "despesa_total_liquidada": {
+  "linhas": 17145,
+  "mensal": false
+ },
+ "despesa_total_liquidada_por_habitante": {
+  "linhas": 17145,
+  "mensal": false
+ },
+ "despesa_total_paga": {
+  "linhas": 17061,
+  "mensal": false
+ },
+ "despesa_total_paga_por_habitante": {
+  "linhas": 17061,
+  "mensal": false
+ },
+ "investimento_pago": {
+  "linhas": 144,
+  "mensal": false
+ },
+ "participacao_icms_na_ri": {
+  "linhas": 144,
+  "mensal": false
+ },
+ "participacao_ri_no_icms_pa": {
+  "linhas": 13,
+  "mensal": false
+ },
+ "percentual_cfem_executada_empenhada": {
+  "linhas": 97,
+  "mensal": false
+ },
+ "percentual_cfem_executada_liquidada": {
+  "linhas": 97,
+  "mensal": false
+ },
+ "percentual_cfem_executada_paga": {
+  "linhas": 97,
+  "mensal": false
+ },
+ "percentual_cfem_na_area_empenhada": {
+  "linhas": 15501,
+  "mensal": false
+ },
+ "percentual_cfem_na_area_liquidada": {
+  "linhas": 15387,
+  "mensal": false
+ },
+ "percentual_cfem_na_area_paga": {
+  "linhas": 15318,
+  "mensal": false
+ },
+ "percentual_despesa_com_cfem_empenhada": {
+  "linhas": 99,
+  "mensal": false
+ },
+ "percentual_despesa_com_cfem_liquidada": {
+  "linhas": 99,
+  "mensal": false
+ },
+ "percentual_despesa_com_cfem_paga": {
+  "linhas": 99,
+  "mensal": false
+ },
+ "percentual_investimento_na_despesa": {
+  "linhas": 202,
+  "mensal": false
+ },
+ "pib_impostos_liquidos": {
+  "linhas": 168,
+  "mensal": false
+ },
+ "pib_municipal": {
+  "linhas": 168,
+  "mensal": false
+ },
+ "preco_cobre": {
+  "linhas": 323,
+  "mensal": true
+ },
+ "preco_minerio_ferro_contrato": {
+  "linhas": 21,
+  "mensal": false
+ },
+ "preco_minerio_ferro_spot": {
+  "linhas": 215,
+  "mensal": true
+ },
+ "receita_cfem_declarada": {
+  "linhas": 148,
+  "mensal": false
+ },
+ "receita_cfem_declarada_por_habitante": {
+  "linhas": 135,
+  "mensal": false
+ },
+ "receita_corrente_bruta": {
+  "linhas": 144,
+  "mensal": false
+ },
+ "receita_corrente_liquida_fundeb": {
+  "linhas": 128,
+  "mensal": false
+ },
+ "receita_total_declarada": {
+  "linhas": 135,
+  "mensal": false
+ },
+ "vab_administracao_publica": {
+  "linhas": 168,
+  "mensal": false
+ },
+ "vab_agropecuaria": {
+  "linhas": 168,
+  "mensal": false
+ },
+ "vab_industria": {
+  "linhas": 168,
+  "mensal": false
+ },
+ "vab_servicos": {
+  "linhas": 168,
+  "mensal": false
+ },
+ "vab_total": {
+  "linhas": 168,
+  "mensal": false
+ }
+}
