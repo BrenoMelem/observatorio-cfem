@@ -136,7 +136,7 @@ DEFEITOS: dict[str, Defeito] = {
     "parquet vazio": _escrever(ALVO, b""),
     "ano como texto": _ano_como_texto,
     "mês 13": _linhas("cfem_arrecadada", mes=13),
-    "indicador trocado": _linhas("cfem_arrecadada", indicador="pib_municipal"),
+    "indicador trocado": _linhas("cfem_arrecadada", indicador="pib"),
     "linhas duplicadas": _escrever(ALVO, parquet([linha("cfem_arrecadada", mes=1)] * 2)),
     "data de atualização inválida": _linhas("cfem_arrecadada", atualizado_em="ontem"),
     "edição com data impossível": _linhas("cfem_arrecadada", edicao_fonte="DCA 2026-99-99T00:00:00"),

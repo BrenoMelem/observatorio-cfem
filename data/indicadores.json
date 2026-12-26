@@ -253,16 +253,16 @@
     "estrategia": "recalculado",
     "municipios_comparacao": []
   },
-  "pib_municipal": {
-    "nome": "Produto Interno Bruto municipal",
+  "pib": {
+    "nome": "Produto Interno Bruto",
     "bloco": "Economia",
     "fonte": "IBGE SIDRA, PIB dos Municípios",
     "agregado": "5938",
     "variavel": "37",
     "unidade": "BRL mil nominal",
     "frequencia": "anual",
-    "metodo": "Valor da variável 37 do agregado 5938 do SIDRA (\"Produto Interno Bruto a preços correntes\", referência 2010), por município e ano, desde 2010 (RN-FNT-02, RN-TMP-16), sem interpolação nem conversão de unidade.",
-    "limitacoes": "Valores em mil reais inteiros, como o SIDRA publica; somas de vários municípios acumulam o arredondamento (até 0,5 mil reais por parcela). Fonte oficial única, homologada sem referência externa (exceção de RN-VPU-07 de 27/11/2026): em cada município e ano com todos os componentes, as identidades contábeis (soma dos setores = VAB total; VAB total + impostos = PIB) têm de fechar dentro do arredondamento, senão o município e ano ficam fora, com o motivo no relatório de qualidade. O IBGE revisa anos anteriores a cada edição, e a edição nova prevalece. Ausência é lacuna, nunca zero (RN-MOD-10).",
+    "metodo": "Valor da variável 37 do agregado 5938 do SIDRA (\"Produto Interno Bruto a preços correntes\", referência 2010), por município da RI Carajás e, nos níveis `estado` (`territorio_id` 15) e `pais` (`territorio_id` 1), o total do Pará e o do Brasil, por ano, desde 2010 (RN-FNT-02, RN-MOD-03, RN-TMP-16), sem interpolação nem conversão de unidade. Até dezembro de 2026 chamava-se `pib_municipal` e só tinha os municípios.",
+    "limitacoes": "Valores em mil reais inteiros, como o SIDRA publica; somas de vários municípios acumulam o arredondamento (até 0,5 mil reais por parcela). Fonte oficial única, homologada sem referência externa (exceção de RN-VPU-07 de 27/11/2026): em cada município e ano com todos os componentes, as identidades contábeis (soma dos setores = VAB total; VAB total + impostos = PIB) têm de fechar dentro do arredondamento, senão o município e ano ficam fora, com o motivo no relatório de qualidade. O IBGE revisa anos anteriores a cada edição, e a edição nova prevalece. O total do Pará e o do Brasil são conferidos com a soma de todos os municípios da base de dados do PIB dos Municípios. Filtre por `nivel_territorial` antes de somar. Ausência é lacuna, nunca zero (RN-MOD-10).",
     "licenca": "Fonte IBGE; verificar termos de atribuição antes de redistribuição externa.",
     "estrategia": "recalculado",
     "municipios_comparacao": []
@@ -276,6 +276,47 @@
     "frequencia": "anual",
     "metodo": "Valor oficial do PIB per capita a preços correntes na base 2010–2023, edição 2022–2023. O numerador é o PIB do município no ano da observação. A população que o IBGE usou como denominador é identificada no aviso de cada ponto (RN-MOD-13 e RN-MOD-17).",
     "limitacoes": "Em 2010 o denominador usa os primeiros resultados do Censo Demográfico 2010. De 2011 a 2021, usa as estimativas municipais. Em 2022, a primeira apuração do Censo muda a base do denominador. O PIB per capita de 2023 usa a relação censitária de 2022 enviada ao TCU em 2023, com limites territoriais atualizados. A base divulga a razão pronta. O denominador é descrito no aviso de cada ponto. A cobertura termina em 2023 nesta edição.",
+    "licenca": "Fonte IBGE. Verificar os termos de atribuição antes de redistribuição externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "participacao_pib_para": {
+    "nome": "Participação da RI Carajás no PIB do Pará",
+    "bloco": "Economia",
+    "fonte": "IBGE SIDRA, PIB dos Municípios",
+    "agregado": "5938",
+    "variavel": "37",
+    "unidade": "%",
+    "frequencia": "anual",
+    "metodo": "Soma do PIB dos 12 municípios da RI Carajás dividida pelo PIB do Pará no mesmo ano, vezes 100, com duas casas, a preços correntes, desde 2010 (RN-IND-09, RN-MOD-18). Cálculo do observatório sobre o indicador `pib`, com `nivel_territorial` = `RI`.",
+    "limitacoes": "É ausente no ano em que falte o PIB publicado de algum dos 12 municípios ou da base; o `aviso` diz qual (RN-TER-02). Numerador e denominador são nominais: a participação reflete preços e produção. O IBGE revisa anos anteriores a cada edição, e a edição nova prevalece.",
+    "licenca": "Fonte IBGE; verificar termos de atribuição antes de redistribuição externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "participacao_pib_brasil": {
+    "nome": "Participação da RI Carajás no PIB do Brasil",
+    "bloco": "Economia",
+    "fonte": "IBGE SIDRA, PIB dos Municípios",
+    "agregado": "5938",
+    "variavel": "37",
+    "unidade": "%",
+    "frequencia": "anual",
+    "metodo": "Soma do PIB dos 12 municípios da RI Carajás dividida pelo PIB do Brasil no mesmo ano, vezes 100, com duas casas, a preços correntes, desde 2010 (RN-IND-09, RN-MOD-18). Cálculo do observatório sobre o indicador `pib`, com `nivel_territorial` = `RI`.",
+    "limitacoes": "É ausente no ano em que falte o PIB publicado de algum dos 12 municípios ou da base; o `aviso` diz qual (RN-TER-02). Numerador e denominador são nominais: a participação reflete preços e produção. O IBGE revisa anos anteriores a cada edição, e a edição nova prevalece.",
+    "licenca": "Fonte IBGE; verificar termos de atribuição antes de redistribuição externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "atividade_principal_vab": {
+    "nome": "Atividades de maior valor adicionado bruto",
+    "bloco": "Economia",
+    "fonte": "IBGE, PIB dos Municípios, base 2010–2023 (TXT)",
+    "url": "https://ftp.ibge.gov.br/Pib_Municipios/2022_2023/base/base_de_dados_2010_2023_txt.zip",
+    "unidade": "posição",
+    "frequencia": "anual",
+    "metodo": "As três atividades econômicas de maior valor adicionado bruto de cada município e ano, como o IBGE as publica na base de dados do PIB dos Municípios: a posição (1, 2 ou 3) em `valor` e o nome da atividade em `categoria_nome` (RN-FNT-02). O código em `categoria` é do observatório, derivado do nome. O IBGE escolhe entre dez atividades.",
+    "limitacoes": "A posição é uma ordem, não um valor: não se soma nem se tira média. A base não traz o valor adicionado de cada atividade; não há valor da indústria extrativa por município. \"Demais serviços\" reúne vários setores e pode ficar à frente por isso. Em 2022 e 2023 o IBGE publicou só o PIB e o PIB per capita, e esses anos são ausentes, sem preenchimento (RN-MOD-15).",
     "licenca": "Fonte IBGE. Verificar os termos de atribuição antes de redistribuição externa.",
     "estrategia": "recalculado",
     "municipios_comparacao": []
@@ -323,7 +364,7 @@
     "municipios_comparacao": []
   },
   "vab_industria": {
-    "nome": "Valor adicionado bruto da indústria",
+    "nome": "Indústria (inclui extrativa)",
     "bloco": "Economia",
     "fonte": "IBGE SIDRA, PIB dos Municípios",
     "agregado": "5938",
@@ -331,7 +372,7 @@
     "unidade": "BRL mil nominal",
     "frequencia": "anual",
     "metodo": "Valor da variável 517 do agregado 5938 do SIDRA (\"Valor adicionado bruto a preços correntes da indústria\", referência 2010), por município e ano, desde 2010 (RN-FNT-02, RN-TMP-16), sem interpolação nem conversão de unidade.",
-    "limitacoes": "Valores em mil reais inteiros, como o SIDRA publica; somas de vários municípios acumulam o arredondamento (até 0,5 mil reais por parcela). Fonte oficial única, homologada sem referência externa (exceção de RN-VPU-07 de 27/11/2026): em cada município e ano com todos os componentes, as identidades contábeis (soma dos setores = VAB total; VAB total + impostos = PIB) têm de fechar dentro do arredondamento, senão o município e ano ficam fora, com o motivo no relatório de qualidade. O IBGE revisa anos anteriores a cada edição, e a edição nova prevalece. Ausência é lacuna, nunca zero (RN-MOD-10). Nos anos mais recentes o IBGE pode divulgar só o PIB, sem os componentes; esses anos ficam como lacuna. O VAB pode ser negativo (consumo intermediário maior que a produção) e é publicado como o IBGE publica.",
+    "limitacoes": "Valores em mil reais inteiros, como o SIDRA publica; somas de vários municípios acumulam o arredondamento (até 0,5 mil reais por parcela). Fonte oficial única, homologada sem referência externa (exceção de RN-VPU-07 de 27/11/2026): em cada município e ano com todos os componentes, as identidades contábeis (soma dos setores = VAB total; VAB total + impostos = PIB) têm de fechar dentro do arredondamento, senão o município e ano ficam fora, com o motivo no relatório de qualidade. O IBGE revisa anos anteriores a cada edição, e a edição nova prevalece. Ausência é lacuna, nunca zero (RN-MOD-10). Nos anos mais recentes o IBGE pode divulgar só o PIB, sem os componentes; esses anos ficam como lacuna. Inclui a indústria extrativa, que o IBGE não separa por município: nenhuma fatia extrativa municipal pode ser tirada daqui (RN-FNT-02). O VAB pode ser negativo (consumo intermediário maior que a produção) e é publicado como o IBGE publica.",
     "licenca": "Fonte IBGE; verificar termos de atribuição antes de redistribuição externa.",
     "estrategia": "recalculado",
     "municipios_comparacao": []

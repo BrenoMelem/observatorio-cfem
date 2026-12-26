@@ -1,7 +1,8 @@
-# Coleta e publica o PIB dos Municípios do IBGE pelo SIDRA 5938 e o PIB per capita da base 2010–2023.
+# Coleta e publica o PIB dos Municípios do IBGE: PIB dos 12, do Pará e do Brasil, impostos e VAB (SIDRA 5938), a
+# participação da RI no PIB (RN-IND-09) e, da base 2010–2023, o PIB per capita e as atividades de maior VAB (RN-FNT-02).
 # Agenda (RN-TMP-02, decisão do mantenedor de 27/11/2026): uma verificação por mês; o IBGE divulga uma edição por ano
 # (em dezembro, com dois anos de defasagem), sem data fixa. Só publica quando as datas de modificação dos anos no
-# SIDRA ou o SHA-256 dos brutos mudaram (salvo com "forcar"). Sem referência externa: o lote é homologado pelas conferências
+# SIDRA, o SHA-256 dos brutos ou a versão do tratamento mudaram (salvo com "forcar"). Sem referência externa: o lote é homologado pelas conferências
 # internas (exceção de RN-VPU-07 de 27/11/2026). Parte do pacote parcial anterior do próprio PIB (fonte-pib-*).
 # Lote aprovado: Release fonte-pib-* com o pacote parcial, o relatório de qualidade e os brutos do IBGE
 # (RN-TMP-18); depois chama publicar-pacote.yml (workflow_call), que monta o pacote. Falha abre uma issue, ou comenta
@@ -100,7 +101,7 @@ jobs:
           tar -czf pib-bruto.tar.gz -C "$BRUTO" .
           cp "$RELATORIO" qualidade-pib.json
           {
-            echo "Pacote parcial aprovado na validação (RN-VPU-01) com o PIB, os impostos e o VAB (SIDRA 5938) e o PIB per capita (base 2010–2023 do IBGE)."
+            echo "Pacote parcial aprovado na validação (RN-VPU-01) com o PIB (municípios, Pará e Brasil), a participação da RI, os impostos e o VAB (SIDRA 5938), o PIB per capita e as atividades de maior VAB (base 2010–2023 do IBGE)."
             echo
             echo "- Pacote parcial de partida: ${BASE:-nenhum}"
             echo "- Versão do pacote: \`$VERSAO\`"

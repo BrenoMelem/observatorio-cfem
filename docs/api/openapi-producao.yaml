@@ -113,15 +113,15 @@ paths:
             items:
               type: string
           - type: 'null'
-          description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+          description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
             Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
             Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de
             25.000 linhas por resposta; acima dele, a consulta responde 422.'
           examples:
           - - cfem_arrecadada
-            - pib_municipal
+            - pib
           title: Indicador
-        description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+        description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
           Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
           Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000
           linhas por resposta; acima dele, a consulta responde 422.'
@@ -263,15 +263,15 @@ paths:
             items:
               type: string
           - type: 'null'
-          description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+          description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
             Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
             Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de
             25.000 linhas por resposta; acima dele, a consulta responde 422.'
           examples:
           - - cfem_arrecadada
-            - pib_municipal
+            - pib
           title: Indicador
-        description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+        description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
           Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
           Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000
           linhas por resposta; acima dele, a consulta responde 422.'
@@ -1098,7 +1098,8 @@ components:
             na despesa por função, `12` (função), `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`;
             na CFEM recebida, `produtor` ou `afetado`, que nunca se somam (RN-CFE-10, exceção de 20/12/2026); na
             estimativa pela lei, o destino (`municipio`, `estado`, `afetados`, `uniao`) ou a parcela da União (`uniao.anm`,
-            `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`; RN-CFE-26). Nulo nos indicadores sem categoria.'
+            `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`; RN-CFE-26); em `atividade_principal_vab`,
+            a atividade econômica, com a posição (1 a 3) em `valor` (RN-FNT-02). Nulo nos indicadores sem categoria.'
           examples:
           - '12.361'
         categoria_nome:
