@@ -239,4 +239,4 @@ def test_rotas_json_csv_e_etag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     (linha,) = csv.DictReader(io.StringIO(texto.lstrip("\ufeff")), delimiter=";")
     assert linha["titular_nome"].startswith("'=EMPRESA")
     assert linha["fonte"] and linha["edicao_fonte"] and linha["metodo"] and linha["limitacoes"]
-    assert cliente.get("/api/v1/agregacoes/pib_municipal").status_code == 404
+    assert cliente.get("/api/v1/agregacoes/pib").status_code == 404

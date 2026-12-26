@@ -21,7 +21,7 @@ export function filtrosApiPorDimensao(dimId: DimensaoId): FiltrosDimensao {
         "cfem_arrecadada",
         "preco_minerio_ferro_spot",
         "preco_cobre",
-        "pib_municipal",
+        "pib",
         "percentual_investimento_na_despesa",
         "receita_corrente_bruta",
         "cota_parte_icms",
@@ -332,8 +332,9 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
   }
 
   // 4. Dinâmica econômica: PIB (primeiro ano com PIB positivo nos dois municípios = 100; RN-MOD-10)
-  if (alvo === "pib_municipal") {
-    const obs = porInd.get("pib_municipal");
+  if (alvo === "pib") {
+    // `pib` traz também os totais do Pará e do Brasil; aqui só entram os municípios.
+    const obs = porInd.get("pib")?.filter((o) => o.nivel_territorial === "município");
     if (!obs?.length) return g;
     const anosPolos = obs
       .filter((o) => o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA)
@@ -354,7 +355,7 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
     const anoBase = anosNum[indiceBase];
     const paraIndice = (valores: Array<number | null>, base: number) =>
       valores.map((valor) => (valor === null ? null : (valor / base) * 100));
-    const { fonte, edicao } = textoFonte(resposta, "pib_municipal", g.dados.fonte);
+    const { fonte, edicao } = textoFonte(resposta, "pib", g.dados.fonte);
     return {
       ...g,
       dados: {
@@ -365,7 +366,7 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
         edicaoFonte: edicao,
         real: true,
         referenciaPalestra: false,
-        indicadorApi: "pib_municipal",
+        indicadorApi: "pib",
         provisorio: temProvisorio(obs),
         rotulos: anosNum.map(String),
         conectarLacunas: false,
@@ -390,7 +391,8 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
 
   // Participação no PIB regional: exige os 12 municípios em cada ano (RN-IND-09, RN-MOD-18).
   if (alvo === "participacao_pib_ri") {
-    const obs = porInd.get("pib_municipal");
+    // `pib` traz também os totais do Pará e do Brasil; aqui só entram os municípios.
+    const obs = porInd.get("pib")?.filter((o) => o.nivel_territorial === "município");
     if (!obs?.length) return g;
     const anosNum = [...new Set(obs.map((o) => o.ano))].sort((a, b) => a - b);
     const valores = (municipioId: string): Array<number | null> => anosNum.map((ano) => {
@@ -404,11 +406,11 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
     const valsP = valores(IBGE_PARAUAPEBAS);
     const valsC = valores(IBGE_CANAA);
     if (!valsP.some((v) => v !== null) && !valsC.some((v) => v !== null)) return g;
-    const { fonte, edicao } = textoFonte(resposta, "pib_municipal", g.dados.fonte);
+    const { fonte, edicao } = textoFonte(resposta, "pib", g.dados.fonte);
     return { ...g, dados: { ...g.dados,
       titulo: `Participação no PIB da RI Carajás, ${anosNum[0]}–${anosNum[anosNum.length - 1]}`,
       fonte, edicaoFonte: edicao, real: true, referenciaPalestra: false,
-      indicadorApi: "pib_municipal", rotulos: anosNum.map(String),
+      indicadorApi: "pib", rotulos: anosNum.map(String),
       series: [
         { nome: "Parauapebas", cor: COR_PARAUAPEBAS, valores: valsP },
         { nome: "Canaã dos Carajás", cor: COR_CANAA, valores: valsC },

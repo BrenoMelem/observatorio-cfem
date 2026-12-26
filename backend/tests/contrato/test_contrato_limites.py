@@ -23,7 +23,7 @@ ECONOMICA_DO_FRONT = (
     "cfem_arrecadada",
     "preco_minerio_ferro_spot",
     "preco_cobre",
-    "pib_municipal",
+    "pib",
     "percentual_investimento_na_despesa",
     "receita_corrente_bruta",
     "cota_parte_icms",
@@ -166,7 +166,7 @@ def test_saude_e_304(volume: TestClient) -> None:
     [
         ("/api/v1/dimensoes/economica", "indicador=cfem_arrecadada", 24),
         ("/api/v1/dimensoes/economica", "indicador=cfem_arrecadada&periodicidade=anual", 2),
-        ("/api/v1/dimensoes/economica", "indicador=pib_municipal&periodicidade=anual", 2),
+        ("/api/v1/dimensoes/economica", "indicador=pib&periodicidade=anual", 2),
         ("/api/v1/agregacoes/cfem_arrecadada", "agrupar=mes&agrupar=municipio", 24),
     ],
 )

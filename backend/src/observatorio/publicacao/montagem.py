@@ -16,7 +16,7 @@ import polars as pl
 
 from observatorio.modelo.pacote import ArquivoIndicador, DescricaoPacote
 from observatorio.publicacao.derivados import DERIVADORES, Derivador, derivar
-from observatorio.publicacao.pacote import escrever_parquet, gravar_versao
+from observatorio.publicacao.pacote import atualizar_nomes, escrever_parquet, gravar_versao
 
 _RELATORIO = re.compile(r"qualidade-[a-z]+(?:-[a-z]+)*\.json")
 
@@ -80,7 +80,9 @@ def montar(
     controle: dict[str, object] = {}
     for parcial in parciais:
         descricao, conteudos = _ler_parcial(parcial)
-        for indicador, item in descricao.indicadores.items():
+        do_parcial = dict(descricao.indicadores)
+        atualizar_nomes(conteudos, do_parcial)
+        for indicador, item in do_parcial.items():
             if indicador in indicadores:
                 raise ValueError(f"Indicador {indicador} em mais de um pacote parcial")
             indicadores[indicador] = item

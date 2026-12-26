@@ -23,7 +23,7 @@ const NOMES_INDICADORES: Record<string, string> = {
   preco_minerio_ferro_contrato: "Preço do minério de ferro (contrato)",
   preco_minerio_ferro_spot: "Preço do minério de ferro (spot)",
   preco_cobre: "Preço do cobre",
-  pib_municipal: "PIB municipal",
+  pib: "PIB municipal",
   pib_impostos_liquidos: "Impostos líquidos sobre produtos (PIB)",
   vab_total: "Valor adicionado bruto total",
   vab_agropecuaria: "Valor adicionado — Agropecuária",

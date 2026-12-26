@@ -79,7 +79,8 @@ class Observacao(BaseModel):
             "despesa por função, `12` (função), `12.361` (subfunção), `12.demais` (Demais Subfunções) ou "
             "`total`; na CFEM recebida, `produtor` ou `afetado`, que nunca se somam (RN-CFE-10, exceção de "
             "20/12/2026); na estimativa pela lei, o destino (`municipio`, `estado`, `afetados`, `uniao`) ou a "
-            "parcela da União (`uniao.anm`, `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`; RN-CFE-26). "
+            "parcela da União (`uniao.anm`, `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`; RN-CFE-26); em "
+            "`atividade_principal_vab`, a atividade econômica, com a posição (1 a 3) em `valor` (RN-FNT-02). "
             "Nulo nos indicadores sem categoria."
         ),
         examples=["12.361"],

@@ -20,9 +20,11 @@ e publica o que passa (RN-FNT-05). Com `--somente-se-mudou`, termina sem publica
 mesmo SHA-256 do relatório publicado (RN-TMP-02).
 
 Uso: python -m observatorio.coleta pib [--somente-se-mudou]
-Baixa o PIB, os impostos e o VAB dos 12 municípios do SIDRA (agregado 5938) e o PIB per capita oficial da base
-2010–2023. Confere as identidades contábeis do SIDRA (RN-FNT-02; exceção de RN-VPU-07 de 27/11/2026). Com
-`--somente-se-mudou`, só publica se as datas de modificação do SIDRA ou os hashes dos brutos mudaram (RN-TMP-02).
+Baixa o PIB, os impostos e o VAB dos 12 municípios e o PIB do Pará e do Brasil do SIDRA (agregado 5938), e o PIB per
+capita oficial e as três atividades de maior valor adicionado da base 2010–2023; calcula a participação da RI no PIB
+(RN-IND-09). Confere as identidades contábeis do SIDRA (RN-FNT-02; exceção de RN-VPU-07 de 27/11/2026). Com
+`--somente-se-mudou`, só publica se as datas de modificação do SIDRA, os hashes dos brutos ou a versão do tratamento
+mudaram (RN-TMP-02).
 
 Uso: python -m observatorio.coleta cfem-autuacoes --arquivo autuacao.csv.gz [--origem URL] [--somente-se-mudou]
 Lê as autuações da CFEM (RN-CFE-13), sem referência externa, e publica os eventos, a série anual e as médias.
@@ -706,7 +708,7 @@ def executar_pinksheet(
 def executar_pib(
     somente_se_mudou: bool = False, buscar: pib_ibge.Buscar = pib_ibge.buscar_http
 ) -> dict[str, object]:
-    """RN-FNT-02 e RN-VPU-06: coleta, confere e publica o PIB municipal; relatório sempre gravado."""
+    """RN-FNT-02, RN-IND-09 e RN-VPU-06: coleta, confere e publica o PIB e os derivados; relatório sempre gravado."""
     configuracao = config.carregar()
     qualidade = configuracao.dados_dir / "qualidade"
     qualidade.mkdir(parents=True, exist_ok=True)
@@ -720,7 +722,7 @@ def executar_pib(
         if somente_se_mudou and anterior is not None and all(anterior.get(k) == v for k, v in edicao.items()):
             relatorio.update(
                 situacao="sem_mudanca",
-                motivo="Datas de modificação do SIDRA e hashes dos dois brutos iguais aos publicados (RN-TMP-02)",
+                motivo="Datas do SIDRA, hashes dos dois brutos e versão do tratamento iguais aos publicados (RN-TMP-02)",
                 **edicao,
             )
         else:
@@ -734,6 +736,7 @@ def executar_pib(
                     configuracao.manifesto,
                     qualidade="qualidade-pib.json",
                     indicadores_da_fonte=frozenset(pib_ibge.INDICADORES),
+                    categoria_revisavel=frozenset({pib_ibge.INDICADOR_ATIVIDADE}),
                 )
                 relatorio["versao_pacote"] = versao
             else:

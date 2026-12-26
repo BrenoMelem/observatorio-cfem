@@ -60,8 +60,11 @@ DIMENSOES = {
         "preco_minerio_ferro_contrato",
         "preco_minerio_ferro_spot",
         "preco_cobre",
-        "pib_municipal",
+        "pib",
         "pib_per_capita",
+        "participacao_pib_para",
+        "participacao_pib_brasil",
+        "atividade_principal_vab",
         "pib_impostos_liquidos",
         "vab_total",
         "vab_agropecuaria",
@@ -181,7 +184,9 @@ MOTIVOS = {
     **{
         indicador: "PIB dos Municípios do SIDRA sem publicação homologada nesta camada (RN-FNT-02)."
         for indicador in (
-            "pib_municipal",
+            "pib",
+            "participacao_pib_para",
+            "participacao_pib_brasil",
             "pib_impostos_liquidos",
             "vab_total",
             "vab_agropecuaria",
@@ -191,7 +196,11 @@ MOTIVOS = {
         )
     },
     "pib_per_capita": "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada para o per capita.",
+    "atividade_principal_vab": (
+        "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada das atividades (RN-FNT-02)."
+    ),
 }
+PIB_REGIONAL = frozenset({"pib", "participacao_pib_para", "participacao_pib_brasil"})
 RECEITAS_DCA = frozenset(
     {
         "receita_corrente_bruta",
@@ -215,6 +224,10 @@ LACUNAS = {
         (
             "Receita corrente, cota-parte do ICMS, divisão do ICMS e investimento: o ano corrente fica ausente até "
             "a DCA (RN-ENT-12)."
+        ),
+        (
+            "Valor adicionado por setor e atividades de maior valor adicionado: o IBGE publicou 2022 e 2023 só com o "
+            "PIB e o PIB per capita; não há indústria extrativa em separado por município (RN-FNT-02)."
         ),
         (
             "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
@@ -679,6 +692,14 @@ def consultar(
             "do ICMS (19/12/2026) traz a parte de cada município na soma da RI e, com `nivel_territorial` = "
             "`estado` (`territorio_id` 15), a parte da RI na soma dos municípios do Pará com DCA; o `aviso` diz "
             "quantos municípios faltaram. O filtro de município esconde a linha do Pará."
+        )
+    if any(o.indicador in PIB_REGIONAL for o in todas):
+        notas.append(
+            "PIB (IBGE, RN-FNT-02, RN-IND-09): `pib` traz os municípios da RI e, com `nivel_territorial` = `estado` "
+            "(`territorio_id` 15) e `pais` (`territorio_id` 1), os totais do Pará e do Brasil: filtre pelo nível antes de "
+            "somar. `participacao_pib_para` e `participacao_pib_brasil` são a soma do PIB dos 12 municípios sobre o "
+            "PIB da base, no nível `RI`, ausentes no ano em que falte algum município. O filtro de município esconde os "
+            "totais e as participações."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)
