@@ -19,6 +19,16 @@ Decisão de 06/12/2026 (RN-ENT-12): o investimento como proporção da despesa t
 dividido pela despesa paga total exceto intraorçamentárias (despesas correntes mais de capital), as duas da DCA,
 Anexo I-D. `investimento_e_despesa` extrai o par; o percentual e as médias são da validação.
 
+Decisões de 26/12/2026 (RN-IND-14): a composição da receita, com a mesma coluna e o mesmo anexo:
+
+- impostos próprios, a conta "Impostos" (inclui o imposto de renda retido na fonte): 1.1.1.0.00.00.00 até 2017 e
+  1.1.1.0.00.0.0 desde 2018;
+- IPTU 1.1.1.2.02.00.00, 1.1.1.8.01.1.0 (2018 a 2021) e 1.1.1.2.50.0.0 (desde 2022); ISSQN 1.1.1.3.05.00.00,
+  1.1.1.8.02.3.0 e 1.1.1.4.51.1.0, nos mesmos períodos;
+- FPM inteiro, com as cotas de 1%: 1.7.2.1.01.02.00 até 2017 e 1.7.1.1.51.0.0 desde 2022, contas em que a fonte já
+  soma tudo. De 2018 a 2021 não há conta só do FPM (a de cima, 1.7.1.8.01.0.0, tem também o ITR): soma-se a cota
+  mensal (1.7.1.8.01.2.0) às cotas de 1% de dezembro (.3.0) e de julho (.4.0) que existirem.
+
 Este módulo só extrai os valores e as referências; a marca da conferência é da validação.
 """
 
@@ -38,12 +48,21 @@ INDICADOR_BRUTA = "receita_corrente_bruta"
 INDICADOR_LIQUIDA = "receita_corrente_liquida_fundeb"
 INDICADOR_ICMS = "cota_parte_icms"
 INDICADOR_INVESTIMENTO = "investimento_pago"
-INDICADORES = (INDICADOR_BRUTA, INDICADOR_LIQUIDA, INDICADOR_ICMS, INDICADOR_INVESTIMENTO)
+INDICADOR_IMPOSTOS = "impostos_proprios"  # RN-IND-14, 26/12/2026
+INDICADOR_IPTU = "iptu"
+INDICADOR_ISSQN = "issqn"
+INDICADOR_FPM = "cota_parte_fpm"
+COMPOSICAO = (INDICADOR_IMPOSTOS, INDICADOR_IPTU, INDICADOR_ISSQN, INDICADOR_FPM)
+INDICADORES = (INDICADOR_BRUTA, INDICADOR_LIQUIDA, INDICADOR_ICMS, INDICADOR_INVESTIMENTO, *COMPOSICAO)
 FONTES = {
     INDICADOR_BRUTA: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
     INDICADOR_LIQUIDA: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 1 ou MSC)",
     INDICADOR_ICMS: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
     INDICADOR_INVESTIMENTO: "SICONFI, DCA Anexo I-D (conferência informativa: RREO Anexo 1 ou MSC)",
+    INDICADOR_IMPOSTOS: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 1 ou MSC)",
+    INDICADOR_IPTU: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    INDICADOR_ISSQN: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    INDICADOR_FPM: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
 }
 AVISO_TROCA = "mudança na classificação contábil do Tesouro"
 INDICADOR_PERCENTUAL_INVESTIMENTO = "percentual_investimento_na_despesa"  # RN-ENT-12, 06/12/2026
@@ -60,11 +79,19 @@ RREO_BRUTA = ("RREO-Anexo 03", frozenset({"ReceitasCorrentesLiquidasExcetoTransf
 RREO_ICMS = ("RREO-Anexo 03", frozenset({"RREO3CotaParteDoICMS", "CotaParteDoICMS"}), "TOTAL")
 RREO_LIQUIDA = ("RREO-Anexo 01", frozenset({"ReceitasCorrentes"}), "ATE O BIMESTRE")
 RREO_INVESTIMENTO = ("RREO-Anexo 01", frozenset({"Investimentos"}), "DESPESAS PAGAS ATE O BIMESTRE")
+RREO_IMPOSTOS = ("RREO-Anexo 01", frozenset({"Impostos"}), "ATE O BIMESTRE")
+RREO_IPTU = ("RREO-Anexo 03", frozenset({"IPTULiquidoExcetoTransferenciasEFUNDEB"}), "TOTAL")
+RREO_ISSQN = ("RREO-Anexo 03", frozenset({"ISSLiquidoExcetoTransferenciasEFUNDEB"}), "TOTAL")
+RREO_FPM = ("RREO-Anexo 03", frozenset({"RREO3CotaParteDoFPM", "CotaParteDoFPM"}), "TOTAL")
 REFERENCIAS_RREO = {
     INDICADOR_BRUTA: RREO_BRUTA,
     INDICADOR_ICMS: RREO_ICMS,
     INDICADOR_LIQUIDA: RREO_LIQUIDA,
     INDICADOR_INVESTIMENTO: RREO_INVESTIMENTO,
+    INDICADOR_IMPOSTOS: RREO_IMPOSTOS,
+    INDICADOR_IPTU: RREO_IPTU,
+    INDICADOR_ISSQN: RREO_ISSQN,
+    INDICADOR_FPM: RREO_FPM,
 }
 ANEXOS_RREO = ("RREO-Anexo 01", "RREO-Anexo 03")
 
@@ -87,6 +114,27 @@ def codigo_icms(ano: int) -> str:
     return "RO1.7.2.8.01.1.0" if ano <= 2021 else "RO1.7.2.1.50.0.0"
 
 
+def codigos_composicao(indicador: str, ano: int) -> tuple[str, ...]:
+    """RN-IND-14: as contas da DCA somadas no ano; a primeira é obrigatória e as outras podem faltar."""
+    periodo = 0 if ano <= 2017 else 1 if ano <= 2021 else 2
+    fpm_2018 = ("RO1.7.1.8.01.2.0", "RO1.7.1.8.01.3.0", "RO1.7.1.8.01.4.0")
+    return {
+        INDICADOR_IMPOSTOS: (("RO1.1.1.0.00.00.00",), ("RO1.1.1.0.00.0.0",), ("RO1.1.1.0.00.0.0",)),
+        INDICADOR_IPTU: (("RO1.1.1.2.02.00.00",), ("RO1.1.1.8.01.1.0",), ("RO1.1.1.2.50.0.0",)),
+        INDICADOR_ISSQN: (("RO1.1.1.3.05.00.00",), ("RO1.1.1.8.02.3.0",), ("RO1.1.1.4.51.1.0",)),
+        INDICADOR_FPM: (("RO1.7.2.1.01.02.00",), fpm_2018, ("RO1.7.1.1.51.0.0",)),
+    }[indicador][periodo]
+
+
+def naturezas_msc(indicador: str, ano: int) -> tuple[str, ...]:
+    """RN-IND-14: prefixos da natureza da receita na MSC. Impostos e o FPM desde 2022 são contas de grupo."""
+    if indicador == INDICADOR_IMPOSTOS:
+        return ("111",)
+    if indicador == INDICADOR_FPM and ano >= 2022:
+        return ("171151",)
+    return tuple(c.removeprefix("RO").replace(".", "")[:-1] for c in codigos_composicao(indicador, ano))
+
+
 def natureza_icms_msc(ano: int) -> str:
     """O código do ICMS do ano como prefixo da natureza da receita da MSC: os dígitos sem o último (o tipo).
 
@@ -97,6 +145,8 @@ def natureza_icms_msc(ano: int) -> str:
 
 def codigo_do_ano(indicador: str, ano: int) -> str:
     """O código da DCA de cada indicador no ano, sem o prefixo do anexo (o que vai no campo `conta_contabil`)."""
+    if indicador in COMPOSICAO:
+        return " + ".join(c[2:] for c in codigos_composicao(indicador, ano))
     if indicador == INDICADOR_ICMS:
         codigo = codigo_icms(ano)
     elif indicador == INDICADOR_INVESTIMENTO:
@@ -145,10 +195,20 @@ def _unico(itens: Iterable[dict[str, Any]], cod_conta: str, colunas: Iterable[st
 
 @dataclass(frozen=True)
 class ValoresDca:
-    """Os quatro valores de um município e ano, e o motivo de cada um que ficou ausente."""
+    """Os valores de um município e ano, e o motivo de cada um que ficou ausente."""
 
     valores: dict[str, Decimal]
     ausentes: dict[str, str]
+
+
+def _somar_contas(ic: list[dict[str, Any]], codigos: tuple[str, ...]) -> Decimal | str | None:
+    """A soma das contas que existem; None sem a primeira; o motivo se alguma vier repetida (RN-VPU-11)."""
+    achados = [_unico(ic, codigo, COLUNAS_BRUTA) for codigo in codigos]
+    if repetida := next((a for a in achados if isinstance(a, str)), None):
+        return repetida
+    if achados[0] is None:
+        return None
+    return sum((a for a in achados if isinstance(a, Decimal)), Decimal(0))
 
 
 def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -> ValoresDca:
@@ -175,6 +235,13 @@ def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -
         _unico(ic, codigo_icms(ano), COLUNAS_BRUTA),
         sem_ic or f"sem a linha {codigo_icms(ano)[2:]} na DCA Anexo I-C",
     )
+    for indicador in COMPOSICAO:
+        codigos = codigos_composicao(indicador, ano)
+        guardar(
+            indicador,
+            _somar_contas(ic, codigos),
+            sem_ic or f"sem a linha {codigos[0][2:]} na DCA Anexo I-C",
+        )
     fundeb = _unico(ic, receita, (COLUNA_FUNDEB,))
     if isinstance(bruta, Decimal) and isinstance(fundeb, Decimal):
         valores[INDICADOR_LIQUIDA] = bruta - fundeb
@@ -207,6 +274,23 @@ def cota_parte_icms(ic: list[dict[str, Any]], ano: int) -> Decimal | str:
         achado
         if isinstance(achado, Decimal)
         else achado or f"sem a linha {codigo_icms(ano)[2:]} na DCA Anexo I-C"
+    )
+
+
+def impostos_e_receita(ic: list[dict[str, Any]], ano: int) -> tuple[Decimal, Decimal] | str:
+    """RN-IND-14: impostos próprios e receita corrente bruta de um município do Pará, para a razão das somas.
+
+    As mesmas contas e coluna dos indicadores publicados. Sem um dos dois, o motivo: o município não entra em
+    nenhuma das somas e é contado entre os que faltam (RN-MOD-10).
+    """
+    if not ic:
+        return "sem DCA Anexo I-C na API"
+    impostos = _somar_contas(ic, codigos_composicao(INDICADOR_IMPOSTOS, ano))
+    receita = _unico(ic, codigo_receita_corrente(ano), COLUNAS_BRUTA)
+    if isinstance(impostos, Decimal) and isinstance(receita, Decimal):
+        return impostos, receita
+    return next(
+        (a for a in (impostos, receita) if isinstance(a, str)), "sem os impostos ou a receita corrente"
     )
 
 
@@ -252,13 +336,16 @@ def referencias_msc(itens: list[dict[str, Any]], ano: int) -> dict[str, Decimal]
 
     Receita bruta: receita realizada (6.2.1.2) nas naturezas de receita corrente (começam por 1); dedução
     do FUNDEB: conta 6.2.1.3.1.01; ICMS: receita realizada na natureza do ICMS do ano; investimento: despesa
-    paga (6.2.2.1.3.04) nas naturezas 4.4, sem a modalidade 91. Natureza C soma e D subtrai.
+    paga (6.2.2.1.3.04) nas naturezas 4.4, sem a modalidade 91. Natureza C soma e D subtrai. Impostos, IPTU,
+    ISSQN e FPM (RN-IND-14): receita realizada nas naturezas do ano.
     """
     if ano < PRIMEIRO_ANO_MSC or not itens:
         return {}
     bruta = icms = deducao = investimento = Decimal(0)
     tem_bruta = tem_icms = tem_deducao = tem_investimento = False
     natureza_icms = natureza_icms_msc(ano)
+    composicao: dict[str, Decimal] = {}
+    naturezas = {i: naturezas_msc(i, ano) for i in COMPOSICAO}
     for item in itens:
         if str(item["mes_referencia"]) != "12":
             continue
@@ -273,13 +360,16 @@ def referencias_msc(itens: list[dict[str, Any]], ano: int) -> dict[str, Decimal]
             if receita.startswith(natureza_icms):
                 icms += valor
                 tem_icms = True
+            for indicador, prefixos in naturezas.items():
+                if receita.startswith(prefixos):
+                    composicao[indicador] = composicao.get(indicador, Decimal(0)) + valor
         elif conta == MSC_DEDUCAO_FUNDEB:
             deducao -= valor  # saldo devedor: a dedução reduz a receita
             tem_deducao = True
         elif conta == MSC_PAGA and despesa.startswith("44") and despesa[2:4] != MODALIDADE_INTRA:
             investimento += valor
             tem_investimento = True
-    referencias: dict[str, Decimal] = {}
+    referencias = composicao
     if tem_bruta:
         referencias[INDICADOR_BRUTA] = bruta
     if tem_bruta and tem_deducao:

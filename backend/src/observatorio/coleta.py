@@ -9,9 +9,9 @@ arrecadação aprovada, no mesmo pacote parcial.
 Uso: python -m observatorio.coleta siconfi [--somente-se-mudou] [--distribuicao-anm distribuicao.csv.gz]
          [--cache-brasil pasta-do-ciclo]
      python -m observatorio.coleta siconfi-brasil --cache-brasil pasta-do-ciclo [--prazo segundos]
-Baixa a despesa por função da DCA e as referências (RREO, MSC) da API do SICONFI e publica só o que
-coincide (RN-FNT-04), e a CFEM declarada pelo município (receita e despesa com e sem fonte CFEM, RN-CFE-24)
-conferida com a DCA. Com `--somente-se-mudou`, para antes da coleta se o extrato de entregas for igual
+Baixa a despesa por função da DCA e as referências (RREO, MSC) da API do SICONFI e publica tudo o que a DCA
+traz, com a marca da conferência (RN-FNT-04), as receitas e os impostos próprios (RN-ENT-12, RN-IND-14) e a CFEM
+declarada pelo município (receita e despesa com e sem fonte CFEM, RN-CFE-24), conferida com a DCA. Com `--somente-se-mudou`, para antes da coleta se o extrato de entregas for igual
 ao do relatório publicado (RN-TMP-02, exceção de 25/11/2026).
 
 Uso: python -m observatorio.coleta pinksheet [--somente-se-mudou]
@@ -77,6 +77,7 @@ INDICADORES_SICONFI = (
     | frozenset(siconfi_receitas.INDICADORES)
     | {siconfi_receitas.INDICADOR_PERCENTUAL_INVESTIMENTO}
     | frozenset(validacao_siconfi.INDICADORES_ICMS)
+    | {validacao_siconfi.INDICADOR_PERCENTUAL_IMPOSTOS}
 )
 
 
@@ -522,8 +523,9 @@ def executar_siconfi(
             somente_se_mudou
             and anterior is not None
             and anterior.get("entregas") == validacao_siconfi.resumo_entregas(entregas)
-            # Indicador novo da fonte (a CFEM declarada, 28/11/2026; as receitas da DCA, 05/12/2026) obriga a
-            # coletar mesmo sem entrega nova.
+            # Indicador novo da fonte (a CFEM declarada, 28/11/2026; as receitas da DCA, 05/12/2026; os impostos
+            # próprios, 26/12/2026, com a despesa por função no modo informativo) obriga a coletar mesmo sem
+            # entrega nova.
             and set(_lista(anterior.get("indicadores"))) >= INDICADORES_SICONFI
             and _mesma_distribuicao(anterior, distribuicao_anm)
             and _filtro(anterior, "cache_brasil") in (filtro_brasil, None if resumo_brasil else filtro_brasil)

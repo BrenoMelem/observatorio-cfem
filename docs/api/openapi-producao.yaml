@@ -1127,10 +1127,12 @@ components:
           title: Conferencia
           description: 'Conferência com uma segunda declaração, quando ela só informa (RN-CFE-24, decisão de 05/12/2026):
             na CFEM declarada pelo município, `conferido` (MSC igual à DCA na tolerância), `divergente` ou `sem
-            referência`; nas médias, quantos membros não conferiam; na CFEM recebida, `sem referência` na categoria
-            `afetado`, publicada sem referência externa (RN-VPU-07, 20/12/2026); na estimativa pela lei, a base
-            do total do Pará contra a tabela da ANM por estado, em 1% (RN-CFE-26). Nulo nos indicadores e categorias
-            em que a conferência é trava de publicação (RN-VPU-07).'
+            referência`; na despesa por função, desde 26/12/2026, os mesmos três, contra o RREO ou a MSC, ao centavo
+            (RN-FNT-04); nas receitas e nos impostos da DCA, em até R$ 1 ou 0,5% (RN-ENT-12, RN-IND-14); nas médias,
+            quantos membros não conferiam; na CFEM recebida, `sem referência` na categoria `afetado`, publicada
+            sem referência externa (RN-VPU-07, 20/12/2026); na estimativa pela lei, a base do total do Pará contra
+            a tabela da ANM por estado, em 1% (RN-CFE-26). Nulo nos indicadores e categorias em que a conferência
+            é trava de publicação (RN-VPU-07).'
           examples:
           - conferido
         municipios_na_media:

@@ -7,7 +7,8 @@ informada, classifica produtores e não produtores (`anm_distribuicao`).
 
 Nos anos encerrados, a DCA, Anexos I-C e I-D, e o RREO do 6º bimestre, Anexos 1 e 3, dão também a receita
 corrente (bruta e líquida do FUNDEB), a cota-parte do ICMS e o investimento pago (`siconfi_receitas`,
-RN-ENT-12, decisões de 15/11, 20/11 e 05/12/2026).
+RN-ENT-12, decisões de 15/11, 20/11 e 05/12/2026), e a composição da receita (impostos próprios, IPTU, ISSQN e
+FPM; RN-IND-14, 26/12/2026).
 
 Baixa da API pública do Tesouro (sem chave) a DCA Anexo I-E, o RREO Anexo 2 do 6º bimestre, a MSC de
 dezembro e o extrato de entregas dos 12 municípios (RN-TER-01), do exercício de 2013 até o ano corrente,
@@ -540,6 +541,7 @@ def coletar(
     msc_outros: dict[tuple[str, int], siconfi_cfem.MscReduzida] = {}
     dca_ie_outros: dict[tuple[str, int], list[dict[str, Any]]] = {}
     icms_uf: dict[tuple[str, int], Decimal | str] = {}
+    impostos_uf: dict[tuple[str, int], tuple[Decimal, Decimal] | str] = {}
     anos_icms = tuple(a for a in lista_anos if a < corrente)
     if uf_comparacao:
         for item in arquivo.consultar("entes", {}):
@@ -587,6 +589,7 @@ def coletar(
                     )
                     linhas_lidas += len(itens)
                 icms_uf[(codigo, ano)] = siconfi_receitas.cota_parte_icms(itens, ano)
+                impostos_uf[(codigo, ano)] = siconfi_receitas.impostos_e_receita(itens, ano)
     dicionario = siconfi_cfem.montar_dicionario(dca_ic)
     receita_dca: dict[tuple[str, int], ReceitaDca] = {}
     populacao_dca: dict[tuple[str, int], int] = {}
@@ -648,6 +651,7 @@ def coletar(
         investimento_despesa=investimento_despesa,
         icms_uf=icms_uf,
         municipios_uf=tuple(sorted(entes)),
+        impostos_uf=impostos_uf,
         populacao_cfem=populacao,
         classes_anm=classes,
         dicionario_cfem=dicionario.relatorio(),
@@ -668,8 +672,8 @@ def coletar(
             "mes_corrente": mes_corrente,
             "distribuicao_anm": filtro_anm,
             "receitas": (
-                "Anos encerrados: DCA Anexo I-C (receita corrente, bruta e líquida do FUNDEB, e cota-parte do ICMS, "
-                "pelos códigos de cada período) e Anexo I-D (investimento, Despesas Pagas, 4.4.00.00.00); "
+                "Anos encerrados: DCA Anexo I-C (receita corrente, bruta e líquida do FUNDEB, cota-parte do ICMS, "
+                "impostos próprios, IPTU, ISSQN e FPM, pelos códigos de cada período) e Anexo I-D (investimento, Despesas Pagas, 4.4.00.00.00); "
                 "referência informativa: RREO do 6º bimestre, Anexo 3 (total dos últimos 12 meses) e Anexo 1 "
                 "(até o bimestre), ou a MSC de dezembro de 2019 em diante"
             ),
@@ -703,7 +707,7 @@ def somar_msc(itens: list[dict[str, Any]]) -> dict[str, Decimal]:
         sinal = 1 if item["natureza_conta"] == "C" else -1
         if not item["funcao"] or not item["subfuncao"]:
             # Dado do município, não layout: a linha não cabe em função nenhuma e torna a referência
-            # divergente da DCA; o município e exercício ficam fora, com o motivo (RN-FNT-04).
+            # divergente da DCA; o município e exercício saem marcados, com o motivo (RN-FNT-04).
             saida[SEM_FUNCAO] += sinal * valor
             continue
         saida[str(item["funcao"])] += sinal * valor

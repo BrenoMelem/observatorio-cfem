@@ -55,6 +55,10 @@
   "linhas": 1278,
   "mensal": true
  },
+ "cota_parte_fpm": {
+  "linhas": 144,
+  "mensal": false
+ },
  "cota_parte_icms": {
   "linhas": 144,
   "mensal": false
@@ -84,15 +88,15 @@
   "mensal": false
  },
  "despesa_funcao_empenhada": {
-  "linhas": 2405,
+  "linhas": 7547,
   "mensal": false
  },
  "despesa_funcao_liquidada": {
-  "linhas": 2484,
+  "linhas": 7523,
   "mensal": false
  },
  "despesa_funcao_paga": {
-  "linhas": 3094,
+  "linhas": 7504,
   "mensal": false
  },
  "despesa_nao_cfem_empenhada": {
@@ -143,7 +147,19 @@
   "linhas": 17061,
   "mensal": false
  },
+ "impostos_proprios": {
+  "linhas": 157,
+  "mensal": false
+ },
  "investimento_pago": {
+  "linhas": 144,
+  "mensal": false
+ },
+ "iptu": {
+  "linhas": 138,
+  "mensal": false
+ },
+ "issqn": {
   "linhas": 144,
   "mensal": false
  },
@@ -189,6 +205,14 @@
  },
  "percentual_despesa_com_cfem_paga": {
   "linhas": 99,
+  "mensal": false
+ },
+ "percentual_impostos_na_receita_corrente": {
+  "linhas": 170,
+  "mensal": false
+ },
+ "percentual_impostos_no_pib": {
+  "linhas": 132,
   "mensal": false
  },
  "percentual_investimento_na_despesa": {

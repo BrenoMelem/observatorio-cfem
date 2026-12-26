@@ -184,11 +184,11 @@
   "despesa_funcao_empenhada": {
     "nome": "Despesa empenhada por função",
     "bloco": "Finanças públicas",
-    "fonte": "SICONFI, DCA Anexo I-E (conferência: RREO Anexo 2 e MSC)",
+    "fonte": "SICONFI, DCA Anexo I-E (conferência informativa: RREO Anexo 2 e MSC)",
     "unidade": "BRL nominal",
     "frequencia": "anual",
     "metodo": "Despesa empenhada da DCA Anexo I-E, por município, exercício, função e subfunção, exceto intraorçamentárias, desde 2013. O total fecha com a soma das funções (RN-FNT-04). Conferida com o RREO Anexo 2 do 6º bimestre (empenhadas até o bimestre).",
-    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração do mesmo município mostra consistência, não auditoria (RN-FNT-04). Só sai o município, exercício e estágio que coincide ao centavo com a referência, em todas as linhas; o resto fica fora, com o motivo no relatório de qualidade. Funções, subfunções, Demais Subfunções e o total estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Ausência de DCA é lacuna, nunca zero (RN-MOD-10). Retificações substituem os valores do município e exercício (RN-TMP-04). Não identifica despesa financiada pela CFEM.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração do mesmo município mostra consistência, não auditoria (RN-FNT-04). A conferência só informa (RN-FNT-04, decisão de 26/12/2026): tudo o que a DCA traz é publicado, com o resultado no campo `conferencia`, o mesmo em todas as linhas do município, exercício e estágio: `conferido` quando o total e todas as linhas coincidem ao centavo com a referência; `divergente` quando alguma difere, às vezes só porque a referência agrupa subfunções; `sem referência` quando ela não está na API. O motivo está no relatório de qualidade. Funções, subfunções, Demais Subfunções e o total estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Ausência de DCA é lacuna, nunca zero (RN-MOD-10). Retificações substituem os valores do município e exercício (RN-TMP-04). Não identifica despesa financiada pela CFEM.",
     "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
     "estrategia": "recalculado",
     "municipios_comparacao": []
@@ -196,11 +196,11 @@
   "despesa_funcao_liquidada": {
     "nome": "Despesa liquidada por função",
     "bloco": "Finanças públicas",
-    "fonte": "SICONFI, DCA Anexo I-E (conferência: RREO Anexo 2 e MSC)",
+    "fonte": "SICONFI, DCA Anexo I-E (conferência informativa: RREO Anexo 2 e MSC)",
     "unidade": "BRL nominal",
     "frequencia": "anual",
     "metodo": "Despesa liquidada da DCA Anexo I-E, por município, exercício, função e subfunção, exceto intraorçamentárias, desde 2013. O total fecha com a soma das funções (RN-FNT-04). Conferida com o RREO Anexo 2 do 6º bimestre (liquidadas até o bimestre).",
-    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração do mesmo município mostra consistência, não auditoria (RN-FNT-04). Só sai o município, exercício e estágio que coincide ao centavo com a referência, em todas as linhas; o resto fica fora, com o motivo no relatório de qualidade. Funções, subfunções, Demais Subfunções e o total estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Ausência de DCA é lacuna, nunca zero (RN-MOD-10). Retificações substituem os valores do município e exercício (RN-TMP-04). Não somar aos estágios empenhado e pago.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração do mesmo município mostra consistência, não auditoria (RN-FNT-04). A conferência só informa (RN-FNT-04, decisão de 26/12/2026): tudo o que a DCA traz é publicado, com o resultado no campo `conferencia`, o mesmo em todas as linhas do município, exercício e estágio: `conferido` quando o total e todas as linhas coincidem ao centavo com a referência; `divergente` quando alguma difere, às vezes só porque a referência agrupa subfunções; `sem referência` quando ela não está na API. O motivo está no relatório de qualidade. Funções, subfunções, Demais Subfunções e o total estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Ausência de DCA é lacuna, nunca zero (RN-MOD-10). Retificações substituem os valores do município e exercício (RN-TMP-04). Não somar aos estágios empenhado e pago.",
     "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
     "estrategia": "recalculado",
     "municipios_comparacao": []
@@ -208,11 +208,11 @@
   "despesa_funcao_paga": {
     "nome": "Despesa paga por função",
     "bloco": "Finanças públicas",
-    "fonte": "SICONFI, DCA Anexo I-E (conferência: RREO Anexo 2 e MSC)",
+    "fonte": "SICONFI, DCA Anexo I-E (conferência informativa: RREO Anexo 2 e MSC)",
     "unidade": "BRL nominal",
     "frequencia": "anual",
     "metodo": "Despesa paga da DCA Anexo I-E, por município, exercício, função e subfunção, exceto intraorçamentárias. O total fecha com a soma das funções (RN-FNT-04). Conferida com a MSC de dezembro (conta 6.2.2.1.3.04, sem a modalidade 91); sem referência antes de 2019, porque a API não tem a MSC de dezembro de 2018.",
-    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração do mesmo município mostra consistência, não auditoria (RN-FNT-04). Só sai o município, exercício e estágio que coincide ao centavo com a referência, em todas as linhas; o resto fica fora, com o motivo no relatório de qualidade. Funções, subfunções, Demais Subfunções e o total estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Ausência de DCA é lacuna, nunca zero (RN-MOD-10). Retificações substituem os valores do município e exercício (RN-TMP-04). Não somar aos estágios empenhado e liquidado.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração do mesmo município mostra consistência, não auditoria (RN-FNT-04). A conferência só informa (RN-FNT-04, decisão de 26/12/2026): tudo o que a DCA traz é publicado, com o resultado no campo `conferencia`, o mesmo em todas as linhas do município, exercício e estágio: `conferido` quando o total e todas as linhas coincidem ao centavo com a referência; `divergente` quando alguma difere, às vezes só porque a referência agrupa subfunções; `sem referência` quando ela não está na API. O motivo está no relatório de qualidade. Funções, subfunções, Demais Subfunções e o total estão na mesma série, separados pelo campo `categoria`: não some categorias de níveis diferentes. Ausência de DCA é lacuna, nunca zero (RN-MOD-10). Retificações substituem os valores do município e exercício (RN-TMP-04). Não somar aos estágios empenhado e liquidado.",
     "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
     "estrategia": "recalculado",
     "municipios_comparacao": []
@@ -783,6 +783,78 @@
     "fonte": "SICONFI, DCA Anexo I-C (soma da cota-parte do ICMS da RI ÷ soma dos municípios do Pará)",
     "metodo": "Soma da cota-parte do ICMS dos municípios da RI com DCA dividida pela soma da cota-parte de todos os municípios do Pará com DCA no mesmo ano (a mesma conta e coluna do indicador `cota_parte_icms`), vezes 100, com duas casas, desde 2013, só anos encerrados, com `nivel_territorial` = `estado` e `territorio_id` = 15 (RN-ENT-12 e RN-MOD-03, decisões de 19/12/2026). O `aviso` diz quantos municípios da RI e do Pará ficaram sem DCA no ano.",
     "limitacoes": "Declarado por cada município ao SICONFI; sem conferência: os municípios de fora da RI não são conferidos com o RREO, e nenhuma publicação da SEFA-PA foi comparada (o painel de participação municipal fica como referência a testar). A soma do Pará é a dos municípios com DCA no ano, não o total repassado pelo Estado. Valor diferente do divulgado pela FAPESPA, que não é usado (RN-FNT-17). Ano corrente ausente até a DCA."
+  },
+  "impostos_proprios": {
+    "nome": "Impostos próprios do município",
+    "bloco": "Finanças públicas",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "unidade": "BRL nominal",
+    "fonte": "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 1 ou MSC)",
+    "metodo": "Conta \"Impostos\" da DCA Anexo I-C, coluna \"Receitas Brutas Realizadas\" (em 2013, \"Receitas Realizadas\"), por município e exercício, desde 2013: 1.1.1.0.00.00.00 até 2017 e 1.1.1.0.00.0.0 desde 2018 (RN-IND-14). Reúne IPTU, ISSQN, ITBI e o imposto de renda retido na fonte pelo município. O campo `conta_contabil` traz o código usado no ano, e o ano em que o código muda leva o `aviso` \"mudança na classificação contábil do Tesouro\". Referência: \"Impostos\", até o bimestre, do RREO Anexo 1 do 6º bimestre; sem RREO, de 2019 em diante, a receita realizada (6.2.1.2) nas naturezas de impostos da MSC de dezembro. A conferência só informa (RN-VPU-07, decisão de 26/12/2026): o valor sai mesmo divergente ou sem referência, com o resultado no campo `conferencia` (`conferido` quando difere da referência em até R$ 1 ou 0,5% do valor da referência, o maior dos dois; `divergente`; `sem referência`). Com `nivel_territorial` = `estado` (`territorio_id` 15), a soma dos municípios do Pará com DCA no ano, com o `aviso` de quantos faltam.",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração dele mostra consistência, não auditoria, e um valor `divergente` ou `sem referência` continua publicado. Só anos encerrados: o ano corrente fica ausente até a DCA, e ano sem DCA é lacuna, nunca zero (RN-MOD-10). Valores nominais, antes das deduções (restituições, descontos). Inclui o imposto de renda retido na fonte dos servidores e fornecedores, que fica com o município; não inclui taxas nem contribuições. A soma do Pará é a dos municípios, não a receita do governo do Estado, e não tem conferência."
+  },
+  "iptu": {
+    "nome": "IPTU",
+    "bloco": "Finanças públicas",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "unidade": "BRL nominal",
+    "fonte": "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    "metodo": "Imposto sobre a propriedade predial e territorial urbana, DCA Anexo I-C, coluna \"Receitas Brutas Realizadas\" (em 2013, \"Receitas Realizadas\"), por município e exercício, desde 2013: 1.1.1.2.02.00.00 até 2017, 1.1.1.8.01.1.0 de 2018 a 2021 e 1.1.1.2.50.0.0 desde 2022 (RN-IND-14). O campo `conta_contabil` traz o código usado no ano, e o ano em que o código muda leva o `aviso` \"mudança na classificação contábil do Tesouro\". Referência: IPTU dos últimos 12 meses do RREO Anexo 3 do 6º bimestre; sem RREO, de 2019 em diante, a MSC de dezembro. A conferência só informa (RN-VPU-07, decisão de 26/12/2026): o valor sai mesmo divergente ou sem referência, com o resultado no campo `conferencia` (`conferido` quando difere da referência em até R$ 1 ou 0,5% do valor da referência, o maior dos dois; `divergente`; `sem referência`).",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração dele mostra consistência, não auditoria, e um valor `divergente` ou `sem referência` continua publicado. Só anos encerrados: o ano corrente fica ausente até a DCA, e ano sem DCA é lacuna, nunca zero (RN-MOD-10). Valores nominais, antes das deduções (restituições, descontos). Município que não declara a linha do IPTU num ano fica ausente. É parte de `impostos_proprios`: não some os dois."
+  },
+  "issqn": {
+    "nome": "ISSQN",
+    "bloco": "Finanças públicas",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "unidade": "BRL nominal",
+    "fonte": "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    "metodo": "Imposto sobre serviços de qualquer natureza, DCA Anexo I-C, coluna \"Receitas Brutas Realizadas\" (em 2013, \"Receitas Realizadas\"), por município e exercício, desde 2013: 1.1.1.3.05.00.00 até 2017, 1.1.1.8.02.3.0 de 2018 a 2021 e 1.1.1.4.51.1.0 desde 2022 (RN-IND-14). O campo `conta_contabil` traz o código usado no ano, e o ano em que o código muda leva o `aviso` \"mudança na classificação contábil do Tesouro\". Referência: ISS dos últimos 12 meses do RREO Anexo 3 do 6º bimestre; sem RREO, de 2019 em diante, a MSC de dezembro. A conferência só informa (RN-VPU-07, decisão de 26/12/2026): o valor sai mesmo divergente ou sem referência, com o resultado no campo `conferencia` (`conferido` quando difere da referência em até R$ 1 ou 0,5% do valor da referência, o maior dos dois; `divergente`; `sem referência`).",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração dele mostra consistência, não auditoria, e um valor `divergente` ou `sem referência` continua publicado. Só anos encerrados: o ano corrente fica ausente até a DCA, e ano sem DCA é lacuna, nunca zero (RN-MOD-10). Valores nominais, antes das deduções (restituições, descontos). É parte de `impostos_proprios`: não some os dois."
+  },
+  "cota_parte_fpm": {
+    "nome": "Cota-parte do FPM",
+    "bloco": "Finanças públicas",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "unidade": "BRL nominal",
+    "fonte": "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    "metodo": "Cota-parte do Fundo de Participação dos Municípios, com a cota mensal e as cotas de 1%, DCA Anexo I-C, coluna \"Receitas Brutas Realizadas\" (em 2013, \"Receitas Realizadas\"), por município e exercício, desde 2013: conta 1.7.2.1.01.02.00 até 2017; de 2018 a 2021, a soma das contas 1.7.1.8.01.2.0 (cota mensal), 1.7.1.8.01.3.0 (1% de dezembro) e 1.7.1.8.01.4.0 (1% de julho) que o município declara; e 1.7.1.1.51.0.0, que já traz todas as cotas, desde 2022 (RN-IND-14). O campo `conta_contabil` traz o código usado no ano, e o ano em que o código muda leva o `aviso` \"mudança na classificação contábil do Tesouro\". Referência: cota-parte do FPM dos últimos 12 meses do RREO Anexo 3 do 6º bimestre; sem RREO, de 2019 em diante, a MSC de dezembro. A conferência só informa (RN-VPU-07, decisão de 26/12/2026): o valor sai mesmo divergente ou sem referência, com o resultado no campo `conferencia` (`conferido` quando difere da referência em até R$ 1 ou 0,5% do valor da referência, o maior dos dois; `divergente`; `sem referência`).",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração dele mostra consistência, não auditoria, e um valor `divergente` ou `sem referência` continua publicado. Só anos encerrados: o ano corrente fica ausente até a DCA, e ano sem DCA é lacuna, nunca zero (RN-MOD-10). Valores nominais, antes das deduções (restituições, descontos). Antes da dedução para o FUNDEB. O RREO de alguns municípios e anos traz só parte dos meses, e por isso há divergências."
+  },
+  "percentual_impostos_na_receita_corrente": {
+    "nome": "Impostos próprios como proporção da receita corrente",
+    "bloco": "Finanças públicas",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "unidade": "%",
+    "fonte": "SICONFI, DCA Anexo I-C (impostos próprios ÷ receita corrente bruta)",
+    "metodo": "`impostos_proprios` dividido por `receita_corrente_bruta` do mesmo município e ano, as duas da DCA, Anexo I-C, vezes 100, com duas casas, desde 2013, só anos encerrados (RN-IND-14). O campo `conferencia` junta a marca dos dois lados: `conferido` só se os dois forem, `divergente` se um divergir. Com `nivel_territorial` = `RI` e com `estado` (`territorio_id` 15, Pará), a razão das somas dos municípios que têm os dois valores no ano (RN-MOD-18), sem conferência própria, com o `aviso` de quantos municípios faltam.",
+    "limitacoes": "Calculado pelo observatório sobre valores declarados pelo próprio município. A receita corrente é a bruta, antes da dedução para o FUNDEB. Inclui o imposto de renda retido na fonte. A linha do Pará é a dos municípios, não a do governo do Estado. Num ano com aviso, a razão da RI ou do Pará tem menos municípios e não é estritamente comparável às dos outros anos. Ano sem DCA é lacuna, nunca zero (RN-MOD-10)."
+  },
+  "percentual_impostos_no_pib": {
+    "nome": "Impostos próprios como proporção do PIB",
+    "bloco": "Finanças públicas",
+    "frequencia": "anual",
+    "licenca": "Fontes Tesouro Nacional (SICONFI), dados abertos, e IBGE.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "unidade": "%",
+    "fonte": "Calculado pelo observatório a partir de SICONFI, DCA Anexo I-C (impostos próprios) ÷ IBGE, PIB dos Municípios",
+    "metodo": "`impostos_proprios` (em reais) dividido pelo PIB a preços correntes do mesmo município e ano (em mil reais, multiplicado por 1.000), vezes 100, com duas casas, desde 2013 até o último ano com PIB municipal, calculado na montagem do pacote (RN-IND-14, RN-MOD-17). O campo `conferencia` repete a marca dos impostos. Com `nivel_territorial` = `RI`, a razão das somas dos municípios que têm os dois valores no ano (RN-MOD-18), com o `aviso` de quantos são. Com `estado` (`territorio_id` 15), quando o PIB do Pará está publicado, a soma dos impostos dos municípios do Pará sobre o PIB do Estado, só nos anos em que todos têm DCA.",
+    "limitacoes": "Cruza duas fontes: impostos declarados pelo município ao SICONFI e PIB estimado pelo IBGE, que revisa anos anteriores a cada edição. O PIB municipal sai cerca de dois anos depois do ano de referência, e por isso esta série termina antes das outras de finanças. Não é a carga tributária: faltam os impostos estaduais e federais. Ano sem DCA ou sem PIB é lacuna, nunca zero (RN-MOD-10)."
   },
   "investimento_pago": {
     "nome": "Investimento público pago",
