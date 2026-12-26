@@ -1,6 +1,6 @@
 # Pipeline do SICONFI: despesa por função, CFEM declarada e receitas da DCA, da coleta à API
 
-Como rodar a despesa por função, a CFEM declarada e as receitas da DCA do SICONFI de ponta a ponta: a API do Tesouro entra, a API do observatório entrega as observações conferidas. O padrão que cada fonte segue está em [padrao-de-pipeline-de-fonte.md](padrao-de-pipeline-de-fonte.md); o que cada execução encontrou fica em [registros/](../registros/). Este guia não traz resultados datados.
+Como rodar a despesa por função, a CFEM declarada e as receitas da DCA do SICONFI de ponta a ponta: a API do Tesouro entra, a API do observatório entrega as observações, com o resultado da conferência. O padrão que cada fonte segue está em [padrao-de-pipeline-de-fonte.md](padrao-de-pipeline-de-fonte.md); o que cada execução encontrou fica em [registros/](../registros/). Este guia não traz resultados datados.
 
 ## O que é publicado
 
@@ -12,6 +12,8 @@ Três indicadores, um por estágio da despesa: `despesa_funcao_empenhada`, `desp
 | `FF` | Função | Educação (`12`) |
 | `FF.SSS` | Subfunção | Ensino Fundamental (`12.361`) |
 | `FF.demais` | Subfunções que a DCA agrupa | Demais Subfunções |
+
+Desde 26/12/2026 a conferência **só informa** (RN-FNT-04, RN-VPU-07): sai tudo o que a DCA traz, e o campo `conferencia` diz `conferido`, `divergente` ou `sem referência`, o mesmo em todas as linhas do município, exercício e estágio.
 
 Na mesma coleta saem os indicadores da **CFEM declarada pelo município** (RN-CFE-24, revisões de 28/11 e 05/12/2026), de 2019 ao ano corrente, que são as saídas da planilha padrão do notebook do laboratório:
 
@@ -27,7 +29,7 @@ Na mesma coleta saem os indicadores da **CFEM declarada pelo município** (RN-CF
 
 Os níveis estão na mesma série. Some só categorias do mesmo nível: função com subfunção conta duas vezes. Os campos `categoria` e `categoria_nome` são a exceção de 25/11/2026 da RN-MOD-03.
 
-Saem também quatro indicadores da DCA dos anos encerrados, desde 2013 (RN-ENT-12, decisões de 15/11, 20/11 e 05/12/2026), sem categoria e em BRL nominal: `receita_corrente_bruta`, `receita_corrente_liquida_fundeb`, `cota_parte_icms` e `investimento_pago`. Ver a seção [Receitas da DCA](#receita-corrente-cota-parte-do-icms-e-investimento). Desde 19/12/2026, a divisão do ICMS entre os municípios da RI (`participacao_icms_na_ri` e `participacao_ri_no_icms_pa`, ver [a seção](#divisão-do-icms-entre-os-municípios-da-ri)).
+Saem também quatro indicadores da DCA dos anos encerrados, desde 2013 (RN-ENT-12, decisões de 15/11, 20/11 e 05/12/2026), sem categoria e em BRL nominal: `receita_corrente_bruta`, `receita_corrente_liquida_fundeb`, `cota_parte_icms` e `investimento_pago`. Ver a seção [Receitas da DCA](#receita-corrente-cota-parte-do-icms-e-investimento). Desde 19/12/2026, a divisão do ICMS entre os municípios da RI (`participacao_icms_na_ri` e `participacao_ri_no_icms_pa`, ver [a seção](#divisão-do-icms-entre-os-municípios-da-ri)). Desde 26/12/2026, os impostos próprios, o IPTU, o ISSQN, o FPM e as proporções da receita corrente e do PIB (RN-IND-14, ver [a seção](#impostos-próprios-iptu-issqn-e-fpm)).
 
 ## A cadeia
 
@@ -38,13 +40,13 @@ API do SICONFI → fontes/siconfi.py → validacao/siconfi.py → publicacao/ �
 | Etapa | O que faz | Onde está |
 | --- | --- | --- |
 | Fonte | Para os 12 municípios, de 2013 ao ano corrente (RN-TMP-01), baixa a DCA Anexo I-E, o RREO Anexo 2 do 6º bimestre, a MSC de dezembro e o extrato de entregas, lendo todas as páginas. Guarda cada resposta comprimida, com o SHA-256 do corpo, e um `indice.json` (RN-FON-13, RN-TMP-18). Confere as chaves de cada linha e falha em layout novo (RN-VPU-04). Converte a DCA em observações com `Decimal`; a edição de cada observação é o status e a data da entrega da DCA (RN-TMP-04) | `backend/src/observatorio/fontes/siconfi.py` |
-| Validação | Fechamento: a soma das funções tem de bater com o total; senão o lote é reprovado (RN-FNT-04). Conferência ao centavo (RN-FNT-04) de cada município, exercício e estágio: empenhada e liquidada com o RREO, paga com a MSC (conta 6.2.2.1.3.04, sem a modalidade 91). Só sai o que coincide no total e em todas as linhas; o resto vai para `fora_da_publicacao` no relatório, com o motivo | `backend/src/observatorio/validacao/siconfi.py` |
+| Validação | Fechamento: a soma das funções tem de bater com o total; senão o lote é reprovado (RN-FNT-04). Conferência ao centavo (RN-FNT-04) de cada município, exercício e estágio: empenhada e liquidada com o RREO, paga com a MSC (conta 6.2.2.1.3.04, sem a modalidade 91). Tudo sai, com a marca em `conferencia`: `conferido` só se o total e todas as linhas coincidirem; o que não confere vai também para `nao_conferidos` no relatório, com o motivo | `backend/src/observatorio/validacao/siconfi.py` |
 | Publicação | Um parquet por indicador no pacote imutável, mantendo os indicadores das outras fontes; a série homologada não pode encolher, salvo no município e exercício cuja entrega mudou (RN-VPU-02, RN-TMP-04) | `backend/src/observatorio/publicacao/pacote.py` |
 | API | Rotas por dimensão com o filtro `categoria`; o CSV traz as duas colunas de categoria | `backend/src/observatorio/api/` |
 
 ### Como o RREO é casado com a DCA
 
-O RREO não traz código de função nem de subfunção, só o nome. A validação reconhece a função pelo nome (sem acento nem pontuação: "Infra-Estrutura Urbana" e "Infraestrutura Urbana" coincidem), e "FUxx - Administração Geral" é a subfunção xx.122. O RREO lista às vezes mais subfunções que a DCA: as que a DCA agrupa em "Demais Subfunções" são somadas e comparadas com a linha `FF.demais`. A MSC tem os códigos; "Demais" é a função menos as subfunções que a DCA lista.
+O RREO não traz código de função nem de subfunção, só o nome. A validação reconhece a função pelo nome (sem acento nem pontuação: "Infra-Estrutura Urbana" e "Infraestrutura Urbana" coincidem), e "FUxx - Administração Geral" é a subfunção xx.122. O RREO lista às vezes mais subfunções que a DCA: as que a DCA agrupa em "Demais Subfunções" são somadas e comparadas com a linha `FF.demais` (em Marabá, 2015 e 2016, a DCA dá a essa linha o código `FF.999`). Subfunções que o Tesouro renomeou ("Assistência ao Idoso" e "Assistência à Pessoa Idosa") contam como a mesma. A MSC tem os códigos; "Demais" é a função menos as subfunções que a DCA lista.
 
 ## CFEM declarada pelo município
 
@@ -125,6 +127,24 @@ Dois indicadores, decididos em 19/12/2026 (RN-ENT-12; nível `estado` pela exce�
 
 Código: `cota_parte_icms` em `fontes/siconfi_receitas.py` e `divisao_icms` em `validacao/siconfi.py`.
 
+### Impostos próprios, IPTU, ISSQN e FPM
+
+RN-IND-14, decisão de 26/12/2026. Usa a DCA I-C, o RREO e a MSC que a coleta já baixa; nenhuma consulta nova.
+
+| Indicador | O que é | Onde é calculado |
+| --- | --- | --- |
+| `impostos_proprios` | Grupo "Impostos" da DCA I-C; no nível `estado`, a soma dos municípios do Pará com DCA | `fontes/siconfi_receitas.py`; a soma, em `validacao/siconfi.py` |
+| `iptu`, `issqn`, `cota_parte_fpm` | As contas de cada um; de 2018 a 2021 o FPM é a soma de três contas, e `conta_contabil` lista as três | `fontes/siconfi_receitas.py` (`codigos_composicao`) |
+| `percentual_impostos_na_receita_corrente` | Impostos ÷ receita corrente bruta: município, RI e Pará | `validacao/siconfi.py` (`percentual_impostos`) |
+| `percentual_impostos_no_pib` | Impostos ÷ PIB do mesmo ano: município, RI e, com o PIB do Pará publicado, o Estado | `publicacao/impostos_no_pib.py`, na montagem do pacote |
+
+- **Conferência:** informativa, como a das receitas: RREO Anexo 1 (impostos) ou Anexo 3 (os outros) e, sem RREO, de 2019 em diante, a MSC de dezembro.
+- **PIB:** o cálculo usa `pib` e, no pacote que ainda não o tem, `pib_municipal`. Com os dois, vale `pib`. O caminho por `pib_municipal` sai quando a troca de RN-MOD-03 estiver publicada. O PIB está em mil reais; unidade diferente reprova a montagem.
+- **RI e Pará:** razão das somas, com o `aviso` de quem falta. O Estado só tem o percentual do PIB no ano em que todos os municípios do Pará têm DCA.
+- **Relatório:** `receitas.percentual_impostos`, por ano: `municipios_ri`, `ri_sem_valor`, `municipios_pa` e `pa_sem_valor`. O do PIB fica em `qualidade-derivados.json`, do pacote montado.
+
+O indicador novo faz a primeira execução com `--somente-se-mudou` coletar mesmo sem entrega nova; as seguintes voltam a `sem_mudanca`.
+
 ## Rodar
 
 Comandos a partir da raiz do repositório, em Bash. No PowerShell, troque `export NOME=valor` por `$env:NOME = "valor"`.
@@ -174,11 +194,12 @@ Depois da coleta aprovada, `coletar-siconfi.yml` chama `publicar-pacote.yml` (`w
 | Campo | O que é |
 | --- | --- |
 | `conferencia` | Por estágio: município-anos com DCA, conferidos, sem referência e divergentes |
-| `conferidos` | `município:ano:estágio` publicados |
-| `fora_da_publicacao` | O que ficou de fora, com o motivo e até 20 linhas divergentes (`categoria: valor na DCA, valor na referência`) |
+| `modo_da_conferencia` | Informativa desde 26/12/2026 |
+| `conferidos` | `município:ano:estágio` que coincidem com a referência |
+| `nao_conferidos` | Os outros, também publicados: a marca (`divergente` ou `sem referência`), o motivo e até 20 linhas divergentes (`categoria: valor na DCA, valor na referência`) |
 | `ausencias_municipais` | `município:ano` sem DCA na API (ausente, nunca zero) |
 | `entregas` e `entregas_alteradas` | O extrato usado e o que mudou desde o pacote anterior (RN-TMP-04) |
 | `linhas_intraorcamentarias_fora` | Linhas "Despesas Intraorçamentárias" da DCA, que não entram no indicador |
 | `cfem` | CFEM declarada: `situacoes` (contagem), `conferidos` (conferem com a DCA), `nao_conferidos` (`divergente` ou `sem referência`, com as diferenças; continuam publicados), `so_receita` e `fora_da_publicacao` (despesa com fonte CFEM e percentuais não publicados, por situação) e `identificacao` (situação, fontes, receita da MSC e da DCA, contas da DCA, cobertura e mês de cada município e ano). Nas divergências de estágio, o motivo traz as funções com a maior diferença (DCA menos MSC); função 01 em primeiro lugar sugere a Câmara fora da MSC agregada. `dicionario_cfem` traz as naturezas reconhecidas por ano e as descrições recusadas; `alertas_natureza`, as contas em que o código e a descrição discordam; `alertas_fonte_tipica`, quem recebe na fonte típica da CFEM do ano receita de outra natureza. `comparacao` traz, por grupo e ano, quantos e quais municípios entraram na média e o aviso e, em `fora_das_medias`, quantos ficaram fora e por quê |
-| `receitas` | Receita corrente, ICMS e investimento: `conferencia` (por indicador, quantos conferidos, divergentes e sem referência, e quantos pela referência de cada origem), `divergentes` (DCA, referência, origem e diferença), `sem_referencia` e `ausentes` (indicador que a DCA não deu, com o motivo); `percentual_investimento`: municípios publicados, `ri_incompleta` (anos sem os 12), `medias_do_brasil` e, por grupo e ano, quantos entraram e quem ficou sem a DCA I-D; `divisao_icms`: linhas publicadas e, por ano, quem da RI e do Pará ficou sem a cota-parte |
+| `receitas` | Receita corrente, ICMS, investimento, impostos próprios, IPTU, ISSQN e FPM: `conferencia` (por indicador, quantos conferidos, divergentes e sem referência, e quantos pela referência de cada origem), `divergentes` (DCA, referência, origem e diferença), `sem_referencia` e `ausentes` (indicador que a DCA não deu, com o motivo); `percentual_investimento`: municípios publicados, `ri_incompleta` (anos sem os 12), `medias_do_brasil` e, por grupo e ano, quantos entraram e quem ficou sem a DCA I-D; `divisao_icms`: linhas publicadas e, por ano, quem da RI e do Pará ficou sem a cota-parte |
 | `filtros` | Inclui `mes_corrente`, `distribuicao_anm`, `cache_brasil` (com o SHA-256 do que foi usado) e `receitas` |
