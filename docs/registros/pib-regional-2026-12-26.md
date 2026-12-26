@@ -38,6 +38,15 @@ No PIB do Brasil, a RI passou de 0,55% em 2010 para 1,16% em 2021 e 0,52% em 202
 
 A montagem com os parciais de produção da CFEM (`fonte-cfem-2026-12-24-1532`), do SICONFI (`fonte-siconfi-2026-12-10-0314`) e do Pink Sheet (`fonte-pinksheet-2026-12-08-0130`) deu 53 indicadores. Na API local, a rota da dimensão econômica e o CSV trouxeram as contagens acima, e `?indicador=pib_municipal` responde 422. Com o parcial antigo do PIB, a montagem também passa e serve os 168 valores municipais como `pib`.
 
+## Teste do workflow
+
+Na branch temporária `teste/pib-regional`, com Releases de prefixo `teste-`:
+
+1. [Execução 51980654479](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/51980654479): partiu de `fonte-pib-2026-12-08-0130`, publicou o parcial (11 indicadores) e o pacote montado (53), sem `pib_municipal` e com as contagens acima.
+2. [Execução 51980782919](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/51980782919): `sem_mudanca`, sem Release e com `publicar` pulado.
+
+A limpeza ficou pendente ao fim desta execução: as Releases `teste-fonte-pib-2026-12-26-1712` e `teste-pacote-2026-12-26-1712`, com as suas tags, e a branch remota `teste/pib-regional`. Nenhuma delas é a Latest, e as coletas da `main` não as leem.
+
 ## Achado
 
 Guamaré (RN) tem PIB negativo na base em 2012 (-19.046,434 mil reais). O número entra na soma do Brasil; a exigência de valor positivo vale só para os 12 municípios.
