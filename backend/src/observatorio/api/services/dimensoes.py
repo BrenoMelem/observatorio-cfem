@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from collections import defaultdict
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -313,7 +314,7 @@ def _montar_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
             for v in consumo.values()
         ):
             raise ValueError("Controle inválido")
-    except (OSError, ValueError) as erro:
+    except (OSError, ValueError, RecursionError) as erro:
         raise PublicacaoInvalida("Controle do assistente inválido") from erro
     return Pacote(definicoes, populacao, descricao.versao, consumo)
 
@@ -433,9 +434,15 @@ _DATA_NA_EDICAO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}
 def _chave_edicao(edicao: str) -> tuple[int, float, str]:
     """Edições datadas comparadas pela data mais recente que trazem ("DCA HO 2026-08-18…" > "DCA RE 2025-05-28…",
     e não pelo texto); numéricas, como número ("10" > "9"); as demais, como texto (RN-ENT-04)."""
-    if datas := _DATA_NA_EDICAO.findall(edicao):
-        return (2, max(_chave_data(d).timestamp() for d in datas), edicao)
-    return (1, float(edicao), edicao) if edicao.isdigit() else (0, 0.0, edicao)
+    datas = []
+    for texto in _DATA_NA_EDICAO.findall(edicao):
+        with suppress(
+            ValueError
+        ):  # data impossível (mês 99): a edição é só proveniência e não derruba a consulta
+            datas.append(_chave_data(texto).timestamp())
+    if datas:
+        return (2, max(datas), edicao)
+    return (1, float(edicao), edicao) if edicao.isdecimal() else (0, 0.0, edicao)
 
 
 def _chave_data(texto: str) -> datetime:
@@ -696,7 +703,7 @@ def _agregar_detalhe(observacoes: list[Observacao]) -> tuple[list[Observacao], l
     notas: list[str] = []
     for (codigo, ano), itens in anos.items():
         if {o.mes for o in itens} != set(range(1, 13)) or any(
-            o.estado_validacao != "validado" for o in itens
+            o.valor is None or o.estado_validacao != "validado" for o in itens
         ):
             notas.append(f"{CFEM_DETALHADA} {codigo}/{ano}: ano incompleto, sem total anual homologado.")
             continue

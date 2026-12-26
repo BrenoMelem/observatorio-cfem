@@ -148,7 +148,7 @@ def manifesto_publicado(pasta: Path | None = None) -> dict[str, dict[str, object
         raise PublicacaoInvalida("Pacote publicado sem o manifesto de indicadores") from erro
     except OSError as erro:  # permissão, pasta no lugar do arquivo etc.
         raise PublicacaoInvalida("Manifesto de indicadores ilegível") from erro
-    except ValueError as erro:
+    except (ValueError, RecursionError) as erro:  # RecursionError: JSON aninhado demais
         raise PublicacaoInvalida("Manifesto de indicadores inválido") from erro
     if not isinstance(bruto, dict) or not all(
         isinstance(d, dict) and all(isinstance(d.get(c), str) for c in CAMPOS_MANIFESTO)
@@ -175,5 +175,5 @@ def populacao_publicada(pasta: Path | None = None) -> list[Observacao]:
         return []
     except OSError as erro:  # permissão, pasta no lugar do arquivo etc.
         raise PublicacaoInvalida("Publicação de população ilegível") from erro
-    except (ValueError, ValidationError) as erro:
+    except (ValueError, ValidationError, RecursionError) as erro:
         raise PublicacaoInvalida("Publicação de população inválida") from erro
