@@ -25,12 +25,19 @@ from observatorio.api.services.dimensoes import (
 from observatorio.modelo.territorios import MUNICIPIOS
 from observatorio.modelo.totais_anuais import MESES_AUSENTES_NO_ARQUIVO
 
-Grupo = Literal["ano", "mes", "municipio", "categoria", "substancia", "titular"]
+Grupo = Literal["periodo", "ano", "mes", "municipio", "categoria", "substancia", "titular"]
 Base = Literal["recorte", "ri", "para", "brasil"]
+Media = Literal["com_registro", "todos", "com_registro_sem_foco", "todos_sem_foco"]
 
 AGREGAVEIS = ("cfem_arrecadada", CFEM_RECEBIDA, *sorted(ESTIMADAS))
 COM_CATEGORIA = ESTIMADAS | {CFEM_RECEBIDA}
 TERRITORIO_DA_BASE = {"para": "15", "brasil": "1"}
+MEDIA_DE = {
+    "cfem_arrecadada": "cfem_arrecadada_media",
+    "cfem_estimada": "cfem_cota_municipal_media",
+    "cfem_estimada_regra_atual": "cfem_cota_municipal_regra_atual_media",
+}
+"""RN-CFE-27: a média por município publicada com que cada indicador se compara."""
 PRECISAO = Context(prec=60)
 """Cabe a maior soma de `Decimal(38, 2)` sobre a menor base; os 28 dígitos padrão estouravam no arredondamento."""
 MES_DO_LANCAMENTO = frozenset({2022, 2023})
@@ -53,6 +60,7 @@ class Recorte:
     mes_inicio: int = 1
     mes_fim: int = 12
     limite: int | None = None
+    comparar_media: Media | None = None
 
     @property
     def detalhado(self) -> bool:
@@ -69,6 +77,8 @@ class Recorte:
             return "ano_inicio maior que ano_fim"
         if self.mes_inicio > self.mes_fim:
             return "mes_inicio maior que mes_fim"
+        if "periodo" in self.agrupar and {"ano", "mes"} & set(self.agrupar):
+            return "`periodo` soma todos os anos numa linha: não agrupe também por `ano` ou `mes`"
         if self.detalhado and self.indicador != "cfem_arrecadada":
             return "Substância e titular só existem na cfem_arrecadada"
         com_categoria = self.categoria is not None or "categoria" in self.agrupar
@@ -79,8 +89,20 @@ class Recorte:
         if self.base in TERRITORIO_DA_BASE:
             if self.indicador not in ESTIMADAS:
                 return "As bases `para` e `brasil` só existem na estimativa pela lei"
-            if "ano" not in self.agrupar or "mes" in self.agrupar or len(self.meses) != 12:
-                return "As bases `para` e `brasil` são anuais: agrupe por `ano`, sem recorte de meses"
+            if "mes" in self.agrupar or len(self.meses) != 12:
+                return "As bases `para` e `brasil` são anuais: não agrupe por `mes` nem recorte os meses"
+        return self._conferir_media() if self.comparar_media else None
+
+    def _conferir_media(self) -> str | None:
+        """RN-CFE-27: a média é por município e ano, ou de janeiro até um mês, sem substância nem titular."""
+        if self.indicador not in MEDIA_DE or self.detalhado:
+            return "`comparar_media` só existe na arrecadação e na estimativa, sem substância nem titular"
+        if self.indicador in ESTIMADAS and self.categoria != "municipio":
+            return "Na estimativa, `comparar_media` é da cota municipal: use `categoria=municipio`"
+        if "ano" not in self.agrupar or "mes" in self.agrupar or self.mes_inicio != 1:
+            return "`comparar_media` é por ano: agrupe por `ano`, não por `mes`, e comece em janeiro"
+        if "municipio" not in self.agrupar and len(self.municipios) != 1:
+            return "`comparar_media` compara um município de cada vez: agrupe por `municipio`"
         return None
 
 
@@ -198,6 +220,68 @@ def _bases(
     return bases
 
 
+def _sem_anos_diferentes(
+    recorte: Recorte, bases: dict[Periodo, _Soma], sem_municipio: list[Observacao]
+) -> list[int]:
+    """RN-MOD-17: no período inteiro, a base territorial só vale se tiver os mesmos anos que a RI.
+
+    Tira a base que não os tem e devolve os anos que faltam nela, para a nota.
+    """
+    if recorte.base not in TERRITORIO_DA_BASE or "ano" in recorte.agrupar:
+        return []
+    anos: dict[Periodo, set[int]] = defaultdict(set)
+    for o in sem_municipio:
+        anos[_periodo(o, recorte.agrupar)].add(o.ano)
+    faltam: set[int] = set()
+    for periodo, da_ri in anos.items():
+        da_base = {o.ano for o in bases[periodo].partes} if periodo in bases else set()
+        if da_ri != da_base:
+            faltam |= da_ri ^ da_base
+            bases.pop(periodo, None)
+    return sorted(faltam)
+
+
+@dataclass(frozen=True)
+class _Medias:
+    """RN-CFE-27: as médias publicadas da RI, do Pará e do Brasil no mesmo período de cada soma."""
+
+    por_chave: dict[tuple[str, int, int | None], Observacao]
+
+    @classmethod
+    def ler(cls, recorte: Recorte, pacote: Pacote) -> "_Medias":
+        if recorte.comparar_media is None:
+            return cls({})
+        nome = MEDIA_DE[recorte.indicador]
+        rotulos = {"RI": "ri", **{codigo: base for base, codigo in TERRITORIO_DA_BASE.items()}}
+        return cls(
+            {
+                (rotulos[o.territorio_id or o.nivel_territorial], o.ano, o.mes): o
+                for i in (nome, f"{nome}_acumulada")
+                for o in pacote.por_indicador.get(i, [])
+                if o.categoria == recorte.comparar_media and o.valor is not None
+            }
+        )
+
+    def comparar(
+        self, valor: Decimal, ano: int | None, ultimo_mes: int | None
+    ) -> tuple[dict[str, Decimal], bool]:
+        """Os campos da comparação e se alguma média é provisória. Até dezembro vale a do ano; antes, a acumulada."""
+        campos: dict[str, Decimal] = {}
+        provisoria = False
+        if ano is None or ultimo_mes is None:
+            return campos, provisoria
+        for territorio in ("ri", *TERRITORIO_DA_BASE):
+            media = self.por_chave.get((territorio, ano, None if ultimo_mes == 12 else ultimo_mes))
+            if media is None or not media.valor:
+                continue
+            campos[f"media_{territorio}"] = Decimal(str(media.valor))
+            campos[f"vezes_media_{territorio}"] = (valor / campos[f"media_{territorio}"]).quantize(
+                Decimal("0.01"), ROUND_HALF_UP, PRECISAO
+            )
+            provisoria |= media.estado_validacao != "validado"
+        return campos, provisoria
+
+
 def _anos_nao_somaveis(indicador: str, por_mes: list[Observacao], pedidos: set[int]) -> set[int]:
     """RN-CFE-08: anos da CFEM recebida sem soma de meses.
 
@@ -218,7 +302,9 @@ def _anos_nao_somaveis(indicador: str, por_mes: list[Observacao], pedidos: set[i
     return fora
 
 
-def _notas(recorte: Recorte, bases: dict[Periodo, _Soma], anos_fora: set[int]) -> list[str]:
+def _notas(
+    recorte: Recorte, bases: dict[Periodo, _Soma], anos_fora: set[int], sem_base: list[int]
+) -> list[str]:
     notas = [
         (
             "Somas calculadas pelo observatório sobre os municípios da RI Carajás (RN-TER-02), só com observações "
@@ -246,6 +332,17 @@ def _notas(recorte: Recorte, bases: dict[Periodo, _Soma], anos_fora: set[int]) -
         notas.append(
             f"Fora da soma: {', '.join(map(str, sorted(anos_fora)))}. No arquivo da ANM faltam meses desses anos e, "
             "em 2022 e 2023, o mês é o do lançamento (RN-CFE-08). Agrupe por `ano` e `mes` para vê-los."
+        )
+    if sem_base:
+        notas.append(
+            f"Sem base no período: a RI e o território não têm os mesmos anos ({', '.join(map(str, sem_base))}). "
+            "Peça só anos fechados ou agrupe por `ano`."
+        )
+    if recorte.comparar_media:
+        notas.append(
+            "`vezes_media_*` é o valor dividido pela média por município do mesmo período (RN-CFE-27), publicada em "
+            f"`{MEDIA_DE[recorte.indicador]}`, com o denominador `{recorte.comparar_media}`. No ano em aberto, a "
+            "média vai até o mesmo mês da soma; sem ela, os campos ficam nulos."
         )
     divergentes = sorted({o.ano for b in bases.values() for o in b.partes if o.conferencia == "divergente"})
     if recorte.base in TERRITORIO_DA_BASE and divergentes:
@@ -293,6 +390,8 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         )
         somas[chave].somar(o)
     bases = _bases(recorte, todas, do_recorte, sem_municipio)
+    sem_base = _sem_anos_diferentes(recorte, bases, sem_municipio)
+    medias = _Medias.ler(recorte, pacote)
     serie = pacote.por_indicador.get(recorte.indicador, [])
     cobertura = _Cobertura((o for o in serie if no_periodo(o) and o.ano not in anos_fora), recorte)
 
@@ -302,6 +401,8 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         ausentes = cobertura.ausentes(periodo, municipio)
         sem_publicacao = cobertura.sem_publicacao(periodo)
         primeira = soma.partes[0]
+        ultimo_mes = cobertura.ultimo_mes(periodo)
+        comparacao, media_provisoria = medias.comparar(soma.valor, periodo[0], ultimo_mes)
         por_periodo[periodo].append(
             Agregado(
                 indicador=usado,
@@ -318,16 +419,17 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
                 unidade=primeira.unidade,
                 natureza_valor="zero real" if soma.valor == 0 else "informado",
                 valor_base=base.valor if base else None,
+                resto_da_base=base.valor - soma.valor if base else None,
                 participacao=(soma.valor / base.valor * 100).quantize(
                     Decimal("0.0001"), ROUND_HALF_UP, PRECISAO
                 )
                 if base and base.valor
                 else None,
                 estado_validacao="provisório"
-                if soma.provisoria or (base is not None and base.provisoria)
+                if soma.provisoria or media_provisoria or (base is not None and base.provisoria)
                 else "validado",
                 parcial=bool(sem_publicacao),
-                ultimo_mes=cobertura.ultimo_mes(periodo),
+                ultimo_mes=ultimo_mes,
                 municipios_com_meses_ausentes=len({a.municipio_id for a in ausentes}),
                 aviso=_aviso(ausentes, sem_publicacao),
                 fonte="; ".join(sorted({o.fonte for o in soma.partes})),
@@ -335,6 +437,7 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
                 or None,
                 atualizado_em=max((o.atualizado_em for o in soma.partes if o.atualizado_em), default=None),
                 versao_tratamento="; ".join(sorted({o.versao_tratamento for o in soma.partes})),
+                **comparacao,
             )
         )
     dados: list[Agregado] = []
@@ -360,9 +463,10 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
             "mes_inicio": recorte.mes_inicio,
             "mes_fim": recorte.mes_fim,
             "limite": recorte.limite,
+            "comparar_media": recorte.comparar_media,
         },
         versao_dados=pacote.versao,
-        notas=_notas(recorte, bases, anos_fora),
+        notas=_notas(recorte, bases, anos_fora, sem_base),
         dados=dados,
         meses_ausentes=[a for c in categorias for a in cobertura.ausentes((None, None, c))],
         status=status_indicador(usado, pacote),

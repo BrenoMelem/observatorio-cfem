@@ -12,6 +12,7 @@ from jsonschema import Draft202012Validator
 from contrato.rotas import CSV, JSON, TODAS
 from observatorio.api.dtos.agregacao import Agregado
 from observatorio.api.dtos.publicacao import Observacao
+from observatorio.api.dtos.resumo import Resumo
 from observatorio.api.main import app
 
 
@@ -30,6 +31,7 @@ def test_inventario_cobre_todas_as_rotas_do_contrato() -> None:
     cobertas = {caminho for caminho, _ in JSON} | {
         "/api/v1/dimensoes/{dimensao}.csv",
         "/api/v1/agregacoes/{indicador}.csv",
+        "/api/v1/resumos/{indicador}.csv",
     }
     assert set(app.openapi()["paths"]) == cobertas
 
@@ -50,7 +52,7 @@ def test_resposta_csv_tem_bom_cabecalho_e_colunas(pasta: Path, cliente: TestClie
     assert resposta.headers["content-type"] == "text/csv; charset=utf-8"
     assert resposta.content.startswith(b"\xef\xbb\xbf")
     leitor = csv.DictReader(io.StringIO(resposta.content.decode("utf-8-sig")), delimiter=";")
-    modelo = Agregado if "/agregacoes/" in url else Observacao
+    modelo = Agregado if "/agregacoes/" in url else Resumo if "/resumos/" in url else Observacao
     assert set(leitor.fieldnames or ()) == {*modelo.model_fields, "metodo", "limitacoes"}
     linhas = list(leitor)
     assert linhas
@@ -67,6 +69,9 @@ ERROS = (
     ("/api/v1/agregacoes/{indicador}", "/api/v1/agregacoes/cfem_arrecadada?limite=0", 422),
     ("/api/v1/dimensoes/{dimensao}.csv", "/api/v1/dimensoes/social.csv?municipio_id=x", 422),
     ("/api/v1/agregacoes/{indicador}.csv", "/api/v1/agregacoes/cfem_recebida.csv", 422),
+    ("/api/v1/resumos/{indicador}", "/api/v1/resumos/preco_cobre", 404),
+    ("/api/v1/resumos/{indicador}", "/api/v1/resumos/pib?ano_inicio=2025&ano_fim=2020", 422),
+    ("/api/v1/resumos/{indicador}.csv", "/api/v1/resumos/pib_indice.csv?municipio_id=x", 422),
 )
 
 

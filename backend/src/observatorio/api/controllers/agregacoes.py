@@ -11,7 +11,7 @@ from observatorio.api.controllers.comum import CACHE_CONTROL, etag_da_resposta, 
 from observatorio.api.dtos.agregacao import Agregado, RespostaAgregacao
 from observatorio.api.dtos.publicacao import Erro, ErroFiltro
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
-from observatorio.api.services.agregacao import AGREGAVEIS, Base, Grupo, Recorte, agregar
+from observatorio.api.services.agregacao import AGREGAVEIS, Base, Grupo, Media, Recorte, agregar
 from observatorio.api.services.dimensoes import RespostaGrande, ler_pacote
 
 router = APIRouter(prefix="/api/v1", tags=["agregacoes"])
@@ -33,7 +33,7 @@ def _recorte(
         Query(
             description=(
                 "Um ou mais campos, repetindo o parâmetro. `ano` dá a evolução; `ano` e `municipio`, o ranking e a "
-                "participação de cada ano; `substancia` ou `titular`, só na `cfem_arrecadada`, os maiores."
+                "participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`, só na `cfem_arrecadada`, os maiores."
             )
         ),
     ] = ["ano"],  # noqa: B006 - o FastAPI copia o valor padrão
@@ -86,6 +86,16 @@ def _recorte(
             ge=1, description="Só os N maiores de cada período e categoria; a base não muda. Omitido: todos."
         ),
     ] = None,
+    comparar_media: Annotated[
+        Media | None,
+        Query(
+            description=(
+                "Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada uma "
+                "(RN-CFE-27). A opção diz o denominador da média. Exige `agrupar=ano`, um município por linha e, na "
+                "estimativa, `categoria=municipio`."
+            )
+        ),
+    ] = None,
 ) -> Recorte:
     """Filtros comuns ao JSON e ao CSV; erro de filtro responde antes da leitura do pacote."""
     if indicador not in AGREGAVEIS:
@@ -103,6 +113,7 @@ def _recorte(
         mes_inicio=mes_inicio,
         mes_fim=mes_fim,
         limite=limite,
+        comparar_media=comparar_media,
     )
     if erro := recorte.conferir():
         raise HTTPException(422, erro)

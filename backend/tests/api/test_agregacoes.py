@@ -171,6 +171,51 @@ def test_peso_no_total_do_para(manifesto: Path) -> None:
     assert any("diverge" in nota and "2024" in nota for nota in resposta.notas)
 
 
+def test_periodo_inteiro_e_resto_da_base(manifesto: Path) -> None:
+    """RN-ENT-01, RN-MOD-17: uma linha para todos os anos e o Pará menos a RI, só com os mesmos anos nos dois."""
+    cota = {"categoria": "estado", "categoria_nome": "Estado"}
+    para: dict[str, object] = {
+        "nivel_territorial": "estado",
+        "territorio_id": "15",
+        "territorio_nome": "Pará",
+    }
+    itens = [_obs("cfem_estimada", CANAA, a, m, "1.00", **cota) for a in (2023, 2024) for m in range(1, 13)]
+    itens += [_obs("cfem_estimada", None, a, None, "48.00", **cota, **para) for a in (2023, 2024)]
+    itens.append(_obs("cfem_estimada", CANAA, 2026, 1, "1.00", estado_validacao="provisório", **cota))
+    pacote = _pacote(manifesto, itens)
+    pedido = {"agrupar": ("periodo",), "base": "para", "categoria": "estado"}
+    (linha,) = agregar(Recorte("cfem_estimada", **pedido, ano_fim=2024), pacote).dados  # type: ignore[arg-type]
+    assert (linha.ano, linha.valor, linha.valor_base, linha.resto_da_base) == (
+        None,
+        Decimal(24),
+        Decimal(96),
+        Decimal(72),
+    )
+    aberto = agregar(Recorte("cfem_estimada", **pedido), pacote)  # type: ignore[arg-type]
+    assert (aberto.dados[0].valor_base, aberto.dados[0].resto_da_base) == (None, None)
+    assert any("não têm os mesmos anos (2026)" in nota for nota in aberto.notas)
+
+
+def test_quantas_vezes_a_media(manifesto: Path) -> None:
+    """RN-ENT-01, RN-CFE-27: média do ano fechado; no aberto, a acumulada até o mesmo mês; sem ela, nulo."""
+    ri: dict[str, object] = {
+        "nivel_territorial": "RI",
+        "categoria": "com_registro",
+        "categoria_nome": "Com registro",
+        "municipios_na_media": 2,
+    }
+    itens = _arrecadada()
+    itens.append(_obs("cfem_arrecadada_media", None, 2024, None, "48.00", **ri))
+    itens.append(_obs("cfem_arrecadada_media", None, 2026, None, "999.00", mes_referencia=1, **ri))
+    itens += [_obs("cfem_arrecadada_media_acumulada", None, 2026, m, f"{16 * m}.00", **ri) for m in (1, 2)]
+    recorte = Recorte("cfem_arrecadada", ("ano",), municipios=(PARAUAPEBAS,), comparar_media="com_registro")
+    dados = agregar(recorte, _pacote(manifesto, itens)).dados
+    assert [(a.ano, a.media_ri, a.vezes_media_ri, a.vezes_media_para) for a in dados] == [
+        (2024, Decimal(48), Decimal("2.50"), None),
+        (2026, Decimal(32), Decimal("1.25"), None),
+    ]
+
+
 def test_cfem_recebida_segue_as_excecoes(manifesto: Path) -> None:
     """RN-CFE-08, RN-CFE-10: 2018, 2022 e 2023 não se somam; 2025 sai parcial, sem julho; categorias não se misturam."""
     produtor = {"categoria": "produtor", "categoria_nome": "Produtor"}
@@ -214,6 +259,12 @@ def test_cfem_recebida_segue_as_excecoes(manifesto: Path) -> None:
         ("cfem_arrecadada?municipio_id=3550308", "fora da RI"),
         ("cfem_arrecadada?mes_inicio=6&mes_fim=2", "mes_inicio maior"),
         ("cfem_arrecadada?ano_inicio=2025&ano_fim=2024", "ano_inicio maior"),
+        ("cfem_arrecadada?agrupar=periodo&agrupar=ano", "`periodo` soma todos os anos"),
+        ("cfem_arrecadada?comparar_media=todos", "um município de cada vez"),
+        ("cfem_arrecadada?comparar_media=todos&municipio_id=1505536&mes_inicio=2", "comece em janeiro"),
+        ("cfem_arrecadada?comparar_media=todos&agrupar=substancia", "sem substância nem titular"),
+        ("cfem_estimada?comparar_media=todos&categoria=estado", "`categoria=municipio`"),
+        ("cfem_recebida?comparar_media=todos&categoria=produtor", "só existe na arrecadação"),
     ],
 )
 def test_filtro_incompativel_responde_422(consulta: str, motivo: str) -> None:

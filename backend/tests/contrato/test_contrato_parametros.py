@@ -38,8 +38,10 @@ PARAMETROS = {
         "limite",
         "substancia",
         "titular_id",
+        "comparar_media",
     ),
     "/api/v1/agregacoes/cfem_arrecadada.csv": (*COMUNS, "agrupar", "base", "mes_inicio", "mes_fim", "limite"),
+    "/api/v1/resumos/receita_cfem_declarada": (*COMUNS, "somar_municipios"),
 }
 CASOS = [(rota, nome) for rota, nomes in PARAMETROS.items() for nome in nomes]
 
@@ -55,7 +57,7 @@ def test_valor_qualquer_nunca_da_500(pasta: Path, cliente: TestClient, rota: str
 
 @pytest.mark.parametrize("caminho", ["x" * 3000, "..%2F..%2Fpacote.json", "%00", "economica.json", ".csv"])
 def test_caminho_qualquer_responde_404(pasta: Path, cliente: TestClient, caminho: str) -> None:
-    for prefixo in ("/api/v1/dimensoes/", "/api/v1/agregacoes/"):
+    for prefixo in ("/api/v1/dimensoes/", "/api/v1/agregacoes/", "/api/v1/resumos/"):
         assert cliente.get(prefixo + caminho).status_code == 404
 
 
