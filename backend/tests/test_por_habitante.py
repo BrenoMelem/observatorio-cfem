@@ -12,7 +12,7 @@ import pytest
 from observatorio.api.dtos.publicacao import Observacao as ObservacaoApi
 from observatorio.api.services.dimensoes import DIMENSOES, POR_HABITANTE_IBGE, agregar_anos
 from observatorio.modelo.observacao import Observacao
-from observatorio.publicacao.derivados import DERIVADORES, derivar
+from observatorio.publicacao.derivados import POR_HABITANTE, derivar
 from observatorio.publicacao.pacote import escrever_parquet
 
 CANAA = "1502152"
@@ -59,7 +59,7 @@ def rodar(*origem: Observacao, sem_populacao: bool = False) -> tuple[list[Observ
     for o in (*origem, *([] if sem_populacao else populacao)):
         por_indicador.setdefault(o.indicador, []).append(o)
     tabelas = {i: pl.read_parquet(io.BytesIO(escrever_parquet(v))) for i, v in por_indicador.items()}
-    return derivar(tabelas, DERIVADORES)
+    return derivar(tabelas, POR_HABITANTE)
 
 
 def test_cada_numerador_e_independente() -> None:
