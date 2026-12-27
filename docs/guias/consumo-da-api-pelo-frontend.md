@@ -11,11 +11,11 @@ O contrato completo, com todos os campos, é o [openapi-producao.yaml](../api/op
 
 **Antes de usar:** as séries descritas aqui só existem depois que três coisas acontecerem, nesta ordem:
 
-1. a fila de PRs #109, #103 e #111 a #123 entrar na `develop` e na `main`;
+1. a fila de PRs, do #109 até o que traz as contas prontas, entrar na `develop` e na `main`;
 2. rodarem as coletas da CFEM, da CFEM recebida, das autuações, do SICONFI, do PIB e da população;
 3. `publicar-pacote.yml` montar um pacote novo.
 
-A API nova com o pacote antigo responde 503 na dimensão econômica. Publique os dois juntos.
+Com um pacote anterior às contas prontas, essas séries vêm vazias, com o motivo em `lacunas`; com um pacote ainda mais antigo, a dimensão econômica responde 503. Publique os dois juntos.
 
 ## Convenções deste guia
 
@@ -27,7 +27,6 @@ A API nova com o pacote antigo responde 503 na dimensão econômica. Publique os
 | Situação | O que quer dizer |
 | --- | --- |
 | **Pronto** | a consulta traz tudo o que o gráfico mostra |
-| **Conta** | os dados existem, mas falta uma conta que a API não entrega ([lista](#contas-que-a-api-não-entrega)) |
 | **Parcial** | falta parte das séries, dos anos ou das comparações |
 | **Sem dado** | nada publicado; o gráfico continua com o rótulo de dados fictícios (RN-ENT-11) |
 
@@ -39,6 +38,7 @@ A API nova com o pacote antigo responde 503 na dimensão econômica. Publique os
 | --- | --- |
 | `dimensoes/{dimensao}` | séries por município, ano ou mês, e médias já calculadas |
 | `agregacoes/{indicador}` | somas, participação e ranking da CFEM na RI, com filtros livres ([guia](agregacoes-cfem.md)) |
+| `resumos/{indicador}` | variação entre anos, soma, maior e menor valor de cada série ([como usar](#nenhuma-conta-fica-no-front-end)) |
 | `indicadores/status` | o que está publicado, com fonte, método e limitações |
 | `/saude` (sem `/api/v1`) | se há pacote válido no ar |
 
@@ -58,7 +58,7 @@ A API nova com o pacote antigo responde 503 na dimensão econômica. Publique os
 | --- | --- |
 | `valor` | vem como texto decimal (`"305771.00"`), ou nulo. Nulo e linha que falta são lacuna, nunca zero (RN-MOD-12) |
 | `unidade` | o PIB e o valor adicionado vêm em **mil reais** (`BRL mil nominal`); o resto do dinheiro, em reais correntes, sem correção pela inflação |
-| `nivel_territorial` | `município`, `RI`, `grupo`, `estado`, `pais` ou `global`. **Filtre antes de somar:** o indicador `pib` tem municípios, Pará e Brasil juntos |
+| `nivel_territorial` | `município`, `RI`, `grupo`, `estado`, `pais` ou `global`. **Filtre antes de desenhar:** o indicador `pib` tem municípios, Pará e Brasil juntos |
 | `grupo` | qual média é, quando o nível é `grupo`; `municipios_na_media` diz quantos municípios entraram |
 | `categoria` e `categoria_nome` | função ou subfunção da despesa, destino da CFEM ou tipo de média. Para mostrar na tela, use `categoria_nome` |
 | `estado_validacao` | marque como provisório só o ponto que vem `provisório` (F23) |
@@ -90,10 +90,10 @@ As médias de `grupo` da CFEM declarada não incluem Parauapebas nem Canaã dos 
 
 | Elemento | Consulta | Situação |
 | --- | --- | --- |
-| Arrecadado pelas duas cidades | `agregacoes/cfem_arrecadada?ano_inicio=2022&agrupar=municipio&{foco}` | **Conta** (somar as duas linhas) |
+| Arrecadado pelas duas cidades | `agregacoes/cfem_arrecadada?ano_inicio=2022&agrupar=periodo&{foco}` | **Pronto.** Com o ano aberto, vem `parcial` |
 | Cota municipal (60%) | `agregacoes/cfem_estimada?categoria=municipio&agrupar=categoria&ano_inicio=2022&{foco}` | **Pronto.** É estimativa pela lei, não repasse. Com o ano aberto, vem `parcial` |
-| Receita declarada | `dimensoes/economica?indicador=receita_cfem_declarada` | **Pronto** desde 2019. O ano aberto vem acumulado até `mes_referencia` |
-| Despesa por função | `dimensoes/economica?indicador=despesa_funcao_liquidada&categoria=total` | **Pronto** |
+| Receita declarada pelas duas cidades | `resumos/receita_cfem_declarada?somar_municipios=true&{foco}` | **Pronto** (campo `soma`), desde 2019. Só anos fechados |
+| Despesa das duas cidades | `resumos/despesa_funcao_liquidada?somar_municipios=true&categoria=total&{foco}` | **Pronto** (campo `valor_final`; o ano está em `ano_final`) |
 | Resultados | | **Sem dado** (ver a dimensão social) |
 | Cartões: CFEM no ano | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&ano_inicio=2025&ano_fim=2025&{foco}` | **Pronto** |
 | Cartões: percentual por substância | `agregacoes/cfem_arrecadada?agrupar=substancia&municipio_id=1505536&ano_inicio=2025&ano_fim=2025` | **Pronto** (campo `participacao`) |
@@ -110,11 +110,12 @@ Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. E
 | Total da região por ano | `agregacoes/cfem_arrecadada?ano_inicio=2015&ano_fim=2025` | **Pronto** |
 | As duas cidades somadas e o peso delas | `agregacoes/cfem_arrecadada?base=ri&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto** |
 | Evolução anual: Parauapebas e Canaã | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto** |
+| As duas cidades somadas no período inteiro | `agregacoes/cfem_arrecadada?agrupar=periodo&base=ri&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto**, numa linha só |
 | Evolução anual: demais municípios | `agregacoes/cfem_arrecadada?ano_inicio=2015&ano_fim=2025&{demais}` | **Pronto** |
 | Participação na região | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&base=ri&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto** |
 | Médias da RI, do Pará e do Brasil | `dimensoes/economica?indicador=cfem_arrecadada_media&categoria=com_registro` | **Pronto** por ano |
 | As mesmas, de janeiro até um mês | `dimensoes/economica?indicador=cfem_arrecadada_media_acumulada&categoria=com_registro` | **Pronto:** use a linha com `mes` igual ao último mês; os meses não se somam |
-| "Quantas vezes a média" | as duas consultas acima | **Conta** |
+| "Quantas vezes a média" | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&comparar_media=com_registro&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto:** `vezes_media_ri`, `vezes_media_para` e `vezes_media_brasil`. Com `mes_fim`, usa a média de janeiro até aquele mês |
 | Substâncias | `agregacoes/cfem_arrecadada?agrupar=substancia&agrupar=municipio&ano_inicio=2025&ano_fim=2025` | **Pronto** |
 | Ranking dos municípios | `agregacoes/cfem_arrecadada?agrupar=municipio&ano_inicio=2015&ano_fim=2025` | **Pronto**, já em ordem |
 | Série mensal | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=mes&agrupar=municipio&ano_inicio=2024&{foco}` | **Pronto.** Mês em lançamento não é publicado; destaque os `provisório` |
@@ -148,8 +149,9 @@ Tudo aqui é estimativa pela lei. Para a chave "regra atual simulada", troque `c
 | Percentuais da regra | texto: até 2017, 65% município, 23% estado e 12% União; desde 2018, 60%, 15%, 15% afetados e 10% União | **Pronto**, como texto (RN-CFE-25) |
 | Fluxo: Parauapebas e Canaã | `agregacoes/cfem_estimada?agrupar=municipio&agrupar=categoria&ano_inicio=2022&ano_fim=2025&{foco}` | **Pronto** |
 | Fluxo: demais da região | `agregacoes/cfem_estimada?agrupar=categoria&ano_inicio=2022&ano_fim=2025&{demais}` | **Pronto** |
-| Fluxo: demais do Pará | `dimensoes/economica?indicador=cfem_estimada&periodicidade=anual&ano_inicio=2022&ano_fim=2025` | **Conta:** linhas de nível `estado` menos a região. Só anos fechados |
+| Fluxo: demais do Pará | `agregacoes/cfem_estimada?agrupar=periodo&agrupar=categoria&base=para&ano_inicio=2022&ano_fim=2025` | **Pronto:** `resto_da_base` é o Pará menos a região. Só anos fechados |
 | Cota municipal × médias | `dimensoes/economica?indicador=cfem_cota_municipal_media&categoria=com_registro` | **Pronto** |
+| Cota: quantas vezes a média | `agregacoes/cfem_estimada?categoria=municipio&agrupar=ano&agrupar=municipio&comparar_media=com_registro&ano_inicio=2022&ano_fim=2025&{foco}` | **Pronto** |
 | Peso na cota do Governo do Pará | `agregacoes/cfem_estimada?categoria=estado&base=para&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto** |
 | Peso nos municípios afetados do país | `agregacoes/cfem_estimada?categoria=afetados&base=brasil&ano_inicio=2018&ano_fim=2025&{foco}` | **Pronto**, só desde 2018 |
 | Ranking pela cota | `agregacoes/cfem_estimada?categoria=municipio&agrupar=municipio&ano_inicio=2022&ano_fim=2025` | **Pronto** |
@@ -168,25 +170,25 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 
 | Gráfico | Consulta | Situação |
 | --- | --- | --- |
-| Dinâmica econômica: PIB | `dimensoes/economica?indicador=pib` | **Conta** (índice 2010 = 100). 2010 a 2023; municípios, Pará e Brasil |
-| Participação no PIB da RI Carajás | `dimensoes/economica?indicador=pib` | **Conta** (cidade ÷ soma dos 12) |
+| Dinâmica econômica: PIB | `dimensoes/economica?indicador=pib_indice` | **Pronto:** 2010 = 100, até 2023; municípios, RI, Pará e Brasil. O ano-base está em `unidade` |
+| Participação no PIB da RI Carajás | `dimensoes/economica?indicador=participacao_municipio_no_pib_ri` | **Pronto** |
 | Participação da RI no Pará e no Brasil (novo) | `dimensoes/economica?indicador=participacao_pib_para&indicador=participacao_pib_brasil` | **Pronto** |
-| PIB per capita | `dimensoes/economica?indicador=pib_per_capita` | **Parcial:** só municípios, sem média da RI. Mostre o `aviso` de 2023, cujo denominador é o Censo 2022 |
-| Valor adicionado por setor | `dimensoes/economica?indicador=vab_total&indicador=vab_agropecuaria&indicador=vab_industria&indicador=vab_servicos&indicador=vab_administracao_publica&ano_inicio=2021&ano_fim=2021` | **Conta** (% do total) e **Parcial:** vai até 2021, só municípios, e a indústria extrativa não vem separada |
+| PIB per capita | `dimensoes/economica?indicador=pib_per_capita&indicador=pib_per_capita_ri` | **Pronto** para os municípios (valor do IBGE) e a RI (calculado pelo observatório; 2010 ausente); sem mineradores. Mostre o `aviso` de 2023, cujo denominador é o Censo 2022 |
+| Valor adicionado por setor | `dimensoes/economica?indicador=percentual_setor_no_vab&ano_inicio=2021&ano_fim=2021` | **Parcial:** vai até 2021, municípios e RI, e a indústria extrativa não vem separada |
 | Atividades de maior valor adicionado (novo) | `dimensoes/economica?indicador=atividade_principal_vab` | **Pronto** até 2021: as três maiores. `valor` é a posição; o nome está em `categoria_nome` |
-| Preço do minério de ferro | `dimensoes/economica?indicador=preco_minerio_ferro_spot` | **Conta** (média anual) e **Parcial:** desde 2009. A série de 1985 a 2005, `preco_minerio_ferro_contrato`, tem outra unidade; não emende as duas |
-| Preço do cobre | `dimensoes/economica?indicador=preco_cobre` | **Conta** (média anual). Desde 2000 |
+| Preço do minério de ferro | `dimensoes/economica?indicador=preco_minerio_ferro_spot_media_anual` | **Parcial:** desde 2009, só anos com os 12 meses; o ano aberto está na mensal, `preco_minerio_ferro_spot`. A série de 1985 a 2005, `preco_minerio_ferro_contrato`, tem outra unidade; não emende as duas |
+| Preço do cobre | `dimensoes/economica?indicador=preco_cobre_media_anual` | **Pronto.** Desde 2000; o ano aberto está na mensal, `preco_cobre` |
 | Cota municipal da CFEM | `agregacoes/cfem_estimada?categoria=municipio&agrupar=ano&agrupar=municipio&ano_inicio=2013&ano_fim=2025&{foco}` | **Pronto.** Médias em `cfem_cota_municipal_media`; não há média dos mineradores |
-| Composição das receitas correntes de Canaã dos Carajás | `dimensoes/economica?indicador=receita_corrente_bruta&indicador=receita_cfem_declarada&indicador=cota_parte_icms&indicador=iptu&indicador=issqn&municipio_id=1502152` | **Conta** (% da receita) e **Parcial:** a CFEM declarada começa em 2019 |
-| Composição das receitas correntes | `dimensoes/economica?indicador=receita_corrente_bruta&indicador=receita_cfem_declarada&indicador=cota_parte_icms&indicador=cota_parte_fpm&indicador=impostos_proprios&ano_inicio=2024&ano_fim=2024` | **Conta** e **Parcial:** sem SUS e FUNDEB, que ficam em "Outras"; sem médias |
+| Composição das receitas correntes de Canaã dos Carajás | `dimensoes/economica?indicador=percentual_na_receita_corrente&municipio_id=1502152` | **Parcial:** a CFEM declarada começa em 2019 |
+| Composição das receitas correntes | `dimensoes/economica?indicador=percentual_na_receita_corrente&ano_inicio=2024&ano_fim=2024` | **Parcial:** sem SUS e FUNDEB, que ficam em `demais`. Empilhe `cfem_declarada`, `cota_parte_icms`, `cota_parte_fpm`, `impostos_proprios` e `demais`; `iptu` e `issqn` já estão em `impostos_proprios` |
 | Divisão do ICMS repassado aos municípios da RI Carajás | `dimensoes/economica?indicador=participacao_icms_na_ri&ano_inicio=2023&ano_fim=2023` | **Pronto.** A parte da RI no Pará é `participacao_ri_no_icms_pa` |
 | Impostos próprios | `dimensoes/economica?indicador=percentual_impostos_no_pib&indicador=percentual_impostos_na_receita_corrente&ano_inicio=2023&ano_fim=2023` | **Pronto:** municípios, RI e Pará |
-| Peso da CFEM na receita corrente | `dimensoes/economica?indicador=receita_cfem_declarada&indicador=receita_corrente_bruta` | **Conta** e **Parcial:** desde 2019 |
-| Canaã dos Carajás: despesa por função | `dimensoes/economica?indicador=despesa_funcao_liquidada&municipio_id=1502152` | **Conta** (% da categoria `total`) |
+| Peso da CFEM na receita corrente | `dimensoes/economica?indicador=percentual_na_receita_corrente&categoria=cfem_declarada` | **Parcial:** desde 2019 |
+| Canaã dos Carajás: despesa por função | `dimensoes/economica?indicador=despesa_funcao_liquidada_percentual&municipio_id=1502152` | **Pronto.** Função ÷ total; subfunção ÷ função |
 | Urbanismo: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&categoria=15` | **Parcial:** ver a nota das médias, abaixo |
 | Agricultura: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&categoria=20` | **Parcial:** idem |
 | Investimentos como % da despesa total | `dimensoes/economica?indicador=percentual_investimento_na_despesa` | **Pronto:** municípios, RI (2017 a 2024) e grupos |
-| Investimento per capita | `dimensoes/economica?indicador=investimento_pago_por_habitante&ano_inicio=2024&ano_fim=2024` | **Parcial:** só municípios |
+| Investimento per capita | `dimensoes/economica?indicador=investimento_pago_por_habitante&ano_inicio=2024&ano_fim=2024` | **Parcial:** só municípios. A média da RI existe em valor total, `investimento_pago_media_ri`, não por habitante |
 | Explorador da despesa por função e subfunção | `dimensoes/economica?indicador=despesa_funcao_liquidada&municipio_id=1505536` | **Pronto** para as cidades; troque `liquidada` por `empenhada` ou `paga`, e acrescente `_por_habitante` para a outra medida |
 
 ### Despesa por habitante e as médias de comparação
@@ -210,9 +212,9 @@ Há duas famílias, com populações diferentes:
 
 | Gráfico | Consulta | Situação |
 | --- | --- | --- |
-| Evolução da população | `dimensoes/social?indicador=populacao_estimada&indicador=populacao_censitaria` | **Parcial:** desde 2001, só municípios. Não há 2007 nem 2010; 2022 e 2023 são do Censo, em outro indicador. Mostre a quebra, sem ligar a linha |
+| Evolução da população | `dimensoes/social?indicador=populacao_estimada&indicador=populacao_censitaria&indicador=populacao_estimada_media_ri` | **Parcial:** desde 2001, municípios e a média da RI. Não há 2007 nem 2010; 2022 e 2023 são do Censo, em outro indicador. Mostre a quebra, sem ligar a linha |
 | Despesa per capita em educação | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&categoria=12` | **Parcial** ([médias](#despesa-por-habitante-e-as-médias-de-comparação)) |
-| Despesa em educação por subfunção | `dimensoes/social?indicador=despesa_funcao_liquidada&ano_inicio=2024&ano_fim=2024` | **Conta** (subfunções `12.*` ÷ `12`) |
+| Despesa em educação por subfunção | `dimensoes/economica?indicador=despesa_funcao_liquidada_percentual&ano_inicio=2024&ano_fim=2024` | **Pronto:** use as categorias `12.*` |
 | Despesa per capita em saúde | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&categoria=10` | **Parcial** |
 | Despesa per capita em assistência social | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&categoria=08` | **Parcial** |
 | Despesa per capita em segurança pública | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&categoria=06` | **Parcial** |
@@ -261,24 +263,39 @@ Pela RN-ENT-12, cada dimensão terá um explorador só com as suas funções (F2
 
 ## O que a API não entrega
 
-### Contas que a API não entrega
+### Nenhuma conta fica no front-end
 
-O portal já faz algumas destas contas em `src/Utils/integracaoApi.ts`. F28 pede que as páginas da CFEM não tenham cálculo próprio. Em 26/12/2026 o mantenedor decidiu que toda conta sai pronta da API (RN-ENT-01): o front-end só arredonda, ordena, filtra e desenha. Até a API entregar uma conta desta lista, não a acrescente ao portal.
+Decisão do mantenedor de 26/12/2026 (RN-ENT-01): o front-end e o assistente não calculam. Podem arredondar, mostrar em milhões, ordenar, esconder séries e desenhar. Se faltar uma conta, peça à API; não a faça no portal.
 
-| Conta | Onde aparece |
+| Conta | Onde está pronta |
 | --- | --- |
-| Soma de duas cidades no período inteiro, numa linha só | Página inicial (na arrecadação) |
-| Quantas vezes a média | Arrecadação e distribuição |
-| Pará menos a RI, por destino | Fluxo da distribuição |
-| Índice 2010 = 100 e participação da cidade no PIB da RI | Econômica |
-| Média anual dos preços mensais | Econômica |
-| Setor ÷ valor adicionado total | Econômica |
-| Item ÷ receita corrente | Econômica |
-| Função ÷ despesa total; subfunção ÷ função | Econômica e social |
+| Soma do período inteiro, da CFEM | `agregacoes/...?agrupar=periodo` |
+| Quantas vezes a média | `agregacoes/...&comparar_media=com_registro` |
+| Pará menos a RI | `resto_da_base`, em `agregacoes/...?base=para` |
+| Índice do PIB, parte no PIB da RI, PIB per capita da RI | `pib_indice`, `participacao_municipio_no_pib_ri`, `pib_per_capita_ri` |
+| Média anual dos preços | `preco_minerio_ferro_spot_media_anual`, `preco_cobre_media_anual` |
+| Setor ÷ valor adicionado total | `percentual_setor_no_vab` |
+| Item ÷ receita corrente | `percentual_na_receita_corrente` |
+| Função ÷ despesa; subfunção ÷ função | `despesa_funcao_<etapa>_percentual` |
+| Média por município da RI | `populacao_estimada_media_ri`, `investimento_pago_media_ri` |
+| Variação entre anos, diferença, maior, menor, soma | `resumos/{indicador}` |
+
+**A rota `resumos`** dá uma linha por município e categoria, com as contas entre anos. Serve aos cartões e ao assistente:
+
+- Variação do PIB das duas cidades: `resumos/pib?ano_inicio=2010&ano_fim=2023&{foco}`
+- CFEM declarada pelas duas cidades, somada: `resumos/receita_cfem_declarada?somar_municipios=true&{foco}`
+- Despesa total das duas cidades em 2025: `resumos/despesa_funcao_liquidada?somar_municipios=true&categoria=total&ano_inicio=2025&ano_fim=2025&{foco}`
+
+Como ler:
+
+- Mostre `ano_inicial` e `ano_final`: são os anos de fato comparados, que podem não ser os pedidos. Só entram anos fechados e completos.
+- `variacao_percentual` é nula quando a série já é `%`. Use `diferenca`, em pontos percentuais.
+- Mostre o `aviso`: ele diz, por exemplo, que a população mudou de método entre os dois anos.
 
 ### Dados que faltam no que já existe
 
-- Médias da RI e dos mineradores para o PIB per capita, o investimento por habitante e a despesa por habitante com a população do IBGE.
+- Médias dos mineradores para o PIB per capita, e médias da RI e dos mineradores para o investimento e a despesa por habitante com a população do IBGE.
+- "Quantas vezes a média" para vários anos somados: existe por ano.
 - Médias da CFEM por substância, por titular ou para um recorte que não comece em janeiro.
 - Ranking e participação das autuações; filtro de titular pessoa física ou jurídica.
 - Posição do município no ranking nacional da CFEM.
@@ -291,6 +308,8 @@ O que vai entrar, e em que ordem, é decisão do mantenedor; os itens com prazo 
 | Onde | Ajuste |
 | --- | --- |
 | `src/Services/api.ts` | Não há função para `agregacoes`, de que dependem as duas páginas da CFEM |
+| `src/Utils/integracaoApi.ts`, contas | Trocar `mediaAnualGlobal`, o índice e a parte no PIB, os percentuais da receita e do ICMS, as médias da RI, a cota com 0,65 e 0,6 e as somas da página inicial pelas consultas acima |
+| `src/Components/Assistente/motor.ts` | Trocar variações, fatias e pontos percentuais por `resumos` e pelos indicadores em percentual |
 | `src/Types/api.ts` | Faltam em `Observacao`: `conferencia`, `aviso`, `municipios_na_media`, `territorio_id`, `territorio_nome`, `conta_contabil`, `substancia`, `titular_id`, `titular_nome` e os campos do auto de infração. Falta o tipo da resposta de `agregacoes` |
 | `src/Utils/integracaoApi.ts`, `filtrosApiPorDimensao` | Pedir os indicadores novos: `pib_per_capita`, impostos, `_por_habitante`, `populacao_censitaria`. A resposta fica maior: confira o limite de 2 MB dos testes de contrato |
 | `src/Utils/integracaoApi.ts`, investimento | O texto "per capita aguarda população publicada" fica desatualizado: há `investimento_pago_por_habitante` |
