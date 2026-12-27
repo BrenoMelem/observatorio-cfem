@@ -171,8 +171,8 @@ Leitura de 12/11/2026, revista em 19/11/2026. O agrupamento por assunto é deste
 | Item | O que a documentação já tem | Situação |
 | --- | --- | --- |
 | PB-31 Modelo, provedor e arquitetura de busca (RAG) | Decisão 9 do mapa, pendente em 19/11/2026 | Sem regra |
-| PB-32 Indexar dados validados e conteúdos | O assistente lê só a camada publicada (RN-ENT-01; RN-ENT-07, PROPOSTA). Não há regra sobre indexar conteúdos editoriais | Parcial |
-| PB-33 Perguntas com respostas e fontes | RN-ENT-07 (PROPOSTA): responder só com a camada publicada, com fonte, período e limitações | Com regra |
+| PB-32 Indexar dados validados e conteúdos | O assistente lê só a camada publicada (RN-ENT-01; RN-ENT-07). Não há regra sobre indexar conteúdos editoriais | Parcial |
+| PB-33 Perguntas com respostas e fontes | RN-ENT-07: responder só com a camada publicada, com fonte, período e limitações, sem calcular | Com regra |
 | PB-34 Resumos e padrões nos indicadores | Só o limite de RN-ENT-07 | Parcial |
 | PB-35 Salvaguardas (escopo, transparência, proteção de dados, registro de uso) | Escopo e transparência em RN-ENT-07. Proteção de dados em RN-PRI-11 (conflito B1 decidido em 19/11/2026); o registro de uso não tem regra | Parcial |
 | PB-36 Avaliação com perguntas de teste | RN-ENT-08 (PROPOSTA): critérios listados, metas numéricas em aberto. Em 11/11/2026 o mantenedor definiu que o assistente vem depois do tratamento dos dados | Com regra |
