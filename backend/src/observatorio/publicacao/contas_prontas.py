@@ -1,7 +1,7 @@
 """Contas fixas que o consumidor fazia, agora prontas no pacote (RN-ENT-01, RN-IND-05, RN-MOD-17, RN-MOD-18).
 
 O front-end e o assistente só apresentam (decisão do mantenedor de 26/12/2026). Aqui ficam as contas que não dependem
-de filtro: percentuais, índice do PIB, PIB per capita da RI e médias. As que dependem do filtro são da API.
+de filtro: percentuais, índice do PIB, valores por habitante da RI e médias. As que dependem do filtro são da API.
 
 Toda conta usa numerador e denominador do mesmo ano, divide o valor cheio e arredonda só no fim, com duas casas
 (RN-CFE-11). A RI é soma sobre soma, e o resultado leva o pior estado e a pior conferência das partes.
@@ -21,6 +21,8 @@ from observatorio.publicacao.por_habitante import (
     AVISO_SEM_POPULACAO,
     POPULACAO_CENSITARIA,
     POPULACAO_ESTIMADA,
+    SUFIXO,
+    UNIDADE,
 )
 
 Tabelas = Mapping[str, pl.DataFrame]
@@ -42,6 +44,8 @@ PREFIXO_DESPESA = "despesa_funcao_"
 SUFIXO_PERCENTUAL = "_percentual"
 SUFIXO_MEDIA_ANUAL = "_media_anual"
 SUFIXO_MEDIA_RI = "_media_ri"
+SUFIXO_POR_HABITANTE_RI = f"{SUFIXO}_ri"
+TOTAL = "total"
 
 VAB_TOTAL = "vab_total"
 SETORES = {
@@ -257,41 +261,158 @@ def pib_da_regiao(tabelas: Tabelas) -> list[Observacao]:
     return saida
 
 
+def _populacao_por_ano(tabelas: Tabelas) -> dict[int, list[Linha]]:
+    """RN-IND-12: a população de cada município no ano, pela estimativa ou, em 2022 e 2023, pelo Censo."""
+    pessoas: dict[int, list[Linha]] = defaultdict(list)
+    for indicador in (POPULACAO_ESTIMADA, POPULACAO_CENSITARIA):
+        for (_, ano), x in _municipais(_linhas(tabelas, indicador, "pessoas")).items():
+            pessoas[ano].append(x)
+    return pessoas
+
+
+def _ausente(
+    conta: _Conta, partes: list[Linha], aviso: str, territorio: dict[str, object], **campos: object
+) -> Observacao:
+    """RN-TER-02, RN-MOD-11: o ano existe, sem valor e com o motivo."""
+    vazia = _observacao(conta, Decimal(0), partes, (aviso,), **(territorio | campos))
+    return vazia.model_copy(update={"valor": None, "natureza_valor": "ausente", "conferencia": None})
+
+
+def _por_habitante(
+    conta: _Conta,
+    partes: list[Linha],
+    populacao: list[Linha],
+    territorio: dict[str, object],
+    aviso: str | None = None,
+    fator: Decimal = Decimal(1),
+    **campos: object,
+) -> Observacao:
+    """RN-MOD-18: soma dos numeradores ÷ soma das populações dos mesmos municípios e do mesmo ano.
+
+    Quem chama garante que `partes` está completa; o território diz de quem é a razão.
+    """
+    if {x["municipio_id"] for x in populacao} != {x["municipio_id"] for x in partes}:
+        return _ausente(conta, partes, AVISO_SEM_POPULACAO, territorio, **campos)
+    total = _soma(populacao)
+    natureza = populacao[0]["aviso"] or f"Estimativa do IBGE para 1º de julho de {partes[0]['ano']}"
+    return _observacao(
+        conta,
+        _soma(partes) * fator / total,
+        [*partes, *populacao],
+        (
+            aviso,
+            *(x["aviso"] for x in partes),
+            f"População usada: {total:.0f} pessoas, soma dos {len(populacao)} municípios",
+            natureza,
+        ),
+        **(territorio | campos),
+    )
+
+
 def pib_per_capita_da_ri(tabelas: Tabelas) -> list[Observacao]:
     """RN-IND-09 (exceção de 26/12/2026), RN-MOD-18: soma do PIB dos 12 municípios ÷ soma da população deles."""
     pib: dict[int, list[Linha]] = defaultdict(list)
     for (_, ano), x in _municipais(_linhas(tabelas, PIB, "BRL mil nominal")).items():
         pib[ano].append(x)
-    pessoas: dict[int, list[Linha]] = defaultdict(list)
-    for indicador in (POPULACAO_ESTIMADA, POPULACAO_CENSITARIA):
-        for (_, ano), x in _municipais(_linhas(tabelas, indicador, "pessoas")).items():
-            pessoas[ano].append(x)
+    pessoas = _populacao_por_ano(tabelas)
     conta = _Conta(
         PIB_PER_CAPITA_RI,
-        "BRL nominal por habitante",
+        UNIDADE,
         "IBGE, PIB dos Municípios (soma dos 12) ÷ população do IBGE (soma dos 12)",
     )
+    return [
+        _por_habitante(conta, partes, pessoas.get(ano, []), RI, fator=MIL)
+        for ano, partes in sorted(pib.items())
+        if len(partes) == TODOS
+    ]
+
+
+def _contou_como_zero(zeros: list[Linha]) -> str | None:
+    """RN-MOD-10 (exceção de 28/12/2026): quem entrou na soma sem linha na função."""
+    if not zeros:
+        return None
+    nomes = ", ".join(sorted(str(x["municipio_nome"]) for x in zeros))
+    return f"Sem despesa declarada nesta função, contados como zero (RN-MOD-10): {nomes}"
+
+
+def _faltam(partes: list[Linha], do_ano: set[str], sem_linha: str) -> str:
+    """RN-TER-02, RN-MOD-10: quem falta, separando o município sem declaração do que não tem linha na categoria."""
+    faltam = MUNICIPIOS.keys() - {str(x["municipio_id"]) for x in partes}
+    motivos = (
+        ("sem valor publicado no ano", faltam - do_ano),
+        (sem_linha, faltam & do_ano),
+    )
+    quem = "; ".join(
+        f"{motivo}: {', '.join(sorted(MUNICIPIOS[c] for c in codigos))}"
+        for motivo, codigos in motivos
+        if codigos
+    )
+    verbo = "Falta" if len(faltam) == 1 else "Faltam"
+    return f"Sem valor da RI, que exige os {TODOS} municípios (RN-TER-02). {verbo} {len(faltam)}, {quem}"
+
+
+def _funcoes_completas(linhas: list[Linha]) -> dict[tuple[int, str], Linha]:
+    """RN-MOD-10 (exceção de 28/12/2026): o total de cada ano e município em que a soma das funções fecha com ele."""
+    somas: dict[tuple[int, str], Decimal] = defaultdict(Decimal)
+    totais: dict[tuple[int, str], Linha] = {}
+    for x in linhas:
+        chave = (x["ano"], str(x["municipio_id"]))
+        if x["categoria"] == TOTAL:
+            totais[chave] = x
+        elif _e_funcao(x["categoria"]):
+            somas[chave] += Decimal(str(x["valor"]))
+    return {c: x for c, x in totais.items() if c in somas and somas[c] == Decimal(str(x["valor"]))}
+
+
+def _e_funcao(categoria: str | None) -> bool:
+    """Função de governo tem dois dígitos (`17`); a subfunção traz mais (`17.512`)."""
+    return categoria is not None and len(categoria) == 2 and categoria.isdigit()
+
+
+def por_habitante_da_ri(indicador: str, tabelas: Tabelas) -> list[Observacao]:
+    """RN-MOD-18, RN-IND-12: soma do valor dos 12 municípios ÷ soma da população deles, por ano e categoria.
+
+    O ano em que falta algum dos 12 sai `ausente`, com o motivo (RN-TER-02). O município sem linha numa função conta
+    como zero se tem a DCA do ano e a soma das suas funções fecha com o total; na subfunção, continua faltando
+    (RN-MOD-10, exceção de 28/12/2026). O `aviso` diz quem contou como zero.
+    """
+    por_categoria: dict[str | None, list[Linha]] = defaultdict(list)
+    do_ano: dict[int, set[str]] = defaultdict(set)
+    todas = [x for x in _linhas(tabelas, indicador, "BRL nominal") if x["municipio_id"]]
+    completas = _funcoes_completas(todas)
+    for x in todas:
+        por_categoria[x["categoria"]].append(x)
+        do_ano[x["ano"]].add(str(x["municipio_id"]))
+    pessoas = _populacao_por_ano(tabelas)
     saida = []
-    for ano, partes in sorted(pib.items()):
-        populacao = pessoas.get(ano, [])
-        if len(partes) != TODOS:
-            continue
-        if len(populacao) != TODOS:
-            # Mesmo tratamento dos valores por habitante: o ano existe, sem valor e com o motivo.
-            ausente = _observacao(conta, Decimal(0), partes, (AVISO_SEM_POPULACAO,), **RI)
-            saida.append(ausente.model_copy(update={"valor": None, "natureza_valor": "ausente"}))
-            continue
-        total = _soma(populacao)
-        natureza = populacao[0]["aviso"] or f"Estimativa do IBGE para 1º de julho de {ano}"
-        saida.append(
-            _observacao(
-                conta,
-                _soma(partes) * MIL / total,
-                [*partes, *populacao],
-                (f"População usada: {total:.0f} pessoas, soma dos 12 municípios", natureza),
-                **RI,
+    for categoria, linhas in sorted(por_categoria.items(), key=lambda item: item[0] or ""):
+        anos: dict[int, list[Linha]] = defaultdict(list)
+        for (_, ano), x in _municipais(linhas).items():
+            anos[ano].append(x)
+        for ano, partes in sorted(anos.items()):
+            conta = _Conta(
+                indicador + SUFIXO_POR_HABITANTE_RI,
+                UNIDADE,
+                f"{partes[0]['fonte']} (soma dos {TODOS} municípios) ÷ população do IBGE (soma dos {TODOS})",
             )
-        )
+            campos = {"categoria": categoria, "categoria_nome": partes[0]["categoria_nome"]}
+            zeros = []
+            if _e_funcao(categoria):
+                faltam = MUNICIPIOS.keys() - {str(x["municipio_id"]) for x in partes}
+                # O zero leva a proveniência e a conferência do total, que é a linha que o sustenta.
+                zeros = [
+                    completas[(ano, c)] | {"valor": Decimal(0), "aviso": None}
+                    for c in sorted(faltam)
+                    if (ano, c) in completas
+                ]
+            if len(partes) + len(zeros) == TODOS:
+                contou = _contou_como_zero(zeros)
+                saida.append(
+                    _por_habitante(conta, [*partes, *zeros], pessoas.get(ano, []), RI, contou, **campos)
+                )
+            else:
+                aviso = _faltam(partes, do_ano[ano], "com declaração, mas sem linha nesta categoria")
+                saida.append(_ausente(conta, partes, aviso, RI, **campos))
     return saida
 
 
@@ -362,7 +483,7 @@ def funcoes_na_despesa(indicador: str, tabelas: Tabelas) -> list[Observacao]:
     )
     saida = []
     for (codigo, ano, categoria), x in por_chave.items():
-        if categoria == "total":
+        if categoria == TOTAL:
             continue
         funcao, ponto, _ = str(categoria).partition(".")
         base = por_chave.get((codigo, ano, funcao if ponto else "total"))
