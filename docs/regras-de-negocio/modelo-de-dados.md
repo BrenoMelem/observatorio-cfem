@@ -203,7 +203,8 @@ Estado: decidido em 30/10/2026 (RN-MOD-03 e RN-MOD-27): nomes em português, a p
 - **Motivo:** A média das razões dá o mesmo peso a municípios de tamanhos muito diferentes.
 - **Exemplo:** Despesa per capita da RI = soma da despesa dos 12 municípios ÷ soma das populações dos 12.
 - **Grupo dos maiores mineradores (DECISÃO-MANTENEDOR de 28/12/2026):** os valores por habitante do grupo da RN-TER-09 seguem a mesma conta, soma dos valores dividida pela soma das populações dos municípios do grupo, e não a média simples dos valores municipais.
-- **Fonte:** DECISÃO-MANTENEDOR de 28/12/2026 (grupo dos maiores mineradores) e de 19/11/2026 (confirmação da proposta); Dedução, por coerência com DECISÕES §Municípios da RI Carajás e RN-MOD-17. Nenhuma fonte fixa essa fórmula.
+- **Brasil (DECISÃO-MANTENEDOR de 28/12/2026):** o valor por habitante do Brasil também é soma sobre soma: no PIB per capita, o PIB do país dividido pela população do país (RN-IND-09).
+- **Fonte:** DECISÃO-MANTENEDOR de 28/12/2026 (grupo dos maiores mineradores; Brasil) e de 19/11/2026 (confirmação da proposta); Dedução, por coerência com DECISÕES §Municípios da RI Carajás e RN-MOD-17. Nenhuma fonte fixa essa fórmula.
 - **Evidência datada:** no fim deste arquivo, em [Notas de evidência](#notas-de-evidência), sob RN-MOD-18. A fórmula reproduz o PIB per capita da RI Carajás publicado pela FAPESPA.
 - **Relacionadas:** RN-TER-02, RN-TER-09, RN-MOD-17
 
