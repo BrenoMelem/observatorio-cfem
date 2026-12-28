@@ -71,6 +71,6 @@ def classe(produtor: Decimal, afetado: Decimal) -> str:
     return "produtor" if produtor > 0 and produtor / total >= PARTE_MINIMA_PRODUTOR else "nao_produtor"
 
 
-def classes(caminho: Path) -> dict[tuple[str, int], str]:
-    """Classe de cada município e ano com registro na distribuição da ANM."""
-    return {chave: classe(*valores) for chave, valores in ler(caminho).items()}
+def classes(recebida: dict[tuple[str, int], tuple[Decimal, Decimal]]) -> dict[tuple[str, int], str]:
+    """Classe de cada município e ano com registro na distribuição da ANM, a partir do que `ler` devolve."""
+    return {chave: classe(*valores) for chave, valores in recebida.items()}

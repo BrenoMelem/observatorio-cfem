@@ -178,7 +178,8 @@ class MunicipioComparacao:
 class ReferenciaReceita:
     """Referência da conferência informativa da receita corrente, do ICMS e do investimento (RN-ENT-12).
 
-    `origem` é `RREO Anexo 1`, `RREO Anexo 3` ou `MSC de dezembro`.
+    `origem` é `RREO Anexo 1`, `RREO Anexo 3`, `MSC de dezembro` ou, na CFEM declarada na DCA de 2013 a 2018, a CFEM
+    recebida da ANM (RN-CFE-24, 28/12/2026).
     """
 
     valor: Decimal

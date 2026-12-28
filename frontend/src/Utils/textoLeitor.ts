@@ -34,6 +34,8 @@ const NOMES_INDICADORES: Record<string, string> = {
   despesa_funcao_liquidada: "Despesa por função (liquidada)",
   despesa_funcao_paga: "Despesa por função (paga)",
   receita_cfem_declarada: "Receita de CFEM declarada",
+  receita_cfem_declarada_dca: "Receita de CFEM declarada na DCA (2013 a 2018)",
+  percentual_cfem_declarada_dca_na_receita_corrente: "CFEM declarada na DCA (% da receita corrente, 2013 a 2018)",
   receita_corrente_bruta: "Receita corrente bruta",
   receita_corrente_liquida_fundeb: "Receita corrente líquida do FUNDEB",
   cota_parte_icms: "Cota-parte do ICMS",
