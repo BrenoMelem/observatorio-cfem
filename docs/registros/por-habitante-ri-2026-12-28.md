@@ -4,6 +4,8 @@ Este registro guarda como foram conferidos os quatro indicadores `*_por_habitant
 
 **Pacote usado:** montado localmente com os parciais de teste da CFEM, da CFEM recebida, das autuações, do SICONFI, do Pink Sheet, do PIB e da população, os mesmos do [registro das contas prontas](contas-prontas-2026-12-26.md). Não é o pacote publicado. São 98 indicadores; os 94 anteriores não mudaram.
 
+> As seções até "Município sem linha na função" descrevem a primeira versão, em que a função sem linha contava como falta. A decisão do mesmo dia mudou isso: veja "Decisão do mantenedor nesta data".
+
 ## Linhas e cobertura
 
 Os anos possíveis são 13, de 2013 a 2025. Uma linha existe quando ao menos um município tem valor no ano; só tem valor a que reúne os 12 (RN-TER-02).
@@ -48,9 +50,36 @@ A DCA não traz linha para a função em que o município não lançou despesa. 
 
 Medida do efeito, na despesa liquidada: contando a falta de linha como zero nos anos em que os 12 têm a DCA, as funções com valor iriam de 55 para 202 de 321, e todas as categorias, de 110 para 995 de 1.548. Segurança pública e saneamento passariam a ter 2017 a 2024.
 
+## Decisão do mantenedor nesta data
+
+O mantenedor aprovou contar como zero, só no valor da RI, a função sem linha de um município que tem a DCA do ano e cuja soma das funções fecha com o total declarado (RN-MOD-10, exceção de 28/12/2026). Subfunção sem linha e município sem DCA continuam como falta.
+
+A condição foi conferida nos três estágios: a soma das funções fecha ao centavo nos 144 município-anos com DCA, de 2013 a 2025. O total vem da linha "Despesas (Exceto Intraorçamentárias)" da própria DCA.
+
+| Indicador | Linhas | Com valor | Funções com valor |
+| --- | --- | --- | --- |
+| `despesa_funcao_empenhada_por_habitante_ri` | 1.552 | 258 | 202 de 321 |
+| `despesa_funcao_liquidada_por_habitante_ri` | 1.548 | 257 | 202 de 321 |
+| `despesa_funcao_paga_por_habitante_ri` | 1.548 | 256 | 202 de 321 |
+
+Na despesa liquidada, em R$ por habitante, correntes:
+
+| Ano | Segurança pública | Urbanismo | Saneamento |
+| --- | --- | --- | --- |
+| 2017 | 48,35 | 255,20 | 78,63 |
+| 2018 | 58,45 | 411,79 | 83,66 |
+| 2019 | 72,44 | 519,72 | 121,25 |
+| 2020 | 81,31 | 781,40 | 312,39 |
+| 2021 | 136,72 | 702,50 | 338,68 |
+| 2022 | 238,76 | 1.043,14 | 517,36 |
+| 2023 | 189,87 | 1.082,20 | 525,75 |
+| 2024 | 182,62 | 1.355,24 | 643,09 |
+
+Em saneamento, 2024, contaram como zero Curionópolis, Eldorado do Carajás e São Geraldo do Araguaia. As linhas dos três estágios foram refeitas por um script que não usa o código do produto, sem diferença. O investimento não muda.
+
 ## Workflow
 
-`publicar-pacote.yml` rodou uma vez, com sucesso, numa branch temporária e com Releases `teste-*` ([execução](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52372023987)). Os parciais da CFEM, do Pink Sheet e do PIB eram os de produção; os do SICONFI e da população, os de teste. O pacote baixado tinha os quatro indicadores, com os arquivos idênticos aos da montagem local. A montagem não tem o caso "sem mudança", e por isso não houve segunda execução. As Releases e a branch de teste foram apagadas.
+`publicar-pacote.yml` rodou uma vez, com sucesso, numa branch temporária e com Releases `teste-*` ([execução](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52372023987)). Os parciais da CFEM, do Pink Sheet e do PIB eram os de produção; os do SICONFI e da população, os de teste. O pacote baixado tinha os quatro indicadores, com os arquivos idênticos aos da montagem local. A montagem não tem o caso "sem mudança", e por isso não houve segunda execução. As Releases e a branch de teste foram apagadas. Essa execução é anterior à decisão sobre a função sem linha; depois dela, só a montagem local foi refeita.
 
 ## Não verificado
 

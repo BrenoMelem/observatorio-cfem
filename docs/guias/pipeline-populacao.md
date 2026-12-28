@@ -36,7 +36,7 @@ Outros quatro indicadores trazem o valor da **RI Carajás inteira** (RN-MOD-18):
 
 - São a soma dos 12 municípios dividida pela soma da população deles, e não a média das razões municipais.
 - Ficam fora da série dos municípios, como `pib_per_capita_ri`, para não entrar em soma ou ranking.
-- O ano sem algum dos 12 sai `ausente`, com quem falta no `aviso` (RN-TER-02). O município com declaração mas sem linha na função também conta como falta, e não como zero (RN-MOD-10).
+- O ano sem algum dos 12 sai `ausente`, com quem falta no `aviso` (RN-TER-02). O município com declaração mas sem linha na função conta como zero se a soma das suas funções fecha com o total, com o nome no `aviso`; na subfunção, conta como falta (RN-MOD-10, exceção de 28/12/2026).
 - O cálculo está em `publicacao/contas_prontas.py` (`por_habitante_da_ri`).
 
 ## A cadeia

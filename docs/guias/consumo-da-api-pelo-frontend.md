@@ -185,8 +185,8 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 | Impostos próprios | `dimensoes/economica?indicador=percentual_impostos_no_pib&indicador=percentual_impostos_na_receita_corrente&ano_inicio=2023&ano_fim=2023` | **Pronto:** municípios, RI e Pará |
 | Peso da CFEM na receita corrente | `dimensoes/economica?indicador=percentual_na_receita_corrente&categoria=cfem_declarada` | **Parcial:** desde 2019 |
 | Canaã dos Carajás: despesa por função | `dimensoes/economica?indicador=despesa_funcao_liquidada_percentual&municipio_id=1502152` | **Pronto.** Função ÷ total; subfunção ÷ função |
-| Urbanismo: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=15` | **Parcial:** municípios e RI (2018, 2019 e 2021 a 2024); sem mineradores nem Brasil. Ver [a nota](#despesa-por-habitante-e-as-médias-de-comparação) |
-| Agricultura: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=20` | **Parcial:** idem; RI de 2017 a 2024 |
+| Urbanismo: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=15` | **Parcial:** municípios e RI (2017 a 2024); sem mineradores nem Brasil. Ver [a nota](#despesa-por-habitante-e-as-médias-de-comparação) |
+| Agricultura: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=20` | **Parcial:** idem |
 | Investimentos como % da despesa total | `dimensoes/economica?indicador=percentual_investimento_na_despesa` | **Pronto:** municípios, RI (2017 a 2024) e grupos |
 | Investimento per capita | `dimensoes/economica?indicador=investimento_pago_por_habitante&indicador=investimento_pago_por_habitante_ri&ano_inicio=2024&ano_fim=2024` | **Parcial:** municípios e RI (2017 a 2024); sem mineradores nem Brasil |
 | Explorador da despesa por função e subfunção | `dimensoes/economica?indicador=despesa_funcao_liquidada&municipio_id=1505536` | **Pronto** para as cidades; troque `liquidada` por `empenhada` ou `paga`, e acrescente `_por_habitante` para a outra medida |
@@ -205,7 +205,8 @@ Há duas famílias, com populações diferentes:
 **A linha da RI (`*_por_habitante_ri`, da despesa e do investimento) é uma razão, não uma média de municípios:** a soma do valor dos 12 dividida pela soma da população dos 12 (RN-MOD-18). No gráfico, use o rótulo "RI Carajás (total por habitante)", e não "média da RI".
 
 - O ano só tem valor com os 12 municípios (RN-TER-02). Sem algum deles, a linha vem com `valor` nulo, e o `aviso` diz quem falta: mostre a lacuna.
-- Município que declarou o ano mas não tem linha naquela função também conta como falta, não como zero (RN-MOD-10). Por isso segurança pública (`06`) e saneamento (`17`) não têm nenhum ano da RI, e urbanismo (`15`) não tem 2017 nem 2020.
+- Município que declarou o ano mas não tem linha naquela função conta como zero na conta da RI, se a soma das suas funções fecha com o total declarado (RN-MOD-10, exceção de 28/12/2026). O `aviso` diz quais: mostre-o junto do valor. Na série do próprio município, a função continua sem linha: não desenhe zero.
+- Na subfunção, a falta de linha continua sendo falta, e quase todas ficam sem valor da RI.
 - `conferencia` é a pior marca entre os 12; quase sempre vem `divergente`.
 - O filtro `municipio_id` esconde a linha da RI.
 
@@ -224,7 +225,7 @@ Há duas famílias, com populações diferentes:
 | Despesa em educação por subfunção | `dimensoes/economica?indicador=despesa_funcao_liquidada_percentual&ano_inicio=2024&ano_fim=2024` | **Pronto:** use as categorias `12.*` |
 | Despesa per capita em saúde | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=10` | **Parcial:** idem |
 | Despesa per capita em assistência social | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=08` | **Parcial:** idem |
-| Despesa per capita em segurança pública | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=06` | **Parcial:** só municípios: a RI não tem nenhum ano com os 12 |
+| Despesa per capita em segurança pública | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=06` | **Parcial:** idem |
 
 **Sem dado:**
 
@@ -238,7 +239,7 @@ Há duas famílias, com populações diferentes:
 
 | Gráfico | Consulta | Situação |
 | --- | --- | --- |
-| Saneamento: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=17` | **Parcial:** só municípios: a RI não tem nenhum ano com os 12 ([médias](#despesa-por-habitante-e-as-médias-de-comparação)) |
+| Saneamento: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=17` | **Parcial:** municípios e RI (2017 a 2024) ([médias](#despesa-por-habitante-e-as-médias-de-comparação)) |
 | Gestão ambiental: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=18` | **Parcial:** municípios e RI (2017 a 2024) |
 
 **Sem dado:**
@@ -303,7 +304,7 @@ Como ler:
 ### Dados que faltam no que já existe
 
 - Médias dos mineradores e do Brasil para o PIB per capita e para o investimento e a despesa por habitante com a população do IBGE.
-- Despesa por habitante da RI nas funções em que algum dos 12 municípios não tem linha, como segurança pública e saneamento.
+- Despesa por habitante da RI na maioria das subfunções, porque algum dos 12 municípios não tem linha nelas.
 - "Quantas vezes a média" para vários anos somados: existe por ano.
 - Médias da CFEM por substância, por titular ou para um recorte que não comece em janeiro.
 - Ranking e participação das autuações; filtro de titular pessoa física ou jurídica.
