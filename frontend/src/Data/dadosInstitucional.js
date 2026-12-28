@@ -59,7 +59,7 @@ export function dadosInstitucional() {
         G('barrasH', { titulo: 'Qualidade da informação contábil e fiscal no Siconfi, 2025', sub: 'Pontuação no ranking do Tesouro Nacional (0 a 100)', fonte: 'Tesouro Nacional, Ranking da Qualidade da Informação', casas: 0, itens: H5([86, 79, 71, 69, 78]) }),
         G('barrasH', { titulo: 'Conselhos municipais ativos, 2023', sub: 'Número de conselhos com reunião no último ano', fonte: 'IBGE, MUNIC', casas: 0, itens: H5([14, 12, 9, 8, 10]) }),
         G('barrasH', { titulo: 'Servidores com ensino superior, 2023', sub: '% do quadro de pessoal da prefeitura', fonte: 'IBGE, MUNIC', casas: 0, unidade: '%', itens: H5([41, 37, 28, 26, 39]) }),
-        G('barrasH', { titulo: 'Administração geral: despesa per capita (função 04), 2024', sub: 'R$ por habitante', fonte: 'Siconfi (DCA, Anexo I-E)', casas: 0, prefixo: true, unidade: 'R$ ', itens: H5([690, 940, 310, 290, 260]) }),
+        G('barrasH', { indicadorAlvo: 'despesa_pc_04', titulo: 'Administração geral: despesa per capita (função 04), 2024', sub: 'R$ por habitante', fonte: 'Siconfi (DCA, Anexo I-E)', casas: 0, prefixo: true, unidade: 'R$ ', itens: H5([690, 940, 310, 290, 260]) }),
       ] },
     ];
 

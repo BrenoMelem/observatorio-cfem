@@ -305,4 +305,125 @@ describe("contas prontas na Dimensão Econômica (F29 / RN-MOD-10)", () => {
     expect(grafico.real).toBe(true);
     expect(grafico.itens?.map((i) => i.valor)).toEqual([300.5, 174.6, 61.6]);
   });
+
+  it("prefere investimento_pago_por_habitante quando publicado", () => {
+    const dados = [
+      observacao("investimento_pago_por_habitante", IBGE_PARAUAPEBAS, 2024, 1320, { unidade: "BRL nominal por habitante" }),
+      observacao("investimento_pago_por_habitante", IBGE_CANAA, 2024, 2050, { unidade: "BRL nominal por habitante" }),
+    ];
+    const grafico = graficoEconomico("investimento_pago", dados);
+    expect(grafico.real).toBe(true);
+    expect(grafico.indicadorApi).toBe("investimento_pago_por_habitante");
+    expect(grafico.itens?.map((i) => i.valor)).toEqual([1320, 2050]);
+  });
+
+  it("lê PIB per capita oficial e da RI em R$ mil por habitante sem conectar lacunas", () => {
+    const dados = [
+      observacao("pib_per_capita", IBGE_PARAUAPEBAS, 2021, 227400),
+      observacao("pib_per_capita", IBGE_CANAA, 2021, 894800),
+      observacao("pib_per_capita", IBGE_PARAUAPEBAS, 2023, 98646.44),
+      observacao("pib_per_capita", IBGE_CANAA, 2023, 215643.17),
+      observacao("pib_per_capita_ri", null, 2023, 48600, { nivel_territorial: "RI" }),
+    ];
+    const grafico = graficoEconomico("pib_per_capita", dados);
+    expect(grafico.real).toBe(true);
+    expect(grafico.rotulos).toEqual(["2021", "2022", "2023"]);
+    expect(grafico.series?.map((s) => s.nome)).toEqual(["Parauapebas", "Canaã dos Carajás", "RI Carajás"]);
+    expect(grafico.series?.[1].valores).toEqual([894.8, null, expect.closeTo(215.64317, 5)]);
+    expect(grafico.series?.[2].valores).toEqual([null, null, 48.6]);
+  });
+
+  it("lê valor adicionado por setor e impostos próprios", () => {
+    const setores = [
+      ["industria", 70],
+      ["servicos", 18],
+      ["administracao_publica", 8],
+      ["agropecuaria", 4],
+    ] as const;
+    const dadosVab = [IBGE_PARAUAPEBAS, IBGE_CANAA].flatMap((id) =>
+      setores.map(([cat, val]) => observacao("percentual_setor_no_vab", id, 2021, val, { categoria: cat })),
+    );
+    const vab = graficoEconomico("percentual_setor_no_vab", dadosVab);
+    expect(vab.real).toBe(true);
+    expect(vab.titulo).toContain("2021");
+    expect(vab.linhas?.map((l) => l.partes)).toEqual([
+      [70, 18, 8, 4],
+      [70, 18, 8, 4],
+    ]);
+
+    const dadosImp = [
+      observacao("percentual_impostos_no_pib", IBGE_PARAUAPEBAS, 2023, 2.8),
+      observacao("percentual_impostos_na_receita_corrente", IBGE_PARAUAPEBAS, 2023, 14),
+      observacao("percentual_impostos_no_pib", IBGE_CANAA, 2023, 1.5),
+      observacao("percentual_impostos_na_receita_corrente", IBGE_CANAA, 2023, 12),
+    ];
+    const imp = graficoEconomico("impostos_proprios", dadosImp);
+    expect(imp.real).toBe(true);
+    expect(imp.series?.map((s) => s.valores)).toEqual([
+      [2.8, 14],
+      [1.5, 12],
+    ]);
+  });
+
+  it("lê despesa per capita por função em linhas e barras horizontais e população censitária separada", () => {
+    const baseDesp: DadosDimensao = {
+      SER: [],
+      secoes: [
+        {
+          id: "educacao",
+          titulo: "Educação",
+          graficos: [
+            { tipo: "linhas", largo: false, dados: { indicadorAlvo: "despesa_pc_12", titulo: "Educação, 2013–2024", fonte: "P" } },
+            { tipo: "barrasH", largo: false, dados: { indicadorAlvo: "despesa_pc_04", titulo: "Administração, 2024", fonte: "P" } },
+          ],
+        },
+      ],
+    };
+    const respDesp: RespostaDimensao = {
+      filtros: {},
+      versao_dados: "v1",
+      notas: [],
+      status: [],
+      metadados: {},
+      lacunas: [],
+      dados: [
+        observacao("despesa_funcao_liquidada_por_habitante", IBGE_PARAUAPEBAS, 2023, 2100, { categoria: "12" }),
+        observacao("despesa_funcao_liquidada_por_habitante", IBGE_CANAA, 2023, 4453, { categoria: "12" }),
+        observacao("despesa_funcao_liquidada_por_habitante", IBGE_PARAUAPEBAS, 2024, 690, { categoria: "04" }),
+        observacao("despesa_funcao_liquidada_por_habitante", IBGE_CANAA, 2024, 940, { categoria: "04" }),
+      ],
+    };
+    const resSocial = aplicarDadosDaApi("social", baseDesp, respDesp);
+    expect(resSocial.secoes[0].graficos[0].dados.real).toBe(true);
+    expect(resSocial.secoes[0].graficos[0].dados.series?.[1].valores).toEqual([4453]);
+    expect(resSocial.secoes[0].graficos[1].dados.real).toBe(true);
+    expect(resSocial.secoes[0].graficos[1].dados.itens?.map((i) => i.valor)).toEqual([690, 940]);
+
+    const basePop: DadosDimensao = {
+      SER: [],
+      secoes: [
+        {
+          id: "pop",
+          titulo: "Pop",
+          graficos: [{ tipo: "linhas", largo: false, dados: { indicadorAlvo: "populacao_estimada", titulo: "Pop", fonte: "P" } }],
+        },
+      ],
+    };
+    const respPop: RespostaDimensao = {
+      filtros: {},
+      versao_dados: "v1",
+      notas: [],
+      status: [],
+      metadados: {},
+      lacunas: [],
+      dados: [
+        observacao("populacao_estimada", IBGE_PARAUAPEBAS, 2021, 218000),
+        observacao("populacao_censitaria", IBGE_PARAUAPEBAS, 2022, 267836),
+      ],
+    };
+    const pop = aplicarDadosDaApi("social", basePop, respPop).secoes[0].graficos[0].dados;
+    expect(pop.real).toBe(true);
+    expect(pop.rotulos).toEqual(["2021", "2022"]);
+    expect(pop.series?.map((s) => s.nome)).toContain("Parauapebas (Censo)");
+  });
 });
