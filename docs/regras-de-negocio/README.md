@@ -96,4 +96,4 @@ Não há código, pseudocódigo, rotas HTTP, nomes de funções, escolha de bibl
 | [glossario.md](glossario.md) | | Termos e siglas | |
 | [pendencias.md](pendencias.md) | | Tudo o que está EM ABERTO, as divergências entre fontes, as regras PROPOSTAS aguardando confirmação e os conflitos com o [Product Backlog](../produto/backlog.md) | |
 
-Total: 177 regras, sendo 152 DECIDIDAS, 15 PROPOSTAS, 0 EM ABERTO e 10 OBSOLETAS.
+Total: 177 regras, sendo 153 DECIDIDAS, 14 PROPOSTAS, 0 EM ABERTO e 10 OBSOLETAS.

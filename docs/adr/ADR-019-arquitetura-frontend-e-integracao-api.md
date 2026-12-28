@@ -67,7 +67,7 @@ Fica fixado:
   - Em desenvolvimento (`npm run dev`), o proxy do Vite encaminha `/api` e `/saude` para `http://127.0.0.1:8000` (backend FastAPI local).
   - Em produção, o endereço da API é configurado via variável de ambiente `VITE_API_URL`.
   - Os gráficos, filtros, exportações e o Assistente operam sobre um formato interno padronizado (`{ anos, series, titulo, fonte, real }`). A substituição dos dados do protótipo pelos dados reais da API (`/api/v1/dimensoes/{dimensao}`) ocorre de forma **híbrida e incremental por indicador**: indicadores já homologados no backend sobrescrevem a série correspondente com `real: true`, enquanto os demais mantêm o *fallback* do protótipo sem interromper a navegação.
-- **Assistente de IA:** permanece operando no cliente com o motor do protótipo até que a Decisão 9 (escopo, contrato e hospedagem do assistente de IA) seja definida.
+- **Assistente de IA:** permanece operando no cliente com o motor do protótipo até que a Decisão 9 (escopo, contrato e hospedagem do assistente de IA) seja definida. **Nota de 26/12/2026:** o motor calcula variações e fatias no navegador, o que a RN-ENT-01 não permite mais; os números passam a vir da API.
 
 Motivo: mantém fidelidade visual total ao protótipo validado pela coordenação, desacopla o front-end da camada de dados para permitir integração gradual indicador por indicador e gera artefatos estáticos (`dist/`) compatíveis com qualquer decisão futura de hospedagem.
 

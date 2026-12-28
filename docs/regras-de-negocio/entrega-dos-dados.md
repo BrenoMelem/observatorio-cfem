@@ -6,10 +6,12 @@ As fontes divergiam sobre a forma da entrega: DECISÕES e PLANO descrevem uma ca
 
 ### RN-ENT-01: Camada tratada entre as fontes e o consumo
 - **Status:** DECIDIDA
-- **Regra:** O front-end, as exportações e o assistente de IA devem consumir apenas a camada publicada de dados tratados e nunca devem chamar a fonte externa diretamente.
-- **Motivo:** Uma fonte fora do ar não quebra o consumidor, trocar a origem de um indicador não afeta o gráfico, e cache, credenciais, versionamento e falhas ficam centralizados.
-- **Exemplo:** O gráfico de população lê a camada publicada e não a API do IBGE; o gráfico de CFEM não lê os CSVs nacionais da ANM.
-- **Fonte:** DECISÕES §Arquitetura e padrões de dados; VAL-15/10 §Resposta ao orientador (item 3); PLANO §Arquitetura e fluxo geral; CONSUMO §Contrato de dados para o front-end.
+- **Regra:** O front-end, as exportações e o assistente de IA devem consumir apenas a camada publicada de dados tratados e nunca devem chamar a fonte externa diretamente. Nenhum dos três calcula: toda soma, média, percentual, índice, variação ou comparação sai pronta da camada publicada (decisão de 26/12/2026).
+  - **O que o consumidor pode fazer:** só apresentar. Pode arredondar para exibir, mostrar o valor em mil, milhões ou bilhões, ordenar, filtrar ou esconder séries e desenhar.
+  - **Conta que ainda não existe:** o número não aparece, ou aparece rotulado como protótipo (RN-ENT-11), até a camada publicada entregá-lo. O consumidor não o calcula no lugar dela.
+- **Motivo:** O mesmo número sai igual no gráfico, no CSV e na resposta do assistente, com um só método e uma só marca de validação. Uma fonte fora do ar não quebra o consumidor, trocar a origem de um indicador não afeta o gráfico, e cache, credenciais, versionamento e falhas ficam centralizados.
+- **Exemplo:** O gráfico de população lê a camada publicada e não a API do IBGE; o gráfico de CFEM não lê os CSVs nacionais da ANM. O peso da CFEM na receita corrente vem pronto, em percentual; o gráfico não divide uma série pela outra.
+- **Fonte:** DECISÃO-MANTENEDOR de 26/12/2026 (o consumidor não calcula); DECISÕES §Arquitetura e padrões de dados; VAL-15/10 §Resposta ao orientador (item 3); PLANO §Arquitetura e fluxo geral; CONSUMO §Contrato de dados para o front-end.
 - **Relacionadas:** RN-ENT-02, RN-ENT-06, RN-VPU-03, RN-VPU-10
 - **Evidência:** leitura do front-end do PR #70 em 04/12/2026; ver as notas de evidência no fim do arquivo.
 
@@ -58,11 +60,11 @@ As fontes divergiam sobre a forma da entrega: DECISÕES e PLANO descrevem uma ca
 - **Relacionadas:** RN-ENT-01, RN-VPU-10
 
 ### RN-ENT-07: O assistente responde só com a camada publicada
-- **Status:** PROPOSTA
-- **Regra:** O assistente de IA deve responder apenas com dados da camada publicada, sempre com fonte, período e limitações, e quando não houver observação validada compatível deve dizer que não há dado validado e explicar a lacuna.
+- **Status:** DECIDIDA
+- **Regra:** O assistente de IA deve responder apenas com dados da camada publicada, sempre com fonte, período e limitações, e quando não houver observação validada compatível deve dizer que não há dado validado e explicar a lacuna. O assistente não calcula: todo número da resposta vem pronto da camada publicada (RN-ENT-01), inclusive variações, participações e comparações.
 - **Motivo:** Evita resposta inventada e mantém a mesma garantia de procedência do restante do observatório.
 - **Exemplo:** Perguntado sobre o total anual de distribuição da CFEM de 2025, o assistente deve informar que o total publicado está incompleto, sem julho de 2025 (RN-CFE-08), e não apresentá-lo como total do ano.
-- **Fonte:** CONSUMO §Contrato de dados para o front-end. VAL-15/10 §Resposta ao orientador (item 2) lista como critério de avaliação a "recusa de inventar número ausente", sem fixar a regra.
+- **Fonte:** DECISÃO-MANTENEDOR de 26/12/2026; CONSUMO §Contrato de dados para o front-end. VAL-15/10 §Resposta ao orientador (item 2) lista como critério de avaliação a "recusa de inventar número ausente", sem fixar a regra.
 - **Relacionadas:** RN-ENT-01, RN-ENT-08, RN-CFE-05, RN-MOD-08
 
 ### RN-ENT-08: Critérios de avaliação do assistente
@@ -76,7 +78,7 @@ As fontes divergiam sobre a forma da entrega: DECISÕES e PLANO descrevem uma ca
 
 ### RN-ENT-09: Primeiros dados entregues para os painéis
 - **Status:** DECIDIDA
-- **Regra:** Os primeiros dados que a API entrega para os painéis devem ser a CFEM arrecadada e a CFEM recebida, homologadas e como séries separadas. A população entra no início só como denominador dos indicadores per capita (RN-IND-09, RN-IND-12); a série própria de população vem com a dimensão social. Como e em que ordem o front-end monta os gráficos fica com a equipe do front-end.
+- **Regra:** Os primeiros dados que a API entrega para os painéis devem ser a CFEM arrecadada e a CFEM recebida, homologadas e como séries separadas. A população entra no início só como denominador dos indicadores per capita (RN-IND-09, RN-IND-12); a série própria de população vem com a dimensão social. Como e em que ordem o front-end monta os gráficos fica com a equipe do front-end; as contas, não (RN-ENT-01).
 - **Motivo:** A dimensão econômica é a primeira (RN-ENT-12), a CFEM é o centro do projeto, e arrecadação e distribuição são medidas distintas.
 - **Exemplo:** Séries separadas de CFEM arrecadada e de CFEM recebida de Canaã dos Carajás e Parauapebas, só com dado homologado (RN-VPU-10).
 - **Exceções:** Contraria a recomendação do VAL-15/10 e BLOCOS §Bloco 1, que punham a população entre os primeiros (decisão de 19/11/2026). A primeira versão inclui as quatro dimensões (RN-ENT-12), então a população entra nela de qualquer forma.

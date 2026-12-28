@@ -49,4 +49,4 @@ laboratório antes do PR. A pasta `scripts/` não entra no runtime do produto.
   das referências oficiais roda todo mês por `atualizar-referencias-anm.yml`, com
   PR para revisão humana (25/11/2026).
 - O pacote de consumo do assistente foi reservado, mas o serviço e a política
-  de seleção precisam de PR separado (RN-ENT-07/08, ainda proposta).
+  de seleção precisam de PR separado (RN-ENT-07 e RN-ENT-08; esta ainda proposta).

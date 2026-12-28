@@ -263,7 +263,7 @@ Pela RN-ENT-12, cada dimensão terá um explorador só com as suas funções (F2
 
 ### Contas que a API não entrega
 
-O portal já faz algumas destas contas em `src/Utils/integracaoApi.ts`. F28 pede que as páginas da CFEM não tenham cálculo próprio. **Está em aberto** se estas contas vão para a API ou ficam no front-end; enquanto isso, só calcule quando todas as partes existirem, e leve ao resultado a pior marca delas.
+O portal já faz algumas destas contas em `src/Utils/integracaoApi.ts`. F28 pede que as páginas da CFEM não tenham cálculo próprio. Em 26/12/2026 o mantenedor decidiu que toda conta sai pronta da API (RN-ENT-01): o front-end só arredonda, ordena, filtra e desenha. Até a API entregar uma conta desta lista, não a acrescente ao portal.
 
 | Conta | Onde aparece |
 | --- | --- |
