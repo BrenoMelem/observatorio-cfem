@@ -1,7 +1,8 @@
 # Pipeline da CFEM: da coleta à API
 
 Como rodar a fatia da arrecadação da CFEM de ponta a ponta: o arquivo bruto da ANM entra, a API
-entrega as observações validadas. O padrão que cada fonte segue está em
+entrega as observações validadas e a estimativa pela lei derivada delas (ver
+[Estimativa pela lei](#estimativa-pela-lei-rn-cfe-25-e-rn-cfe-26)). O padrão que cada fonte segue está em
 [padrao-de-pipeline-de-fonte.md](padrao-de-pipeline-de-fonte.md); o que cada execução encontrou fica
 em [registros/](../registros/). Este guia não traz resultados datados. A CFEM recebida (distribuição da ANM) é
 outra fonte, com guia próprio: [pipeline-cfem-recebida.md](pipeline-cfem-recebida.md).
@@ -190,6 +191,44 @@ registros por mês dos anos anteriores, exceção de 08/11/2026 da RN-CFE-06), o
 - meses posteriores ao último mês com registro ainda não aconteceram e não contam como ausentes.
 
 A demo desenha os meses provisórios com linha pontilhada.
+
+## Estimativa pela lei (RN-CFE-25 e RN-CFE-26)
+
+A mesma coleta publica, no mesmo pacote parcial (`fonte-cfem-*`), dois indicadores derivados da arrecadação
+aprovada, sem workflow nem fonte própria: a estimativa usa o arquivo nacional que a coleta já lê e só existe
+sobre a arrecadação aprovada.
+
+| Indicador | Repartição | Rótulo |
+| --- | --- | --- |
+| `cfem_estimada` (série padrão) | a lei vigente no ano: até 2017 (o ano inteiro, exceção 1 de RN-CFE-25), 65% município, 23% estado e 12% União (DNPM 9,8, FNDCT 2, Ibama 0,2 pontos); desde 2018, 60% município, 15% estado, 15% afetados e 10% União (ANM 7, FNDCT 1, CETEM 1,8, Ibama 0,2) | estimativa pela lei, calculada pelo observatório a partir da CFEM arrecadada |
+| `cfem_estimada_regra_atual` | a de 2018 em todos os anos | simulação: a regra atual (Lei 13.540/2017) aplicada também aos anos anteriores a 2018 |
+
+- **Recorte:** por município da RI e mês, para cada mês publicado da CFEM arrecadada, com o mesmo estado de
+  validação (provisório no ano aberto). Por ano, o Pará (`nivel_territorial` = `estado`, `territorio_id` 15) e o
+  Brasil (`pais`, `territorio_id` 1), a partir da soma do arquivo nacional, só em ano fechado (sem mês ausente no
+  arquivo e fora do ano aberto).
+- **Categorias:** `municipio`, `estado`, `afetados` (desde 2018; na simulação, em todos os anos) e `uniao`, e as
+  parcelas da União (`uniao.anm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama` desde 2018; `uniao.dnpm`,
+  `uniao.fndct`, `uniao.ibama` até 2017). O campo `fonte` cita a lei do ano; a categoria `afetados` leva no
+  `aviso` a ressalva da exceção 2 de RN-CFE-25.
+- **Arredondamento:** cada parcela é a base vezes o percentual em decimal exato, arredondada ao centavo, metade
+  para cima (RN-CFE-11), uma a uma e sem ajuste. A soma dos destinos pode diferir da base, e a das parcelas da
+  União da cota da União, em até 2 centavos; o relatório conta esses meses. Parcela menor que meio centavo sai
+  como zero, com aviso.
+- **Conferência da base dos totais (RN-CFE-12, RN-VPU-07):** a soma do Brasil é comparada com o rodapé da tabela
+  da ANM por estado (`data/referencia-cfem-nacional-anm.json`) em modo trava: ano sem referência ou com diferença
+  acima de 1% fica fora, com o motivo no relatório. A soma do Pará é comparada com a linha do Pará da mesma
+  tabela, lida da captura `data/evidencias-anm/anm-brasil-AAAA.html.gz` (a mesma do total nacional, com o SHA-256
+  já conferido), em modo informativo: tudo é publicado, com `conferencia` = `conferido`, `divergente` ou
+  `sem referência`. Não há arquivo de referência novo: a atualização mensal das referências já recaptura essa
+  página.
+- **Relatório:** a seção `cfem_estimada` do relatório de qualidade da CFEM traz as contagens, as diferenças de
+  arredondamento, a conferência de cada total (base, referência, diferença, percentual, documento) e o que ficou
+  fora; a saída da linha de comando traz um resumo em `cfem_estimada`.
+
+A estimativa é análise derivada (RN-IND-05) e nunca se soma à CFEM recebida (`cfem_recebida`), que continua
+sendo a medida do que o ente recebeu. Na API, as duas séries ficam na dimensão econômica; o total anual por
+município só sai com os 12 meses validados, e o filtro de município esconde os totais do Pará e do Brasil.
 
 ## Coleta no GitHub Actions
 

@@ -36,3 +36,22 @@ de Abaetetuba, Canaã dos Carajás e Parauapebas e o rodapé, como vieram. `anm-
 recorte da página `distribuicao_cfem.aspx` capturada no mesmo dia (`tmp/anm-pagina/dist.html`): só a tabela, com
 as linhas dos anos 2026 (em aberto), 2025, 2024 e 2022 e de todos os seus meses. Nos dois recortes, o total de cada
 linha é o da página, que soma os valores sem arredondar: pode diferir da soma das células em meio centavo por mês.
+
+## Estimativa pela lei (23/12/2026)
+
+`arrecadacao-estimada.csv` tem 7 linhas reais do `CFEM_Arrecadacao.csv` da ANM, na edição da Release
+`anm-2026-12-23-1114`, mais o cabeçalho, em latin-1, entre aspas e com vírgula decimal, sem alteração de byte.
+Recortado em 23/12/2026 com `grep` sobre o CSV descompactado para o teste da estimativa pela lei (RN-CFE-25 e
+RN-CFE-26):
+
+- todas as linhas de Eldorado do Carajás (1502954) em dezembro de 2017 (2 linhas, R$ 6.205,41) e em janeiro de
+  2018 (4 linhas, R$ 29.812,18): o último mês da repartição antiga e o primeiro da Lei 13.540/2017;
+- uma linha de Aimorés (MG, 3101102) em janeiro de 2018, fora do Pará, que só entra no total do Brasil.
+
+Os totais do recorte não são os do país nem os do Pará; o teste usa contagens de registros e referências
+municipais e nacionais sintéticas, iguais ao recorte, marcadas como sintéticas.
+
+`anm-extra-brasil-2018.html` é um recorte da página `arrecadacao_cfem_ano.aspx?ano=2018` da ANM Extra, capturada
+em 25/11/2026 (`data/evidencias-anm/anm-brasil-2018.html.gz`): só a tabela, com o cabeçalho, as linhas de MG e
+PA e o rodapé `Total:`, como vieram. A linha do Pará (R$ 1.294.063.533,93) é a referência real da conferência
+informativa do total do Pará.

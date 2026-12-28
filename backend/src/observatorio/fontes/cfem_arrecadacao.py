@@ -1,5 +1,7 @@
 """Fonte ANM: arquiva bruto e produz observações provisórias (RN-CFE-01/04/11).
 
+Também soma o arquivo nacional por UF e ano, base dos totais do Pará da estimativa pela lei (RN-CFE-26).
+
 Não homologa nem publica. A conversão latin-1 → UTF-8 antecede o Polars;
 layout e conversões inválidas falham explicitamente (RN-VPU-04).
 """
@@ -152,8 +154,9 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
             .cast(pl.Decimal(38, 4))
             .alias("dinheiro"),
         )
+        # Uma só passada pelo arquivo: por UF, ano e mês; o nacional e o por UF saem dessa soma.
         nacional = (
-            tabela.group_by("Ano", "Mês")
+            tabela.group_by("UF", "Ano", "Mês")
             .agg(pl.len().alias("registros"), pl.col("dinheiro").sum().alias("total"))
             .collect()
         )
@@ -193,12 +196,16 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
                 )
             )
         totais: dict[str, Decimal] = {}
+        totais_uf: dict[str, Decimal] = {}
         registros_mensais: dict[str, int] = {}
-        for ano, mes, quantidade, total in nacional.iter_rows():
+        for uf, ano, mes, quantidade, total in nacional.iter_rows():
             if not isinstance(total, Decimal):
                 raise TypeError("Total nacional sem tipo decimal")
             totais[str(ano)] = totais.get(str(ano), Decimal(0)) + total
-            registros_mensais[f"{ano}:{mes}"] = int(quantidade)
+            registros_mensais[f"{ano}:{mes}"] = registros_mensais.get(f"{ano}:{mes}", 0) + int(quantidade)
+            if isinstance(uf, str) and uf.strip():
+                chave_uf = f"{uf.strip()}:{ano}"
+                totais_uf[chave_uf] = totais_uf.get(chave_uf, Decimal(0)) + total
         registros_municipais = {
             f"{codigo}:{ano}": int(quantidade)
             for codigo, ano, quantidade in recorte.group_by("CodigoMunicipio", "Ano").len().iter_rows()
@@ -216,6 +223,10 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
             registros_mensais,
             {a: str(v.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)) for a, v in totais.items()},
             {"municipios": list(MUNICIPIOS), "ano_inicio": 2003, "UF": "PA"},
+            totais_por_uf={
+                chave: str(valor.quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
+                for chave, valor in sorted(totais_uf.items())
+            },
         )
     except pl.exceptions.PolarsError as erro:
         raise ValueError("ANM: falha explícita de leitura/conversão tabular") from erro
