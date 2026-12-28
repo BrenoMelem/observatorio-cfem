@@ -361,6 +361,13 @@ def test_ano_e_municipio_sem_autuacao_ficam_ausentes(manifesto: Path) -> None:
     assert vazia.dados == [] and any("ausente e não zero" in n for n in vazia.notas)
 
 
+def test_pacote_sem_autuacoes_nao_diz_que_nao_houve(manifesto: Path) -> None:
+    """RN-MOD-10: sem a fonte no pacote, a nota não afirma que os municípios não têm autuação."""
+    resposta = agregar(Recorte("cfem_autuada", ano_inicio=2015), _pacote(manifesto, _arrecadada()))
+    assert resposta.dados == [] and "ainda não tem autuações" in resposta.notas[-1]
+    assert not any("sem autuação no arquivo da ANM em" in n for n in resposta.notas)
+
+
 def test_zero_e_valor_nulo_na_autuacao(manifesto: Path) -> None:
     """RN-MOD-10, RN-MOD-11: o zero informado tem linha e não divide; o nulo fica fora, e a nota diz quantos."""
     itens = _autuacoes(AUTUADAS)

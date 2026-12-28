@@ -422,6 +422,8 @@ def _notas_das_autuacoes(autuacoes: _CoberturaDasAutuacoes, sem_valor: int, vazi
             "da RI em `cfem_autuada`, podem diferir em centavos (RN-CFE-11)."
         ),
     ]
+    if not autuacoes.do_municipio:
+        return [*notas, "O pacote ainda não tem autuações: isto não diz se houve ou não; ver `status`."]
     if vazia:
         notas.append(
             "Nenhuma soma para esta consulta: sem autuação com valor, ausente e não zero (RN-MOD-10)."
@@ -431,7 +433,7 @@ def _notas_das_autuacoes(autuacoes: _CoberturaDasAutuacoes, sem_valor: int, vazi
             f"Sem autuação no arquivo da ANM, nos municípios da consulta, em: {_faixas(anos)}. Esses anos não têm "
             "linha e não são zero (RN-MOD-10)."
         )
-    if sem := autuacoes.municipios_sem(autuacoes.pedidos):
+    if autuacoes.pedidos and (sem := autuacoes.municipios_sem(autuacoes.pedidos)):
         notas.append(
             f"Municípios da consulta sem autuação no arquivo da ANM em nenhum dos anos: {', '.join(sem)}. Não têm "
             "linha e não são zero (RN-MOD-10)."
