@@ -132,8 +132,8 @@ paths:
               schema:
                 type: string
               example: |
-                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;territorio_id;territorio_nome;metodo;limitacoes
-                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;;;…;…
+                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;territorio_id;territorio_nome;substancia;titular_id;titular_nome;metodo;limitacoes
+                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;;;;;;…;…
         '404':
           description: Dimensão desconhecida.
           content:
@@ -577,6 +577,31 @@ components:
           description: Nome do território nos níveis `estado` e `pais`, por exemplo `Pará`. Nulo nos outros níveis.
           examples:
           - Pará
+        substancia:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Substancia
+          description: Substância agrupada, sem o prefixo `MINÉRIO DE` (RN-CFE-28), na CFEM arrecadada detalhada
+            (RN-MOD-03, exceção de 23/12/2026). Nulo nos outros indicadores.
+          examples:
+          - FERRO
+        titular_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Titular Id
+          description: CNPJ do titular (14 dígitos), CPF já mascarado pela ANM ou `não informado`, na CFEM arrecadada
+            detalhada. Nulo nos outros indicadores.
+          examples:
+          - '33592510000154'
+        titular_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Titular Nome
+          description: 'Titular para exibição: o nome, quando o CNPJ aparece nas autuações da ANM, com o CNPJ formatado;
+            só o CNPJ; ou `Pessoa física` com o CPF mascarado.'
       additionalProperties: false
       type: object
       required:

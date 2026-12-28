@@ -73,10 +73,10 @@ ERROS: dict[int | str, dict[str, object]] = {
 EXEMPLO_CSV = (
     "indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;"
     "estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;"
-    "conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;territorio_id;territorio_nome;metodo;"
-    "limitacoes\n"
+    "conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;territorio_id;territorio_nome;substancia;"
+    "titular_id;titular_nome;metodo;limitacoes\n"
     "cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;"
-    "ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;;;…;…\n"
+    "ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;;;;;;…;…\n"
 )
 
 
@@ -210,6 +210,9 @@ def dimensao_csv(
         "conta_contabil",
         "territorio_id",
         "territorio_nome",
+        "substancia",
+        "titular_id",
+        "titular_nome",
         "metodo",
         "limitacoes",
     ]

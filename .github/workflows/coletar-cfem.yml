@@ -83,7 +83,8 @@ jobs:
           ANTERIOR: ${{ steps.edicao.outputs.anterior }}
         run: |
           mkdir -p "$RUNNER_TEMP/anm" "$OBS_PUBLICADO_DIR"
-          gh release download "$ANM" --pattern arrecadacao.csv.gz --dir "$RUNNER_TEMP/anm"
+          # As autuações dão só o nome dos titulares da arrecadação detalhada (D4 de 23/12/2026).
+          gh release download "$ANM" --pattern arrecadacao.csv.gz --pattern autuacao.csv.gz --dir "$RUNNER_TEMP/anm"
           # O pacote anterior entra na pasta publicada: a publicação confere que a série não encolheu (RN-VPU-02).
           if [ -n "$ANTERIOR" ]; then
             gh release download "$ANTERIOR" --pattern publicado.tar.gz --dir "$RUNNER_TEMP"
@@ -101,6 +102,7 @@ jobs:
           uv run --project backend --no-dev python -m observatorio.coleta cfem \
             --arquivo "$RUNNER_TEMP/anm/arrecadacao.csv.gz" \
             --origem "https://github.com/$GITHUB_REPOSITORY/releases/download/$ANM/arrecadacao.csv.gz" \
+            --autuacao "$RUNNER_TEMP/anm/autuacao.csv.gz" \
             --referencias data/referencia-cfem-mensal-anm.json \
             --referencias-nacionais data/referencia-cfem-nacional-anm.json \
             --evidencias data/evidencias-anm > "$RUNNER_TEMP/resumo.json"

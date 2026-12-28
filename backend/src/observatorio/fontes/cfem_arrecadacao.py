@@ -2,6 +2,8 @@
 
 Também soma o arquivo nacional por UF e ano, base dos totais do Pará da estimativa pela lei (RN-CFE-26).
 
+Abre cada município e mês da RI por substância agrupada (RN-CFE-28) e titular (D4 de 23/12/2026).
+
 Não homologa nem publica. A conversão latin-1 → UTF-8 antecede o Polars;
 layout e conversões inválidas falham explicitamente (RN-VPU-04).
 """
@@ -92,6 +94,52 @@ def descompactar(arquivo: Path, pasta: Path) -> Path:
             temporario.unlink(missing_ok=True)
             raise ValueError("ANM: arquivo compactado ilegível") from erro
     return temporario
+
+
+def _detalhar(recorte: pl.DataFrame, sha256: str, agora: str) -> tuple[Observacao, ...]:
+    """RN-CFE-28, RN-CFE-11: soma por município, mês, substância sem "MINÉRIO DE" e CPF/CNPJ, como a ANM os publica.
+
+    O nome do titular entra na validação, que tem o arquivo de autuações.
+    """
+    grupos = (
+        recorte.with_columns(
+            pl.col("Substância")
+            .fill_null("")
+            .str.strip_chars()
+            .str.replace(r"^MINÉRIO DE\s+", "")
+            .replace("", "NÃO INFORMADA")
+            .alias("substancia"),
+            pl.col("CPF_CNPJ").fill_null("").str.strip_chars().replace("", "não informado").alias("titular"),
+        )
+        .group_by("CodigoMunicipio", "Ano", "Mês", "substancia", "titular")
+        .agg(pl.col("dinheiro").sum().alias("valor"))
+        .sort("CodigoMunicipio", "Ano", "Mês", "substancia", "titular")
+    )
+    saida: list[Observacao] = []
+    for codigo, ano, mes, substancia, titular, soma in grupos.iter_rows():
+        valor = soma.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+        saida.append(
+            Observacao(
+                indicador="cfem_arrecadada_detalhada",
+                municipio_id=codigo,
+                municipio_nome=MUNICIPIOS[codigo],
+                nivel_territorial="município",
+                ano=int(ano),
+                mes=int(mes),
+                valor=valor,
+                unidade="BRL nominal",
+                natureza_valor="zero real" if valor == 0 else "informado",
+                estado_validacao="provisório",
+                fonte="ANM, CFEM_Arrecadacao.csv",
+                edicao_fonte=sha256,
+                atualizado_em=agora,
+                versao_tratamento="1.0.0",
+                substancia=substancia,
+                titular_id=titular,
+                titular_nome=titular,
+            )
+        )
+    return tuple(saida)
 
 
 def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
@@ -227,6 +275,7 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
                 chave: str(valor.quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
                 for chave, valor in sorted(totais_uf.items())
             },
+            detalhe=_detalhar(recorte, sha256, agora),
         )
     except pl.exceptions.PolarsError as erro:
         raise ValueError("ANM: falha explícita de leitura/conversão tabular") from erro

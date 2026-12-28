@@ -287,8 +287,12 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
 - **Motivo:** O mantenedor mandou manter o que a `obcefem_api` faz; quem declara só "FERRO" e quem declara "MINÉRIO DE FERRO" é a mesma substância.
 - **Exemplo:** Reproduzido do código da `obcefem_api` (não conferido nos dados): "MINÉRIO DE FERRO" vira "FERRO".
 - **Exceções:** Só o prefixo "MINÉRIO DE" é tratado; outros nomes equivalentes não são agrupados.
-- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026; `obcefem_api`, README §Filtros e `app/leitura.py`.
-- **Relacionadas:** RN-CFE-21
+- **Exceção de 23/12/2026 (DECISÃO-MANTENEDOR, D4 do plano das páginas da CFEM), publicação por substância e titular:**
+  - **Indicador:** `cfem_arrecadada_detalhada`, uma tabela única por município da RI, mês, substância agrupada e titular. É a abertura de `cfem_arrecadada`, e as duas não se somam.
+  - **Conferência:** modo trava (RN-VPU-07). Só sai o município e mês publicado em `cfem_arrecadada` cuja soma do detalhe feche ao centavo com ele, com o mesmo estado de validação.
+  - **Titular:** como na `obcefem_api`. O arquivo de arrecadação não traz o nome; ele vem do arquivo de autuações quando o CNPJ aparece lá, junto do CNPJ formatado. Sem nome, sai só o CNPJ. Pessoa física sai como "Pessoa física" com o CPF já mascarado pela ANM. Aparecer nas autuações não quer dizer que o valor pago seja de autuação.
+- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026 e de 23/12/2026; `obcefem_api`, README §Filtros e `app/leitura.py`.
+- **Relacionadas:** RN-CFE-18, RN-CFE-21, RN-MOD-03, RN-VPU-07
 
 ## Notas de evidência
 

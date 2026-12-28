@@ -39,7 +39,7 @@ As quatro eram "escolhas a revisar" do PR. O mantenedor pediu antes uma compara�
 
 ## O que não foi verificado
 
-- O `actionlint` não estava instalado. A sintaxe foi validada só pela execução no GitHub.
+- **Correção de 24/12/2026:** o `actionlint` 1.7.12 está instalado; rodado nesta data, não apontou erro nos workflows da cadeia.
 - A categoria `afetado` continua sem conferência externa.
 
 ## O que continua pendente

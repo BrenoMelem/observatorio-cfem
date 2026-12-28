@@ -46,6 +46,7 @@ from uuid import uuid4
 
 from observatorio import config
 from observatorio.fontes import (
+    anm_autuacao,
     cfem_recebida,
     pib_ibge,
     pink_sheet,
@@ -59,7 +60,7 @@ from observatorio.fontes.referencia_anm import extrair_estado, ler_captura
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.publicacao.montagem import montar
 from observatorio.publicacao.pacote import publicar
-from observatorio.validacao import cfem_estimada
+from observatorio.validacao import cfem_detalhe, cfem_estimada
 from observatorio.validacao import cfem_recebida as validacao_recebida
 from observatorio.validacao import pib_ibge as validacao_pib
 from observatorio.validacao import pink_sheet as validacao_pink_sheet
@@ -147,7 +148,7 @@ def referencias_estaduais(
     return saida
 
 
-INDICADORES_CFEM = frozenset({"cfem_arrecadada", *cfem_estimada.INDICADORES})
+INDICADORES_CFEM = frozenset({"cfem_arrecadada", cfem_detalhe.INDICADOR, *cfem_estimada.INDICADORES})
 """Os indicadores do pacote parcial da CFEM: a arrecadação e a estimativa pela lei derivada dela (RN-CFE-26)."""
 
 
@@ -158,8 +159,13 @@ def executar(
     referencias_nacionais: Path | None = None,
     evidencias: Path | None = None,
     origem: str | None = None,
+    autuacao: Path | None = None,
 ) -> dict[str, object]:
-    """RN-VPU-06: relatório e pendência local em toda execução, inclusive falha de layout."""
+    """RN-VPU-06: relatório e pendência local em toda execução, inclusive falha de layout.
+
+    `autuacao`: o arquivo de autuações da ANM, só para o nome dos titulares da arrecadação detalhada (D4 de
+    23/12/2026); omitido, os titulares saem só com o CNPJ.
+    """
     configuracao = config.carregar()
     qualidade = configuracao.dados_dir / "qualidade"
     qualidade.mkdir(parents=True, exist_ok=True)
@@ -205,10 +211,13 @@ def executar(
         # RN-CFE-26: a estimativa pela lei sai da arrecadação aprovada, no mesmo pacote parcial.
         estaduais = referencias_estaduais(refs_nacionais, evidencias) if evidencias is not None else []
         resultado = cfem_estimada.acrescentar(resultado, lote, refs_nacionais, estaduais)
+        nomes = {} if autuacao is None else anm_autuacao.nomes_por_cnpj(autuacao)
+        resultado = cfem_detalhe.acrescentar(resultado, lote, nomes)
+        relatorio["sha256_autuacao"] = None if autuacao is None else _sha256_csv(autuacao)
         relatorio.update(resultado.relatorio)
         if resultado.aprovado:
             versao = publicar(
-                resultado,
+                replace(resultado, relatorio={**relatorio, **resultado.relatorio}),
                 configuracao.publicado_dir,
                 configuracao.manifesto,
                 consumo,
@@ -244,7 +253,19 @@ def executar(
         "linhas": relatorio.get("linhas_lidas"),
         "duplicatas": relatorio.get("duplicatas"),
         "cfem_estimada": _resumo_estimada(relatorio.get("cfem_estimada")),
+        "cfem_detalhada": _resumo_detalhada(relatorio.get("cfem_detalhada")),
         "versao_pacote": relatorio.get("versao_pacote"),
+    }
+
+
+def _resumo_detalhada(detalhada: object) -> dict[str, object] | None:
+    """Contagens da arrecadação por substância e titular para a saída da linha de comando."""
+    if not isinstance(detalhada, dict):
+        return None
+    campos = ("observacoes", "municipios_mes_conferidos", "titulares", "cnpjs", "cnpjs_com_nome")
+    fora = detalhada.get("fora_da_publicacao")
+    return {c: detalhada.get(c) for c in campos} | {
+        "fora_da_publicacao": len(fora) if isinstance(fora, list) else None
     }
 
 
@@ -718,6 +739,11 @@ def main() -> int:
         type=Path,
         help="SICONFI: distribuicao.csv.gz da Release anm-*, para as médias de produtores (RN-CFE-24)",
     )
+    parser.add_argument(
+        "--autuacao",
+        type=Path,
+        help="CFEM: autuacao.csv.gz da Release anm-*, só para o nome dos titulares (D4 de 23/12/2026)",
+    )
     args = parser.parse_args()
     if args.fonte == "montar":
         configuracao = config.carregar()
@@ -732,6 +758,8 @@ def main() -> int:
         parser.error("--parcial vale só para montar")
     if args.distribuicao_anm is not None and args.fonte != "siconfi":
         parser.error("--distribuicao-anm vale só para o SICONFI")
+    if args.autuacao is not None and args.fonte != "cfem":
+        parser.error("--autuacao vale só para a CFEM arrecadada")
     if args.cache_brasil is not None and args.fonte not in ("siconfi", "siconfi-brasil"):
         parser.error("--cache-brasil vale só para o SICONFI")
     if args.fonte == "siconfi-brasil":
@@ -783,6 +811,7 @@ def main() -> int:
             args.referencias_nacionais,
             args.evidencias,
             args.origem,
+            args.autuacao,
         )
     print(json.dumps(resumo, ensure_ascii=False))
     return 0 if resumo["situacao"] in ("aprovado", "sem_mudanca") else 1
