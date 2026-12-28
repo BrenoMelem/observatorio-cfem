@@ -100,17 +100,17 @@ describe("ausências nos gráficos de receitas (RN-MOD-10)", () => {
 describe("índice do PIB municipal (RN-MOD-10)", () => {
   it("usa a primeira base comum positiva e mantém lacunas e valores anteriores à base", () => {
     const dados = [
-      observacao("pib_municipal", IBGE_PARAUAPEBAS, 2010, 50),
-      observacao("pib_municipal", IBGE_PARAUAPEBAS, 2011, 100),
-      observacao("pib_municipal", IBGE_CANAA, 2011, 0),
-      observacao("pib_municipal", IBGE_PARAUAPEBAS, 2013, 200),
-      observacao("pib_municipal", IBGE_CANAA, 2013, 20),
-      observacao("pib_municipal", IBGE_PARAUAPEBAS, 2014, 300),
-      observacao("pib_municipal", IBGE_CANAA, 2014, 40),
-      observacao("pib_municipal", IBGE_MARABA, 2015, 10),
+      observacao("pib", IBGE_PARAUAPEBAS, 2010, 50),
+      observacao("pib", IBGE_PARAUAPEBAS, 2011, 100),
+      observacao("pib", IBGE_CANAA, 2011, 0),
+      observacao("pib", IBGE_PARAUAPEBAS, 2013, 200),
+      observacao("pib", IBGE_CANAA, 2013, 20),
+      observacao("pib", IBGE_PARAUAPEBAS, 2014, 300),
+      observacao("pib", IBGE_CANAA, 2014, 40),
+      observacao("pib", IBGE_MARABA, 2015, 10),
     ];
 
-    const grafico = graficoEconomico("pib_municipal", dados);
+    const grafico = graficoEconomico("pib", dados);
 
     expect(grafico.real).toBe(true);
     expect(grafico.rotulos).toEqual(["2010", "2011", "2012", "2013", "2014"]);
@@ -128,12 +128,26 @@ describe("índice do PIB municipal (RN-MOD-10)", () => {
 
   it("mantém o protótipo sem um ano de PIB positivo nos dois municípios", () => {
     const dados = [
-      observacao("pib_municipal", IBGE_PARAUAPEBAS, 2010, 50),
-      observacao("pib_municipal", IBGE_CANAA, 2010, 0),
-      observacao("pib_municipal", IBGE_CANAA, 2011, 20),
+      observacao("pib", IBGE_PARAUAPEBAS, 2010, 50),
+      observacao("pib", IBGE_CANAA, 2010, 0),
+      observacao("pib", IBGE_CANAA, 2011, 20),
     ];
 
-    expect(graficoEconomico("pib_municipal", dados)).toEqual(graficoEconomico("pib_municipal", []));
+    expect(graficoEconomico("pib", dados)).toEqual(graficoEconomico("pib", []));
+  });
+});
+
+describe("totais do Pará e do Brasil no indicador `pib`", () => {
+  it("não mudam os gráficos dos municípios", () => {
+    const municipios = [IBGE_PARAUAPEBAS, IBGE_CANAA].flatMap((id) => [
+      observacao("pib", id, 2010, 50), observacao("pib", id, 2011, 100),
+    ]);
+    const totais = (["estado", "pais"] as const).flatMap((nivel_territorial) => [2009, 2010, 2011, 2012].map((ano) => ({
+      ...observacao("pib", "", ano, 5000), municipio_id: null, municipio_nome: null, nivel_territorial,
+    })));
+    for (const alvo of ["pib", "participacao_pib_ri"]) {
+      expect(graficoEconomico(alvo, [...totais, ...municipios])).toEqual(graficoEconomico(alvo, municipios));
+    }
   });
 });
 
@@ -145,8 +159,8 @@ describe("participação no PIB regional (RN-IND-09, RN-MOD-18)", () => {
     ];
     const valor = (id: string) => id === IBGE_PARAUAPEBAS ? 20 : id === IBGE_CANAA ? 10 : 7;
     const dados = [
-      ...ids.map((id) => observacao("pib_municipal", id, 2010, valor(id))),
-      ...ids.slice(1).map((id) => observacao("pib_municipal", id, 2011, valor(id))),
+      ...ids.map((id) => observacao("pib", id, 2010, valor(id))),
+      ...ids.slice(1).map((id) => observacao("pib", id, 2011, valor(id))),
     ];
     const grafico = graficoEconomico("participacao_pib_ri", dados);
     expect(grafico.real).toBe(true);

@@ -252,7 +252,8 @@ class LotePib:
 
     Sem referência externa (exceção de RN-VPU-07 de 27/11/2026): `periodos` traz a data de modificação de
     cada ano no SIDRA, que mostra se há edição nova (RN-TMP-02). O PIB em mil reais da base 2010–2023 é
-    usado apenas na conferência com o SIDRA, por município e ano.
+    usado apenas na conferência com o SIDRA, por ano e município; as chaves `15` e `1` são as somas de todos os
+    municípios do Pará e do Brasil. `atividades` são as três de maior valor adicionado, da mesma base.
     """
 
     observacoes: tuple[Observacao, ...]
@@ -263,6 +264,7 @@ class LotePib:
     origem: str
     filtros: dict[str, object]
     pib_per_capita: tuple[Observacao, ...]
+    atividades: tuple[Observacao, ...]
     pib_base_ibge: dict[tuple[str, int], Decimal]
     origem_per_capita: str
     sha256_per_capita: str

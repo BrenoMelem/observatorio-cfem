@@ -15,7 +15,7 @@ Cada fonte do produto é coletada pela linha de comando `observatorio.coleta` nu
 | Autuações da CFEM (ANM, `cfem_autuacao`, `cfem_autuada` e `cfem_autuada_media`, RN-CFE-13), sem referência externa, chamada pelo arquivamento quando a autuação muda | `coletar-cfem-autuacoes.yml` | [pipeline-cfem-autuacoes.md](docs/guias/pipeline-cfem-autuacoes.md) |
 | SICONFI: despesa por função, CFEM declarada (RN-CFE-24), receita corrente, cota-parte do ICMS e investimento (RN-ENT-12); médias do Brasil em `coletar-siconfi-brasil.yml` | `coletar-siconfi.yml` | [pipeline-siconfi.md](docs/guias/pipeline-siconfi.md) |
 | Preços de ferro e cobre (Pink Sheet do World Bank) | `coletar-pinksheet.yml` | [pipeline-pinksheet.md](docs/guias/pipeline-pinksheet.md) |
-| PIB municipal (IBGE, SIDRA 5938) | `coletar-pib.yml` | [pipeline-pib.md](docs/guias/pipeline-pib.md) |
+| PIB dos municípios, do Pará e do Brasil (`pib`), participação da RI (`participacao_pib_para` e `participacao_pib_brasil`, RN-IND-09), VAB, PIB per capita e atividades de maior VAB (`atividade_principal_vab`, RN-FNT-02) (IBGE, SIDRA 5938 e base TXT) | `coletar-pib.yml` | [pipeline-pib.md](docs/guias/pipeline-pib.md) |
 
 O idioma do projeto é o português do Brasil. Use datas absolutas (por exemplo, 30/10/2026), nunca "ontem" ou "semana passada".
 

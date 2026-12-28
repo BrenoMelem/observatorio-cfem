@@ -12,7 +12,7 @@ import polars as pl
 
 from observatorio.modelo.lote import Resultado
 from observatorio.modelo.observacao import Observacao
-from observatorio.modelo.pacote import ArquivoIndicador, DescricaoPacote, calcular_versao
+from observatorio.modelo.pacote import RENOMEADOS, ArquivoIndicador, DescricaoPacote, calcular_versao
 
 
 def publicar(
@@ -25,6 +25,7 @@ def publicar(
     retificados: frozenset[tuple[str, int]] = frozenset(),
     indicadores_da_fonte: frozenset[str] = frozenset(),
     podem_encolher: frozenset[str] = frozenset(),
+    categoria_revisavel: frozenset[str] = frozenset(),
 ) -> str:
     """RN-VPU-03: monta tudo antes de trocar pacote.json; falha conserva a versão anterior.
 
@@ -33,7 +34,9 @@ def publicar(
     resultado conta como série vazia. `retificados` são os pares (município, ano) cuja entrega mudou na
     fonte (RN-TMP-04): neles uma linha já publicada pode sair; fora deles, a série homologada não pode
     encolher (RN-VPU-02). `podem_encolher` são os indicadores isentos dessa checagem: as autuações, que saem do
-    arquivo quando a ANM as cancela (RN-CFE-15).
+    arquivo quando a ANM as cancela (RN-CFE-15). `categoria_revisavel` são aqueles em que a fonte pode trocar a
+    categoria de um ponto numa edição nova (as atividades de maior valor adicionado, RN-FNT-02): neles o município e
+    ano não pode sumir, mas a categoria pode mudar.
     """
     if not resultado.aprovado or not resultado.observacoes or resultado.erros:
         raise ValueError("Lote reprovado ou vazio: publicação preservada")
@@ -53,10 +56,43 @@ def publicar(
     try:
         substituidos = indicadores_da_fonte | {o.indicador for o in resultado.observacoes}
         return _montar(
-            resultado, pasta, manifesto, consumo, qualidade, retificados, substituidos, podem_encolher
+            resultado,
+            pasta,
+            manifesto,
+            consumo,
+            qualidade,
+            retificados,
+            substituidos,
+            podem_encolher,
+            categoria_revisavel,
         )
     finally:
         trava.unlink(missing_ok=True)
+
+
+def atualizar_nomes(arquivos: dict[str, bytes], indicadores: dict[str, ArquivoIndicador]) -> None:
+    """RN-FNT-02 (15/12/2026): passa ao nome atual os indicadores de um pacote parcial anterior à troca de nome.
+
+    Assim os dois nomes nunca convivem, a série antiga continua protegida contra encolher (RN-VPU-02) e a montagem
+    segue servindo o dado enquanto a fonte não publica um parcial novo. Altera os dois dicionários recebidos.
+    """
+    for antigo, atual in RENOMEADOS.items():
+        item = indicadores.pop(antigo, None)
+        if item is None:
+            continue
+        if atual in indicadores:
+            raise ValueError(f"Pacote com {antigo} e {atual}, o mesmo indicador com dois nomes")
+        tabela = pl.read_parquet(io.BytesIO(arquivos.pop(item.arquivo)))
+        buffer = io.BytesIO()
+        tabela.with_columns(pl.lit(atual).alias("indicador")).write_parquet(buffer, compression="zstd")
+        arquivo = f"{atual}.parquet"
+        arquivos[arquivo] = buffer.getvalue()
+        resumo = hashlib.sha256(arquivos[arquivo]).hexdigest()
+        indicadores[atual] = item.model_copy(update={"arquivo": arquivo, "sha256": resumo})
+        controle = json.loads(arquivos["consumo_assistente.json"])
+        if isinstance(controle, dict) and antigo in controle:
+            controle[atual] = controle.pop(antigo)
+            arquivos["consumo_assistente.json"] = json.dumps(controle, ensure_ascii=False).encode()
 
 
 def _chaves(tabela: pl.DataFrame) -> set[tuple[object, ...]]:
@@ -122,6 +158,7 @@ def _montar(
     retificados: frozenset[tuple[str, int]],
     substituidos: frozenset[str],
     podem_encolher: frozenset[str],
+    categoria_revisavel: frozenset[str],
 ) -> str:
     arquivos: dict[str, bytes] = {}
     indicadores: dict[str, ArquivoIndicador] = {}
@@ -135,6 +172,7 @@ def _montar(
             if hashlib.sha256(conteudo).hexdigest() != resumo:
                 raise ValueError("Pacote anterior corrompido; publicação interrompida")
             arquivos[nome] = conteudo
+        atualizar_nomes(arquivos, indicadores)
         # Não remover uma chave homologada já publicada ao restringir a referência (RN-VPU-02).
         for indicador in sorted(substituidos):
             if f"{indicador}.parquet" not in arquivos:
@@ -165,7 +203,11 @@ def _montar(
                 for o in resultado.observacoes
                 if o.indicador == indicador
             }
-            sumidas = {c for c in _chaves(antigas) if c not in novas and (c[0], c[3]) not in retificados}
+            publicadas = _chaves(antigas)
+            if indicador in categoria_revisavel:  # a categoria é o último campo da chave
+                novas_sem_categoria = {c[:-1] for c in novas}
+                publicadas = {c for c in publicadas if c[:-1] not in novas_sem_categoria}
+            sumidas = {c for c in publicadas if c not in novas and (c[0], c[3]) not in retificados}
             if sumidas and indicador not in podem_encolher:
                 raise ValueError(
                     f"Série homologada de {indicador} encolheu; publicação preservada (RN-VPU-02)"

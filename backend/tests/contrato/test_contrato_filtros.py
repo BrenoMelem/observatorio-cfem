@@ -36,8 +36,8 @@ def test_filtro_de_ano(pasta: Path, cliente: TestClient, rota: str) -> None:
 
 
 def test_filtros_de_indicador_categoria_e_periodicidade(pasta: Path, cliente: TestClient) -> None:
-    dados = _dados(cliente, f"{ECONOMICA}?indicador=cfem_arrecadada&indicador=pib_municipal")
-    assert {o["indicador"] for o in dados} == {"cfem_arrecadada", "pib_municipal"}
+    dados = _dados(cliente, f"{ECONOMICA}?indicador=cfem_arrecadada&indicador=pib")
+    assert {o["indicador"] for o in dados} == {"cfem_arrecadada", "pib"}
     dados = _dados(cliente, f"{ECONOMICA}?categoria=total")
     assert dados and {o["categoria"] for o in dados} == {"total"}
     anual = _dados(cliente, f"{ECONOMICA}?indicador=cfem_arrecadada&periodicidade=anual")
