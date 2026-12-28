@@ -11,6 +11,7 @@ from pathlib import Path
 import polars as pl
 
 from observatorio.modelo.lote import Resultado
+from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.pacote import ArquivoIndicador, DescricaoPacote, calcular_versao
 
 
@@ -217,24 +218,9 @@ def _montar(
     ):
         raise ValueError("Controle de consumo do assistente inválido")
     for indicador in publicados:
-        linhas = [o.model_dump() for o in resultado.observacoes if o.indicador == indicador]
-        esquema = {nome: pl.String for nome in linhas[0]}
-        tabela = pl.DataFrame(
-            linhas,
-            schema_overrides={
-                **esquema,
-                "ano": pl.Int64,
-                "mes": pl.Int64,
-                "valor": pl.Decimal(38, 2),
-                "municipios_na_media": pl.Int64,
-                "mes_referencia": pl.Int64,
-                "ano_publicacao": pl.Int64,
-                "mes_publicacao": pl.Int64,
-            },
+        arquivos[f"{indicador}.parquet"] = escrever_parquet(
+            [o for o in resultado.observacoes if o.indicador == indicador]
         )
-        buffer = io.BytesIO()
-        tabela.write_parquet(buffer, compression="zstd")
-        arquivos[f"{indicador}.parquet"] = buffer.getvalue()
     relatorio = dict(resultado.relatorio)
     if alertas_grupos:
         relatorio["alertas_grupos"] = alertas_grupos
@@ -249,6 +235,28 @@ def _montar(
             atualizado_em=max(o.atualizado_em or "" for o in linhas_indicador),
         )
     return gravar_versao(pasta, arquivos, hashes, indicadores)
+
+
+def escrever_parquet(observacoes: list[Observacao]) -> bytes:
+    """ADR-014: as observações de um indicador no parquet do pacote, com valor em `Decimal(38, 2)` (RN-CFE-11)."""
+    linhas = [o.model_dump() for o in observacoes]
+    esquema = {nome: pl.String for nome in linhas[0]}
+    tabela = pl.DataFrame(
+        linhas,
+        schema_overrides={
+            **esquema,
+            "ano": pl.Int64,
+            "mes": pl.Int64,
+            "valor": pl.Decimal(38, 2),
+            "municipios_na_media": pl.Int64,
+            "mes_referencia": pl.Int64,
+            "ano_publicacao": pl.Int64,
+            "mes_publicacao": pl.Int64,
+        },
+    )
+    buffer = io.BytesIO()
+    tabela.write_parquet(buffer, compression="zstd")
+    return buffer.getvalue()
 
 
 def gravar_versao(

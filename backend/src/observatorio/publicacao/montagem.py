@@ -2,16 +2,21 @@
 
 Cada fonte publica o seu pacote parcial (só os indicadores dela) depois de aprovada na validação; esta
 montagem junta o último parcial de cada fonte, confere os hashes e troca o ponteiro por último. Uma fonte
-não conhece as outras, e nenhuma coleta parte do pacote de outra.
+não conhece as outras, e nenhuma coleta parte do pacote de outra. Os indicadores que cruzam fontes são calculados
+aqui, sobre os parciais aprovados (`derivados.py`).
 """
 
 import hashlib
+import io
 import json
 import re
 from pathlib import Path
 
+import polars as pl
+
 from observatorio.modelo.pacote import ArquivoIndicador, DescricaoPacote
-from observatorio.publicacao.pacote import gravar_versao
+from observatorio.publicacao.derivados import DERIVADORES, Derivador, derivar
+from observatorio.publicacao.pacote import escrever_parquet, gravar_versao
 
 _RELATORIO = re.compile(r"qualidade-[a-z]+(?:-[a-z]+)*\.json")
 
@@ -31,7 +36,42 @@ def _ler_parcial(pasta: Path) -> tuple[DescricaoPacote, dict[str, bytes]]:
     return descricao, arquivos
 
 
-def montar(parciais: list[Path], pasta: Path, manifesto: Path) -> str:
+def _acrescentar_derivados(
+    derivadores: tuple[Derivador, ...],
+    arquivos: dict[str, bytes],
+    indicadores: dict[str, ArquivoIndicador],
+    controle: dict[str, object],
+) -> None:
+    """RN-IND-05: calcula os derivados entre fontes e os junta aos arquivos do pacote, com o relatório."""
+    entradas = {i for d in derivadores for i in d.entradas} & indicadores.keys()
+    # Só as entradas são lidas; as demais ficam como tabelas vazias, para acusar um derivado repetido.
+    tabelas = {
+        i: pl.read_parquet(io.BytesIO(arquivos[item.arquivo])) if i in entradas else pl.DataFrame()
+        for i, item in indicadores.items()
+    }
+    observacoes, relatorio = derivar(tabelas, derivadores)
+    for indicador in sorted({o.indicador for o in observacoes}):
+        linhas = [o for o in observacoes if o.indicador == indicador]
+        arquivo = f"{indicador}.parquet"
+        arquivos[arquivo] = escrever_parquet(linhas)
+        indicadores[indicador] = ArquivoIndicador(
+            arquivo=arquivo,
+            sha256=hashlib.sha256(arquivos[arquivo]).hexdigest(),
+            ano_referencia=max(o.ano for o in linhas),
+            atualizado_em=max(o.atualizado_em or "" for o in linhas),
+        )
+        controle.setdefault(
+            indicador, {"habilitado": True, "motivo": "Calculado sobre indicadores publicados (RN-IND-05)"}
+        )
+    arquivos["qualidade-derivados.json"] = json.dumps(relatorio, ensure_ascii=False, sort_keys=True).encode()
+
+
+def montar(
+    parciais: list[Path],
+    pasta: Path,
+    manifesto: Path,
+    derivadores: tuple[Derivador, ...] = DERIVADORES,
+) -> str:
     """RN-VPU-03: junta os parciais num pacote novo; erro em qualquer um conserva o pacote anterior."""
     if not parciais:
         raise ValueError("Nenhum pacote parcial para montar")
@@ -54,6 +94,8 @@ def montar(parciais: list[Path], pasta: Path, manifesto: Path) -> str:
         if not isinstance(lido, dict):
             raise TypeError("Controle de consumo do assistente inválido")
         controle.update(lido)
+    if derivadores:
+        _acrescentar_derivados(derivadores, arquivos, indicadores, controle)
     definicoes = json.loads(manifesto.read_bytes())
     if not isinstance(definicoes, dict) or any(i not in definicoes for i in indicadores):
         raise ValueError("Manifesto sem algum indicador publicado (RN-MOD-25)")
