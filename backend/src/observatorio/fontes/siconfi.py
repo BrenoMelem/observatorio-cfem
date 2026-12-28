@@ -673,7 +673,7 @@ def coletar(
             "distribuicao_anm": filtro_anm,
             "receitas": (
                 "Anos encerrados: DCA Anexo I-C (receita corrente, bruta e líquida do FUNDEB, cota-parte do ICMS, "
-                "impostos próprios, IPTU, ISSQN e FPM, pelos códigos de cada período) e Anexo I-D (investimento, Despesas Pagas, 4.4.00.00.00); "
+                "impostos próprios, IPTU, ISSQN, FPM, SUS e FUNDEB, pelos códigos de cada período) e Anexo I-D (investimento, Despesas Pagas, 4.4.00.00.00); "
                 "referência informativa: RREO do 6º bimestre, Anexo 3 (total dos últimos 12 meses) e Anexo 1 "
                 "(até o bimestre), ou a MSC de dezembro de 2019 em diante"
             ),

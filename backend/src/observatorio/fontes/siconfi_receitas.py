@@ -29,12 +29,16 @@ Decisões de 26/12/2026 (RN-IND-14): a composição da receita, com a mesma colu
   soma tudo. De 2018 a 2021 não há conta só do FPM (a de cima, 1.7.1.8.01.0.0, tem também o ITR): soma-se a cota
   mensal (1.7.1.8.01.2.0) às cotas de 1% de dezembro (.3.0) e de julho (.4.0) que existirem.
 
+Decisão de 28/12/2026 (RN-IND-14): SUS (União mais Estado) e FUNDEB (fundo mais complementação da União), pelas contas
+de `PARTES_REPASSES`. `conta_contabil` traz só as contas achadas, e o `aviso` diz qual parte faltou. Transferências de
+capital e convênios ficam fora.
+
 Este módulo só extrai os valores e as referências; a marca da conferência é da validação.
 """
 
 import unicodedata
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -53,7 +57,17 @@ INDICADOR_IPTU = "iptu"
 INDICADOR_ISSQN = "issqn"
 INDICADOR_FPM = "cota_parte_fpm"
 COMPOSICAO = (INDICADOR_IMPOSTOS, INDICADOR_IPTU, INDICADOR_ISSQN, INDICADOR_FPM)
-INDICADORES = (INDICADOR_BRUTA, INDICADOR_LIQUIDA, INDICADOR_ICMS, INDICADOR_INVESTIMENTO, *COMPOSICAO)
+INDICADOR_SUS = "transferencias_sus"  # RN-IND-14, 28/12/2026
+INDICADOR_FUNDEB = "transferencias_fundeb"
+REPASSES = (INDICADOR_SUS, INDICADOR_FUNDEB)
+INDICADORES = (
+    INDICADOR_BRUTA,
+    INDICADOR_LIQUIDA,
+    INDICADOR_ICMS,
+    INDICADOR_INVESTIMENTO,
+    *COMPOSICAO,
+    *REPASSES,
+)
 FONTES = {
     INDICADOR_BRUTA: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
     INDICADOR_LIQUIDA: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 1 ou MSC)",
@@ -63,6 +77,8 @@ FONTES = {
     INDICADOR_IPTU: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
     INDICADOR_ISSQN: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
     INDICADOR_FPM: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    INDICADOR_SUS: "SICONFI, DCA Anexo I-C (conferência informativa: MSC)",
+    INDICADOR_FUNDEB: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
 }
 AVISO_TROCA = "mudança na classificação contábil do Tesouro"
 INDICADOR_PERCENTUAL_INVESTIMENTO = "percentual_investimento_na_despesa"  # RN-ENT-12, 06/12/2026
@@ -83,6 +99,8 @@ RREO_IMPOSTOS = ("RREO-Anexo 01", frozenset({"Impostos"}), "ATE O BIMESTRE")
 RREO_IPTU = ("RREO-Anexo 03", frozenset({"IPTULiquidoExcetoTransferenciasEFUNDEB"}), "TOTAL")
 RREO_ISSQN = ("RREO-Anexo 03", frozenset({"ISSLiquidoExcetoTransferenciasEFUNDEB"}), "TOTAL")
 RREO_FPM = ("RREO-Anexo 03", frozenset({"RREO3CotaParteDoFPM", "CotaParteDoFPM"}), "TOTAL")
+RREO_FUNDEB = ("RREO-Anexo 03", frozenset({"RREO3TransferenciasDoFUNDEB", "TransferenciasDoFUNDEB"}), "TOTAL")
+# O SUS não tem linha própria nos Anexos 1 e 3, e a API não traz os Anexos 8 e 12 (testado em 28/12/2026).
 REFERENCIAS_RREO = {
     INDICADOR_BRUTA: RREO_BRUTA,
     INDICADOR_ICMS: RREO_ICMS,
@@ -92,6 +110,7 @@ REFERENCIAS_RREO = {
     INDICADOR_IPTU: RREO_IPTU,
     INDICADOR_ISSQN: RREO_ISSQN,
     INDICADOR_FPM: RREO_FPM,
+    INDICADOR_FUNDEB: RREO_FUNDEB,
 }
 ANEXOS_RREO = ("RREO-Anexo 01", "RREO-Anexo 03")
 
@@ -126,8 +145,55 @@ def codigos_composicao(indicador: str, ano: int) -> tuple[str, ...]:
     }[indicador][periodo]
 
 
+@dataclass(frozen=True)
+class Parte:
+    """RN-IND-14: uma das duas partes do SUS ou do FUNDEB, com as contas da DCA que a formam no período."""
+
+    nome: str
+    contas: tuple[str, ...]
+
+
+SUS_UNIAO, SUS_ESTADO = "transferências da União", "transferências do Estado"
+FUNDO, COMPLEMENTACAO = "transferências do fundo", "complementação da União"
+PARTES_REPASSES: dict[str, tuple[tuple[int, tuple[Parte, ...]], ...]] = {
+    INDICADOR_SUS: (
+        (2017, (Parte(SUS_UNIAO, ("1.7.2.1.33.00.00",)), Parte(SUS_ESTADO, ("1.7.2.2.33.00.00",)))),
+        # Em 2018 a 1.7.1.8.04 é a assistência social (FNAS); só em 2019 passa a ser o bloco de investimentos do SUS.
+        (2018, (Parte(SUS_UNIAO, ("1.7.1.8.03.0.0",)), Parte(SUS_ESTADO, ("1.7.2.8.03.0.0",)))),
+        (
+            2021,
+            (
+                Parte(SUS_UNIAO, ("1.7.1.8.03.0.0", "1.7.1.8.04.0.0")),
+                Parte(SUS_ESTADO, ("1.7.2.8.03.0.0",)),
+            ),
+        ),
+        (9999, (Parte(SUS_UNIAO, ("1.7.1.3.00.0.0",)), Parte(SUS_ESTADO, ("1.7.2.3.00.0.0",)))),
+    ),
+    INDICADOR_FUNDEB: (
+        (2017, (Parte(FUNDO, ("1.7.2.4.01.00.00",)), Parte(COMPLEMENTACAO, ("1.7.2.4.02.00.00",)))),
+        (
+            2018,
+            (Parte(FUNDO, ("1.7.5.8.01.0.0",)),),
+        ),  # sem conta própria, a complementação já vem na do fundo
+        (2021, (Parte(FUNDO, ("1.7.5.8.01.0.0",)), Parte(COMPLEMENTACAO, ("1.7.1.8.09.0.0",)))),
+        (9999, (Parte(FUNDO, ("1.7.5.1.00.0.0",)), Parte(COMPLEMENTACAO, ("1.7.1.5.00.0.0",)))),
+    ),
+}
+"""RN-IND-14 (28/12/2026): até que ano vale → as partes. A primeira conta da primeira parte é a obrigatória."""
+OUTRAS_MULTIGOVERNAMENTAIS = "1.7.5.8.99.0.0"
+"""De 2019 a 2021, onde Marabá lança a complementação do FUNDEB (notas de evidência da RN-IND-14)."""
+
+
+def partes_repasse(indicador: str, ano: int) -> tuple[Parte, ...]:
+    """RN-IND-14: as partes do SUS ou do FUNDEB no ano."""
+    return next(partes for ate, partes in PARTES_REPASSES[indicador] if ano <= ate)
+
+
 def naturezas_msc(indicador: str, ano: int) -> tuple[str, ...]:
-    """RN-IND-14: prefixos da natureza da receita na MSC. Impostos e o FPM desde 2022 são contas de grupo."""
+    """RN-IND-14: prefixos da natureza da receita na MSC. Impostos, o FPM desde 2022, SUS e FUNDEB são grupos."""
+    if indicador in REPASSES:  # os dígitos do grupo: 1.7.1.3.00.0.0 → 1713; 1.7.1.8.03.0.0 → 171803
+        contas = (c for p in partes_repasse(indicador, ano) for c in p.contas)
+        return tuple("".join(c.split(".")[: 4 if ano >= 2022 else 5]) for c in contas)
     if indicador == INDICADOR_IMPOSTOS:
         return ("111",)
     if indicador == INDICADOR_FPM and ano >= 2022:
@@ -144,7 +210,12 @@ def natureza_icms_msc(ano: int) -> str:
 
 
 def codigo_do_ano(indicador: str, ano: int) -> str:
-    """O código da DCA de cada indicador no ano, sem o prefixo do anexo (o que vai no campo `conta_contabil`)."""
+    """O código da DCA de cada indicador no ano, sem o prefixo do anexo (o que vai no campo `conta_contabil`).
+
+    No SUS e no FUNDEB, só a conta obrigatória: as usadas variam por município e vêm de `ValoresDca.contas`.
+    """
+    if indicador in REPASSES:
+        return partes_repasse(indicador, ano)[0].contas[0]
     if indicador in COMPOSICAO:
         return " + ".join(c[2:] for c in codigos_composicao(indicador, ano))
     if indicador == INDICADOR_ICMS:
@@ -195,10 +266,15 @@ def _unico(itens: Iterable[dict[str, Any]], cod_conta: str, colunas: Iterable[st
 
 @dataclass(frozen=True)
 class ValoresDca:
-    """Os valores de um município e ano, e o motivo de cada um que ficou ausente."""
+    """Os valores de um município e ano, e o motivo de cada um que ficou ausente.
+
+    `contas` e `avisos`: as contas usadas e a parte que faltou no SUS e no FUNDEB (RN-IND-14).
+    """
 
     valores: dict[str, Decimal]
     ausentes: dict[str, str]
+    contas: dict[str, str] = field(default_factory=dict)
+    avisos: dict[str, str] = field(default_factory=dict)
 
 
 def _somar_contas(ic: list[dict[str, Any]], codigos: tuple[str, ...]) -> Decimal | str | None:
@@ -211,6 +287,44 @@ def _somar_contas(ic: list[dict[str, Any]], codigos: tuple[str, ...]) -> Decimal
     return sum((a for a in achados if isinstance(a, Decimal)), Decimal(0))
 
 
+@dataclass(frozen=True)
+class Repasse:
+    """O SUS ou o FUNDEB de um município e ano: a soma, as contas usadas e o aviso da parte que faltou."""
+
+    valor: Decimal
+    contas: str
+    aviso: str | None
+
+
+def somar_repasse(ic: list[dict[str, Any]], indicador: str, ano: int) -> Repasse | str:
+    """RN-IND-14 (28/12/2026): soma as partes do SUS ou do FUNDEB; o motivo (texto) quando não há valor.
+
+    Sem a conta obrigatória não há valor (RN-MOD-10). A outra parte pode faltar: o valor sai com aviso. De 2019 a 2021,
+    a complementação sem conta própria é procurada em "Outras Transferências Multigovernamentais".
+    """
+    partes = partes_repasse(indicador, ano)
+    achados: dict[str, Decimal] = {}
+    avisos: list[str] = []
+    for parte in partes:
+        contas = parte.contas
+        valores = {c: _unico(ic, f"RO{c}", COLUNAS_BRUTA) for c in contas}
+        if parte.nome == COMPLEMENTACAO and 2019 <= ano <= 2021 and valores[contas[0]] is None:
+            valores[OUTRAS_MULTIGOVERNAMENTAIS] = _unico(ic, f"RO{OUTRAS_MULTIGOVERNAMENTAIS}", COLUNAS_BRUTA)
+        if repetida := next((v for v in valores.values() if isinstance(v, str)), None):
+            return repetida
+        if parte is partes[0] and valores[contas[0]] is None:
+            return f"sem a linha {contas[0]} na DCA Anexo I-C"
+        da_parte = {c: v for c, v in valores.items() if isinstance(v, Decimal)}
+        if OUTRAS_MULTIGOVERNAMENTAIS in da_parte:
+            avisos.append(
+                f"{parte.nome} lançada em Outras Transferências Multigovernamentais ({OUTRAS_MULTIGOVERNAMENTAIS})"
+            )
+        elif not da_parte:
+            avisos.append(f"sem conta de {parte.nome} na DCA ({contas[0]})")
+        achados |= da_parte
+    return Repasse(sum(achados.values(), Decimal(0)), " + ".join(achados), "; ".join(avisos) or None)
+
+
 def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -> ValoresDca:
     """RN-ENT-12: valores da DCA, Anexos I-C e I-D, pelos códigos do ano; linha ausente é ausência (RN-MOD-10).
 
@@ -219,6 +333,8 @@ def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -
     """
     valores: dict[str, Decimal] = {}
     ausentes: dict[str, str] = {}
+    contas: dict[str, str] = {}
+    avisos: dict[str, str] = {}
 
     def guardar(indicador: str, achado: Decimal | str | None, motivo_ausente: str) -> None:
         if isinstance(achado, Decimal):
@@ -242,6 +358,15 @@ def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -
             _somar_contas(ic, codigos),
             sem_ic or f"sem a linha {codigos[0][2:]} na DCA Anexo I-C",
         )
+    for indicador in REPASSES:
+        repasse = somar_repasse(ic, indicador, ano)
+        if isinstance(repasse, str):
+            ausentes[indicador] = sem_ic or repasse
+            continue
+        valores[indicador] = repasse.valor
+        contas[indicador] = repasse.contas
+        if repasse.aviso:
+            avisos[indicador] = repasse.aviso
     fundeb = _unico(ic, receita, (COLUNA_FUNDEB,))
     if isinstance(bruta, Decimal) and isinstance(fundeb, Decimal):
         valores[INDICADOR_LIQUIDA] = bruta - fundeb
@@ -258,7 +383,7 @@ def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -
         _unico(id_, CODIGO_INVESTIMENTO, (COLUNA_PAGA,)),
         "sem DCA Anexo I-D na API" if not id_ else f"sem a linha {CODIGO_INVESTIMENTO[2:]} na DCA Anexo I-D",
     )
-    return ValoresDca(valores, ausentes)
+    return ValoresDca(valores, ausentes, contas, avisos)
 
 
 def cota_parte_icms(ic: list[dict[str, Any]], ano: int) -> Decimal | str:
@@ -337,7 +462,7 @@ def referencias_msc(itens: list[dict[str, Any]], ano: int) -> dict[str, Decimal]
     Receita bruta: receita realizada (6.2.1.2) nas naturezas de receita corrente (começam por 1); dedução
     do FUNDEB: conta 6.2.1.3.1.01; ICMS: receita realizada na natureza do ICMS do ano; investimento: despesa
     paga (6.2.2.1.3.04) nas naturezas 4.4, sem a modalidade 91. Natureza C soma e D subtrai. Impostos, IPTU,
-    ISSQN e FPM (RN-IND-14): receita realizada nas naturezas do ano.
+    ISSQN, FPM, SUS e FUNDEB (RN-IND-14): receita realizada nas naturezas do ano.
     """
     if ano < PRIMEIRO_ANO_MSC or not itens:
         return {}
@@ -345,7 +470,7 @@ def referencias_msc(itens: list[dict[str, Any]], ano: int) -> dict[str, Decimal]
     tem_bruta = tem_icms = tem_deducao = tem_investimento = False
     natureza_icms = natureza_icms_msc(ano)
     composicao: dict[str, Decimal] = {}
-    naturezas = {i: naturezas_msc(i, ano) for i in COMPOSICAO}
+    naturezas = {i: naturezas_msc(i, ano) for i in (*COMPOSICAO, *REPASSES)}
     for item in itens:
         if str(item["mes_referencia"]) != "12":
             continue
@@ -396,6 +521,7 @@ def converter(
             valor = extraido.valores.get(indicador)
             if valor is None:
                 continue
+            troca = AVISO_TROCA if mudou_o_codigo(indicador, ano) else None
             observacoes.append(
                 Observacao(
                     indicador=indicador,
@@ -412,8 +538,8 @@ def converter(
                     edicao_fonte=edicoes.get((codigo, ano)),
                     atualizado_em=coletado_em,
                     versao_tratamento=VERSAO_TRATAMENTO,
-                    conta_contabil=codigo_do_ano(indicador, ano),
-                    aviso=AVISO_TROCA if mudou_o_codigo(indicador, ano) else None,
+                    conta_contabil=extraido.contas.get(indicador) or codigo_do_ano(indicador, ano),
+                    aviso="; ".join(a for a in (troca, extraido.avisos.get(indicador)) if a) or None,
                 )
             )
     return tuple(observacoes)

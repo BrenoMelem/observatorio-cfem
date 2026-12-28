@@ -27,6 +27,16 @@ ESPERADOS = {
     receitas.INDICADOR_IPTU: (Decimal("93696.16"), "1.1.1.2.50.0.0", "RREO Anexo 3"),
     receitas.INDICADOR_ISSQN: (Decimal("1356921.71"), "1.1.1.4.51.1.0", "RREO Anexo 3"),
     receitas.INDICADOR_FPM: (Decimal("19095798.58"), "1.7.1.1.51.0.0", "RREO Anexo 3"),
+    receitas.INDICADOR_SUS: (
+        Decimal("15059216.63"),
+        "1.7.1.3.00.0.0 + 1.7.2.3.00.0.0",
+        "MSC de dezembro",  # a API não tem linha do SUS no RREO
+    ),
+    receitas.INDICADOR_FUNDEB: (
+        Decimal("36454413.26"),
+        "1.7.5.1.00.0.0 + 1.7.1.5.00.0.0",
+        "RREO Anexo 3",
+    ),
 }
 
 

@@ -117,6 +117,7 @@ def test_setores_do_vab() -> None:
 def _receitas(ano: int, cfem: str = "40", **da_cfem: Any) -> list[Observacao]:
     valores = {"receita_corrente_bruta": "100", "cota_parte_icms": "30", "cota_parte_fpm": "5"}
     valores |= {"impostos_proprios": "15", "iptu": "1", "issqn": "9"}
+    valores |= {"transferencias_sus": "2", "transferencias_fundeb": "3"}
     return [
         obs("receita_cfem_declarada", ano, cfem, **da_cfem),
         *(obs(i, ano, v) for i, v in valores.items()),
@@ -134,9 +135,34 @@ def test_itens_da_receita() -> None:
         "impostos_proprios": 15,
         "iptu": 1,
         "issqn": 9,
-        "demais": 10,
+        "transferencias_sus": 2,
+        "transferencias_fundeb": 3,
+        "demais": 5,
     }
+    assert saida["demais"].categoria_nome == "Demais receitas correntes"
     assert (saida["cfem_declarada"].conferencia, saida["demais"].conferencia) == ("divergente", "divergente")
+
+
+def test_parcial_antigo_sem_sus_e_fundeb() -> None:
+    """RN-IND-14 (28/12/2026), RN-VPU-03: sem os itens novos, a composição sai como antes, e o nome do resto diz isso."""
+    antigos = [o for o in _receitas(2024) if not o.indicador.startswith("transferencias_")]
+    saida = {o.categoria: o for o in rodar(*antigos)["percentual_na_receita_corrente"]}
+    assert not {c for c in saida if c and c.startswith("transferencias_")}
+    assert saida["demais"].valor == 10
+    assert saida["demais"].categoria_nome == "Demais receitas correntes, com SUS e FUNDEB"
+    tabelas = {o.indicador: pl.read_parquet(io.BytesIO(escrever_parquet([o]))) for o in antigos}
+    relatorio = derivados.derivar(tabelas, derivados.CONTAS_PRONTAS)[1]["percentual_na_receita_corrente"]
+    assert isinstance(relatorio, dict)
+    assert relatorio["situacao"] == "calculado"
+    assert relatorio["sem_opcionais"] == ["transferencias_fundeb", "transferencias_sus"]
+
+
+def test_municipio_sem_o_sus_nao_tem_resto() -> None:
+    """RN-MOD-10: com os itens no pacote, o município que não declara um deles fica sem `demais`, e não com ele maior."""
+    sem_sus = [o for o in _receitas(2019) if o.indicador != "transferencias_sus"]
+    saida = rodar(*sem_sus, *_receitas(2020))["percentual_na_receita_corrente"]
+    assert {o.ano for o in saida if o.categoria == "demais"} == {2020}
+    assert {o.ano for o in saida if o.categoria == "transferencias_fundeb"} == {2019, 2020}
 
 
 @pytest.mark.parametrize("campos", [{"cfem": "60"}, {"mes_referencia": 11}])

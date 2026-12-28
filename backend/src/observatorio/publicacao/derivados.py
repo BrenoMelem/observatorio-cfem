@@ -21,12 +21,16 @@ Tabelas = Mapping[str, pl.DataFrame]
 
 @dataclass(frozen=True)
 class Derivador:
-    """Um cálculo entre fontes: o que lê, o que publica e a função que calcula."""
+    """Um cálculo entre fontes: o que lê, o que publica e a função que calcula.
+
+    `opcionais`: entradas que um parcial antigo pode não ter; sem elas, o cálculo roda e o relatório diz quais faltam.
+    """
 
     nome: str
     entradas: frozenset[str]
     saidas: frozenset[str]
     calcular: Callable[[Tabelas], list[Observacao]]
+    opcionais: frozenset[str] = frozenset()
 
 
 POR_HABITANTE = tuple(
@@ -64,6 +68,7 @@ CONTAS_PRONTAS = (
         entradas=frozenset({contas_prontas.RECEITA, *contas_prontas.ITENS_DA_RECEITA}),
         saidas=frozenset({contas_prontas.PERCENTUAL_RECEITA}),
         calcular=contas_prontas.itens_da_receita,
+        opcionais=frozenset(contas_prontas.REPASSES),
     ),
     *(
         Derivador(
@@ -118,7 +123,8 @@ def derivar(
         if faltam := sorted(derivador.entradas - tabelas.keys()):
             relatorio[derivador.nome] = {"situacao": "sem_entrada", "faltam": faltam}
             continue
-        novas = derivador.calcular({nome: tabelas[nome] for nome in derivador.entradas})
+        lidas = derivador.entradas | (derivador.opcionais & tabelas.keys())
+        novas = derivador.calcular({nome: tabelas[nome] for nome in lidas})
         indicadores = {o.indicador for o in novas}
         if fora := sorted(indicadores - derivador.saidas):
             raise ValueError(f"Derivador {derivador.nome} publicou indicadores não declarados: {fora}")
@@ -126,8 +132,11 @@ def derivar(
             raise ValueError(f"Indicador derivado já publicado por outra fonte: {repetidos}")
         publicados |= indicadores
         observacoes.extend(novas)
-        relatorio[derivador.nome] = {
+        item: dict[str, object] = {
             "situacao": "calculado" if novas else "sem_observacao",
             "observacoes": {i: sum(o.indicador == i for o in novas) for i in sorted(derivador.saidas)},
         }
+        if sem := sorted(derivador.opcionais - tabelas.keys()):
+            item["sem_opcionais"] = sem
+        relatorio[derivador.nome] = item
     return observacoes, relatorio
