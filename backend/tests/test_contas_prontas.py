@@ -251,8 +251,8 @@ def test_populacao_de_onze_municipios_nao_serve() -> None:
     assert [(o.valor, o.natureza_valor) for o in saida] == [(None, "ausente")]
 
 
-def test_despesa_por_habitante_da_ri_sem_linha_na_funcao_nao_e_zero() -> None:
-    """RN-MOD-10: quem declarou o ano sem linha na função conta como falta, separado de quem não declarou."""
+def test_despesa_por_habitante_da_ri_com_soma_que_nao_fecha_nao_conta_zero() -> None:
+    """RN-MOD-10: sem a soma das funções igual ao total, a falta de linha é falta, separada de quem não declarou."""
     total = {"categoria": "total", "categoria_nome": "Total"}
     urbanismo = {"categoria": "15", "categoria_nome": "Urbanismo"}
     i = "despesa_funcao_liquidada"
@@ -283,6 +283,38 @@ def test_despesa_por_habitante_da_ri_sem_linha_na_funcao_nao_e_zero() -> None:
         f"Faltam 2, sem valor publicado no ano: {ultimo}; "
         f"com declaração, mas sem linha nesta categoria: {penultimo}."
     )
+
+
+def test_funcao_sem_linha_conta_como_zero_se_a_soma_fecha() -> None:
+    """RN-MOD-10 (exceção de 28/12/2026): zero só na função e com a soma fechando; o município fica como está."""
+    i = "despesa_funcao_liquidada"
+    total, saude, saneamento, subfuncao = (
+        {"categoria": c, "categoria_nome": n}
+        for c, n in (("total", "Total"), ("10", "Saúde"), ("17", "Saneamento"), ("17.512", "Básico Urbano"))
+    )
+    so_canaa = [
+        obs(i, ano, "400", CANAA, **categoria)
+        for ano in (2021, 2024)
+        for categoria in (saneamento, subfuncao)
+    ]
+    origem = [
+        *dos_doze(i, 2021, "1000", "100", conferencia="divergente", **total),
+        *dos_doze(i, 2021, "600", "100", conferencia="conferido", **saude),
+        *dos_doze(i, 2024, "1000", "100", **total)[:-1],  # um município sem a DCA do ano
+        *dos_doze(i, 2024, "600", "100", **saude)[:-1],
+        *so_canaa,
+        *POPULACAO,
+    ]
+    saida = {(o.ano, o.categoria): o for o in rodar(*origem)["despesa_funcao_liquidada_por_habitante_ri"]}
+    com_zero = saida[(2021, "17")]
+    assert (com_zero.valor, com_zero.natureza_valor) == (Decimal("0.20"), "informado")  # 400 ÷ 2.000
+    assert com_zero.conferencia == "divergente"  # a do total, que sustenta o zero
+    aviso = com_zero.aviso or ""
+    assert "contados como zero (RN-MOD-10): " in aviso and "Marabá" in aviso and "Canaã" not in aviso
+    assert "contados como zero" not in (saida[(2021, "10")].aviso or "")
+    assert saida[(2021, "17.512")].valor is None
+    assert saida[(2024, "17")].valor is None
+    assert list(MUNICIPIOS.values())[-1] in (saida[(2024, "17")].aviso or "")
 
 
 def test_ri_por_habitante_fora_da_serie_dos_municipios(manifesto: Path) -> None:

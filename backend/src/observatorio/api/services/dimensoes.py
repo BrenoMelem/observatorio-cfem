@@ -316,7 +316,8 @@ LACUNAS = {
         ),
         (
             "Investimento e despesa por função por habitante da RI: ausentes no ano em que falta algum dos 12 "
-            "municípios, com ou sem declaração no ano; o `aviso` diz quais (RN-TER-02, RN-MOD-10)."
+            "municípios; o `aviso` diz quais (RN-TER-02). Função sem linha conta como zero se a soma das funções do "
+            "município fecha com o total; subfunção sem linha conta como falta (RN-MOD-10)."
         ),
     ],
     "ambiental": ["Uso do solo, emissões e saneamento domiciliar: sem publicação homologada nesta camada."],
@@ -843,8 +844,9 @@ def consultar(
         notas.append(
             "Valores por habitante da RI (`*_por_habitante_ri`): razão regional, a soma dos 12 municípios dividida "
             "pela soma da população deles (RN-MOD-18), e não a média dos valores municipais. Municípios populosos "
-            "pesam mais. O ano só tem valor com os 12 municípios (RN-TER-02); município sem linha numa função não "
-            "conta como zero (RN-MOD-10). Compare com `*_por_habitante`, que usa a mesma população do IBGE."
+            "pesam mais. O ano só tem valor com os 12 municípios (RN-TER-02); município sem linha numa função "
+            "conta como zero se a soma das suas funções fecha com o total, e o `aviso` diz quais; na subfunção, conta "
+            "como falta (RN-MOD-10). Compare com `*_por_habitante`, que usa a mesma população do IBGE."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)
