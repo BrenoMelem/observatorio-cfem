@@ -169,7 +169,7 @@ def coletar_ibge(
     municipios = grupo.municipios()
     return (
         pib_ibge.coletar(pasta / "pib", buscar, municipios=municipios),
-        populacao_ibge.coletar(pasta / "populacao", buscar, municipios=municipios),
+        populacao_ibge.coletar(pasta / "populacao", buscar, municipios=municipios, com_brasil=False),
     )
 
 

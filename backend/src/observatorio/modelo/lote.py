@@ -307,7 +307,8 @@ class LotePopulacao:
 
     `estimadas`: a série do SIDRA 6579; `censitarias`: o Censo 2022 e a relação enviada ao TCU em 2023, que não são
     estimativas e ficam em indicador próprio (RN-MOD-13). `periodos` traz a data de modificação de cada ano no
-    SIDRA (RN-TMP-02); `arquivos`, o SHA-256 de cada bruto de dados.
+    SIDRA (RN-TMP-02); `arquivos`, o SHA-256 de cada bruto de dados. `brasil`: os dois indicadores no nível `pais`
+    (RN-MOD-03), vazio na coleta do grupo dos maiores mineradores.
     """
 
     estimadas: tuple[Observacao, ...]
@@ -318,6 +319,7 @@ class LotePopulacao:
     coletado_em: str
     origem: str
     filtros: dict[str, object]
+    brasil: tuple[Observacao, ...] = ()
 
 
 @dataclass(frozen=True)

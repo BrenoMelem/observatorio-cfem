@@ -17,8 +17,8 @@ from test_publicacao_cfem import lote_aprovado
 
 from observatorio import coleta, referencias_populacao
 from observatorio.api.main import app
-from observatorio.fontes import pib_ibge, populacao_ibge
-from observatorio.fontes.tabela_populacao import ler_censo, ler_municipios
+from observatorio.fontes import pib_ibge, populacao_ibge, tabela_populacao
+from observatorio.fontes.tabela_populacao import ler_censo, ler_municipios, somar_municipios
 from observatorio.modelo.lote import LotePopulacao
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
@@ -30,11 +30,16 @@ FIXTURES = Path(__file__).parent / "fixtures"
 PASTA = FIXTURES / "populacao_ibge"
 DADOS = (PASTA / "sidra-6579.json").read_bytes()
 PERIODOS = (PASTA / "periodos.json").read_bytes()
+BRASIL = (PASTA / "sidra-6579-brasil.json").read_bytes()
+RELACAO_BRASIL = (PASTA / "POP_TCU_2023_Brasil_e_UFs_POP2022_Malha2023.xls").read_bytes()
 RELACAO = (PASTA / "POP_TCU_2023_Municipios_POP2022_Malha2023.xls").read_bytes()
 CENSO = (PASTA / "censo-2022-1a-apuracao-pa.zip").read_bytes()
+CENSO_PARA = ZipFile(io.BytesIO(CENSO)).read("tabela_2_1_PA.xlsx")
 ANOS = [*range(2001, 2007), 2008, 2009, *range(2011, 2022), 2024, 2025, 2026]
 PARAUAPEBAS, CANAA, ELDORADO, MARABA = "1505536", "1502152", "1502954", "1504208"
 SAO_JOAO = "1507508"
+BRASIL_FORA = {2004, 2008, 2009, 2012}
+"""Anos em que o total do SIDRA difere da soma dos municípios da tabela oficial."""
 
 
 def busca(**trocas: bytes) -> pib_ibge.Buscar:
@@ -43,12 +48,14 @@ def busca(**trocas: bytes) -> pib_ibge.Buscar:
         populacao_ibge.URL_DADOS: trocas.get("dados", DADOS),
         populacao_ibge.URL_CENSO: trocas.get("censo", CENSO),
         populacao_ibge.URL_RELACAO: trocas.get("relacao", RELACAO),
+        populacao_ibge.URL_BRASIL: trocas.get("brasil", BRASIL),
+        populacao_ibge.URL_RELACAO_BRASIL: trocas.get("relacao_brasil", RELACAO_BRASIL),
     }
     return respostas.__getitem__
 
 
-def alterar(funcao: Callable[[Any], object]) -> bytes:
-    dados = json.loads(DADOS)
+def alterar(funcao: Callable[[Any], object], corpo: bytes = DADOS) -> bytes:
+    dados = json.loads(corpo)
     funcao(dados)
     return json.dumps(dados).encode()
 
@@ -138,8 +145,10 @@ def test_denominadores_ficam_em_indicador_proprio(tmp_path: Path) -> None:
             "valor inesperado",
         ),
         ({"relacao": b"nada"}, "ilegível"),
-        ({"relacao": CENSO}, "tabelas de municípios"),
+        ({"relacao": CENSO_PARA}, "tabelas de municípios"),
         ({"censo": b"PK\x03\x04"}, "ilegível"),
+        ({"brasil": DADOS}, "não pedido"),
+        ({"relacao_brasil": RELACAO}, "tabelas do Brasil"),
     ],
 )
 def test_layout_novo_falha(tmp_path: Path, trocas: dict[str, bytes], erro: str) -> None:
@@ -168,9 +177,12 @@ def test_todos_os_anos_conferem_com_a_tabela_oficial(
 ) -> None:
     """RN-VPU-07: trava de tolerância zero; em 26/12/2026 os 22 anos e os 2 denominadores conferem."""
     resultado = validacao.validar(lote(tmp_path), referencias)
-    assert resultado.aprovado and len(resultado.observacoes) == 288
+    assert resultado.aprovado and len(resultado.observacoes) == 288 + 18 + 2
     assert {o.estado_validacao for o in resultado.observacoes} == {"validado"}
-    assert resultado.relatorio["conferencia"] == {
+    conferencia: Any = resultado.relatorio["conferencia"]
+    do_brasil = conferencia.pop("brasil")
+    assert set(do_brasil["anos_fora"]["populacao_estimada"]) == {str(a) for a in BRASIL_FORA}
+    assert conferencia == {
         "anos_conferidos": {"populacao_estimada": ANOS, "populacao_censitaria": [2022, 2023]},
         "anos_fora": {"populacao_estimada": {}, "populacao_censitaria": {}},
     }
@@ -187,7 +199,9 @@ def test_ano_que_nao_confere_fica_fora_com_o_motivo(tmp_path: Path, referencias:
 
     resultado = validacao.validar(lote(tmp_path, dados=alterar(sem_valor)), menor)
     assert resultado.aprovado
-    publicados = {o.ano for o in resultado.observacoes if o.indicador == "populacao_estimada"}
+    publicados = {
+        o.ano for o in resultado.observacoes if o.indicador == "populacao_estimada" and o.municipio_id
+    }
     assert publicados == set(ANOS) - {2024, 2025, 2026}
     conferencia: Any = resultado.relatorio["conferencia"]
     fora = conferencia["anos_fora"]["populacao_estimada"]
@@ -207,7 +221,60 @@ def test_segunda_apuracao_do_censo_seria_barrada(tmp_path: Path, referencias: Re
     )
     trocado = LotePopulacao(**{**lido.__dict__, "censitarias": segunda})
     resultado = validacao.validar(trocado, referencias)
-    assert {o.ano for o in resultado.observacoes if o.indicador == "populacao_censitaria"} == {2023}
+    municipais = [o for o in resultado.observacoes if o.municipio_id]
+    assert {o.ano for o in municipais if o.indicador == "populacao_censitaria"} == {2023}
+
+
+def test_total_do_brasil_no_nivel_pais(tmp_path: Path, referencias: ReferenciaPopulacao) -> None:
+    """RN-MOD-03 (exceção de 15/12/2026), RN-IND-12: o país nos mesmos indicadores, com o aviso de cada ponto."""
+    lido = lote(tmp_path)
+    assert {
+        (o.nivel_territorial, o.territorio_id, o.territorio_nome, o.municipio_id) for o in lido.brasil
+    } == {("pais", "1", "Brasil", None)}
+    publicados = {
+        (o.indicador, o.ano): o for o in validacao.validar(lido, referencias).observacoes if o.territorio_id
+    }
+    assert publicados[("populacao_estimada", 2021)].valor == 213317639
+    assert publicados[("populacao_censitaria", 2022)].valor == 203062512
+    assert publicados[("populacao_censitaria", 2023)].valor == 203080756
+    assert "TCU em 2023" in (publicados[("populacao_censitaria", 2023)].aviso or "")
+    assert {a for i, a in publicados if i == "populacao_estimada"} == set(ANOS) - BRASIL_FORA
+
+
+def test_brasil_que_nao_confere_nao_tira_os_municipios(
+    tmp_path: Path, referencias: ReferenciaPopulacao
+) -> None:
+    """RN-VPU-07: tolerância zero na estimativa; em 2022 e 2023, só a margem do arredondamento do PIB per capita."""
+    sem = referencias.model_copy(deep=True)
+    sem.estimativas["2026"].brasil = None
+    sem.denominadores.brasil["2022"].pessoas += sem.denominadores.brasil["2022"].margem + 1
+
+    def revisar(dados: Any) -> None:
+        serie = dados[0]["resultados"][0]["series"][0]["serie"]
+        serie.update({"2025": "213421038", "2024": "..."})
+
+    resultado = validacao.validar(lote(tmp_path, brasil=alterar(revisar, BRASIL)), sem)
+    conferencia: Any = resultado.relatorio["conferencia"]
+    fora = conferencia["brasil"]["anos_fora"]
+    assert "sem valor" in fora["populacao_estimada"]["2024"]
+    assert "213421038 ≠ 213421037" in fora["populacao_estimada"]["2025"]
+    assert "sem total do Brasil" in fora["populacao_estimada"]["2026"]
+    assert set(fora["populacao_censitaria"]) == {"2022"}
+    assert sum(o.municipio_id is not None for o in resultado.observacoes) == 288
+
+
+def test_grupo_dos_mineradores_nao_pede_o_brasil(tmp_path: Path, referencias: ReferenciaPopulacao) -> None:
+    """RN-TER-09: sem o Brasil, nada muda na coleta e no relatório."""
+    pedidos: list[str] = []
+
+    def buscar(url: str) -> bytes:
+        pedidos.append(url)
+        return busca()(url)
+
+    lido = populacao_ibge.coletar(tmp_path / "bruto", buscar, com_brasil=False)
+    assert not lido.brasil and len(pedidos) == 4
+    conferencia: Any = validacao.validar(lido, referencias).relatorio["conferencia"]
+    assert "brasil" not in conferencia and "territorios" not in lido.filtros
 
 
 @pytest.fixture
@@ -231,7 +298,7 @@ def test_coleta_publica_e_a_segunda_nao_muda(
     assert primeira["situacao"] == "aprovado"
     descricao, versao = _versao(ambiente)
     assert set(descricao.indicadores) == {"populacao_estimada", "populacao_censitaria"}
-    assert pl.read_parquet(versao / "populacao_estimada.parquet").height == 264
+    assert pl.read_parquet(versao / "populacao_estimada.parquet").height == 264 + 18
     assert "qualidade-populacao.json" in descricao.arquivos
     assert coleta.executar_populacao(arquivo_referencias, True, busca())["situacao"] == "sem_mudanca"
     outra = tmp_path / "ref.json"
@@ -303,7 +370,7 @@ def test_formato_antigo_nao_duplica_a_populacao(
     assert "populacao.json" not in _versao(novo)[0].arquivos
     montar([antigo], tmp_path / "so-antigo", manifesto)
     assert "populacao.json" in _versao(tmp_path / "so-antigo")[0].arquivos
-    assert len(cliente.get(rota).json()["dados"]) == 264
+    assert len(cliente.get(rota).json()["dados"]) == 264 + 18
 
 
 def test_api_serve_as_duas_series_separadas(ambiente: Path, arquivo_referencias: Path) -> None:
@@ -317,11 +384,12 @@ def test_api_serve_as_duas_series_separadas(ambiente: Path, arquivo_referencias:
     assert ("populacao_estimada", 2022) not in valores
     assert any("População censitária" in n for n in corpo["notas"])
     csv = cliente.get("/api/v1/dimensoes/social.csv?indicador=populacao_censitaria").text
-    assert csv.count("\n") == 25 and "Quebra metodológica" in csv
+    assert csv.count("\n") == 27 and "Quebra metodológica" in csv
 
 
 def test_captura_das_referencias(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """RN-VPU-07: a captura escolhe a edição mais recente, diz o ano sem tabela e não regrava o que não mudou."""
+    monkeypatch.setattr(tabela_populacao, "MINIMO_MUNICIPIOS", 14)
     layout = b"layout de teste"
     monkeypatch.setattr(pib_ibge, "LAYOUT_BASE_SHA256", hashlib.sha256(layout).hexdigest())
     base = io.BytesIO()
@@ -348,3 +416,32 @@ def test_captura_das_referencias(monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     assert capturada.denominadores.valores["2023"][PARAUAPEBAS].populacao() == 267836
     de_novo, _ = referencias_populacao.capturar(capturada, respostas.__getitem__, "2027-01-01")
     assert de_novo == capturada
+    # A referência anterior a 28/12/2026 não tem o Brasil: ele entra sem mudar a edição nem a data da captura.
+    antiga = capturada.model_copy(deep=True)
+    antiga.estimativas["2026"].brasil = None
+    antiga.denominadores.brasil = {}
+    completada, _ = referencias_populacao.capturar(antiga, respostas.__getitem__, "2027-01-01")
+    assert completada == capturada
+    monkeypatch.setattr(tabela_populacao, "MINIMO_MUNICIPIOS", 5560)
+    incompleta, sem_tabela = referencias_populacao.capturar(None, respostas.__getitem__, "2027-01-01")
+    assert incompleta.estimativas["2026"].brasil is None and "2026, Brasil" in sem_tabela
+    assert incompleta.estimativas["2026"].valores == capturada.estimativas["2026"].valores
+
+
+def test_soma_dos_municipios_le_as_chamadas_de_nota(monkeypatch: pytest.MonkeyPatch) -> None:
+    """RN-VPU-04: "15.464(1)" e "59.881(*)" são números com nota; texto de outra forma é erro."""
+    linhas: list[tuple[object, ...]] = [
+        ("PA", 15.0, "01725", "Brasil Novo", "15.464(1)"),
+        ("PA", 15.0, "08159", "Uruará", "59.881 (*)"),
+        ("PA", 15.0, "05536", "Parauapebas", 100.0),
+        ("Fonte: IBGE", "", "", "", ""),
+    ]
+    monkeypatch.setattr(tabela_populacao, "MINIMO_MUNICIPIOS", 3)
+    monkeypatch.setattr(tabela_populacao, "_abas", lambda corpo, onde: {"Municípios": linhas})
+    assert somar_municipios(b"", "teste") == 15464 + 59881 + 100
+    linhas.append(("PA", 15.0, "05536", "Parauapebas", 100.0))
+    with pytest.raises(ValueError, match="repetido"):
+        somar_municipios(b"", "teste")
+    linhas[-1] = ("PA", 15.0, "05537", "Outro", "15.4")
+    with pytest.raises(ValueError, match="valor inesperado"):
+        somar_municipios(b"", "teste")

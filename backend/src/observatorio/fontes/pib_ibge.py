@@ -18,11 +18,12 @@ Não confere, não aprova nem publica: isso é da validação.
 
 import hashlib
 import json
+import math
 import re
 import time
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -426,6 +427,31 @@ def ler_base(corpo: bytes, instante: str, municipios: Mapping[str, str] = MUNICI
     if faltam := esperados - pib_base.keys():
         raise ValueError(f"PIB per capita: faltam {len(faltam)} pares município/ano, como {min(faltam)}")
     return BaseIbge(tuple(observacoes), tuple(atividades), pib_base | somas)
+
+
+def populacao_implicita_do_brasil(corpo: bytes, anos: Container[int]) -> dict[int, tuple[int, int]]:
+    """RN-IND-12: ano → população do Brasil implícita na base (soma de PIB ÷ PIB per capita) e a margem dela.
+
+    A margem é o que o arredondamento do PIB per capita ao centavo pode mover na soma. Só serve para capturar a
+    referência da população, depois de `ler_base` conferir o layout; a coleta do PIB não a usa.
+    """
+    somas: dict[int, Decimal] = defaultdict(Decimal)
+    margens: dict[int, Decimal] = defaultdict(Decimal)
+    with ZipFile(BytesIO(corpo)) as arquivo:
+        tabela = next(n for n in arquivo.namelist() if n.endswith(" - base de dados 2010-2023.txt"))
+        with arquivo.open(tabela) as linhas:
+            for linha in linhas:
+                ano = int(linha[:4])
+                if ano not in anos:
+                    continue
+                onde = f"{linha[46:53].decode('latin-1')}/{ano}"
+                per_capita = _decimal_base(linha[953:971], 2, onde)
+                if per_capita == 0:
+                    raise ValueError(f"PIB per capita: valor zero em {onde} (RN-VPU-04)")
+                pessoas = _decimal_base(linha[934:952], 3, f"PIB {onde}") * 1000 / per_capita
+                somas[ano] += pessoas
+                margens[ano] += pessoas * Decimal("0.005") / abs(per_capita)
+    return {ano: (round(soma), math.ceil(margens[ano])) for ano, soma in somas.items()}
 
 
 def coletar(

@@ -6,11 +6,16 @@ tabela oficial do IBGE (DOU ou TCU). O ano sem tabela capturada, incompleto ou d
 
 Os denominadores de 2022 e 2023 (RN-IND-12) são conferidos com a população implícita na base oficial do PIB
 (PIB ÷ PIB per capita, arredondada à pessoa): é o que prova que são os que o IBGE usou.
+
+O total do Brasil (nível `pais`), denominador do PIB per capita do Brasil, é conferido à parte, ano a ano, e nunca tira um
+ano dos municípios: a estimativa, com a soma de todos os municípios da mesma tabela oficial, em tolerância zero; 2022
+e 2023, com a população do Brasil implícita na base do PIB, na margem do arredondamento do PIB per capita ao centavo.
 """
 
 from collections import defaultdict
 from decimal import Decimal
 
+from observatorio.fontes.populacao_ibge import INDICADOR_CENSITARIA
 from observatorio.modelo.lote import LotePopulacao, Resultado
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
@@ -43,6 +48,35 @@ def _motivo(pontos: list[Observacao], referencia: dict[str, int] | None, esperad
     return ""
 
 
+def _motivo_brasil(o: Observacao, referencias: ReferenciaPopulacao) -> str:
+    """RN-VPU-07: por que o total do Brasil do ano fica fora; texto vazio se confere."""
+    if o.valor is None:
+        return "ano sem valor para o Brasil (RN-MOD-10)"
+    if o.indicador == INDICADOR_CENSITARIA:
+        implicita = referencias.denominadores.brasil.get(str(o.ano))
+        oficial, margem = (implicita.pessoas, implicita.margem) if implicita else (None, 0)
+    else:
+        tabela = referencias.estimativas.get(str(o.ano))
+        oficial, margem = tabela.brasil if tabela else None, 0
+    if oficial is None:
+        return "sem total do Brasil capturado para o ano (RN-VPU-07)"
+    if abs(Decimal(str(o.valor)) - oficial) > margem:
+        return f"diverge da soma dos municípios (RN-VPU-07): {o.valor:.0f} ≠ {oficial}"
+    return ""
+
+
+def _resumo_brasil(motivos: dict[tuple[str, int], str]) -> dict[str, object]:
+    """RN-VPU-06: os anos do Brasil conferidos e os que ficaram fora, separados dos anos dos municípios."""
+    conferidos: dict[str, list[int]] = {indicador: [] for indicador, _ in motivos}
+    fora: dict[str, dict[str, str]] = {indicador: {} for indicador, _ in motivos}
+    for (indicador, ano), motivo in sorted(motivos.items()):
+        if motivo:
+            fora[indicador][str(ano)] = motivo
+        else:
+            conferidos[indicador].append(ano)
+    return {"anos_conferidos": conferidos, "anos_fora": fora}
+
+
 def validar(lote: LotePopulacao, referencias: ReferenciaPopulacao) -> Resultado:
     """RN-VPU-06: separa os anos que conferem dos que ficam fora; os dois denominadores têm de conferir.
 
@@ -68,6 +102,12 @@ def validar(lote: LotePopulacao, referencias: ReferenciaPopulacao) -> Resultado:
         fora[indicador] = {str(ano): motivo for ano, motivo in motivos.items() if motivo}
         for ano in conferidos[indicador]:
             publicaveis.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in por_ano[ano])
+    motivos_brasil = {(o.indicador, o.ano): _motivo_brasil(o, referencias) for o in lote.brasil}
+    publicaveis.extend(
+        o.model_copy(update={"estado_validacao": "validado"})
+        for o in lote.brasil
+        if not motivos_brasil[(o.indicador, o.ano)]
+    )
     erros = [f"{indicador}: nenhum ano conferido (RN-VPU-07)" for indicador, a in conferidos.items() if not a]
     relatorio: dict[str, object] = {
         "situacao": "reprovado" if erros else "aprovado",
@@ -84,9 +124,10 @@ def validar(lote: LotePopulacao, referencias: ReferenciaPopulacao) -> Resultado:
         "arquivo_url": lote.origem,
         "coletado_em": lote.coletado_em,
         "filtros": lote.filtros,
-        "linhas_lidas": len(lote.estimadas) + len(lote.censitarias),
+        "linhas_lidas": len(lote.estimadas) + len(lote.censitarias) + len(lote.brasil),
         "linhas_publicaveis": len(publicaveis),
-        "conferencia": {"anos_conferidos": conferidos, "anos_fora": fora},
+        "conferencia": {"anos_conferidos": conferidos, "anos_fora": fora}
+        | ({"brasil": _resumo_brasil(motivos_brasil)} if motivos_brasil else {}),
         "tolerancia": "0 pessoas",
         "erros": erros,
     }

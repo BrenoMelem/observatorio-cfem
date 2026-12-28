@@ -61,7 +61,9 @@ def main() -> int:
     atual, sem_tabela = capturar(
         anterior, buscar_http, datetime.now(UTC).isoformat(), args.bruto, grupo.municipios()
     )
-    args.saida_populacao.write_text(atual.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    args.saida_populacao.write_text(
+        atual.model_dump_json(indent=2, exclude_defaults=True) + "\n", encoding="utf-8"
+    )
     print(
         json.dumps(
             {

@@ -5,8 +5,8 @@ Uso (da raiz):
 
 Para cada ano do agregado 6579 do SIDRA, baixa do FTP do IBGE a edição mais recente da tabela de população (a do TCU
 ou, sem ela, a do DOU) e grava os 12 municípios com URL, edição e SHA-256. Um ano cuja tabela não muda os valores fica
-como estava. Também grava o PIB e o PIB per capita de 2022 e 2023 da base oficial, que conferem os denominadores
-desses anos. A mudança vai para revisão humana num PR: a coleta só publica o ano que estiver neste arquivo.
+como estava. Guarda também a soma de todos os municípios de cada tabela, que confere o total do Brasil. Também grava o PIB e o PIB per capita de 2022 e 2023 da base oficial, que conferem os denominadores
+desses anos, e a população do Brasil implícita nela. A mudança vai para revisão humana num PR: a coleta só publica o ano que estiver neste arquivo.
 """
 
 import argparse
@@ -20,9 +20,10 @@ from pathlib import Path
 
 from observatorio.fontes import pib_ibge, populacao_ibge
 from observatorio.fontes.pib_ibge import Buscar, buscar_http
-from observatorio.fontes.tabela_populacao import ULTIMO_ANO_SEM_DIGITO, ler_municipios
+from observatorio.fontes.tabela_populacao import ULTIMO_ANO_SEM_DIGITO, ler_municipios, somar_municipios
 from observatorio.modelo.referencia_populacao import (
     BasePib,
+    PopulacaoImplicita,
     RazaoPib,
     ReferenciaPopulacao,
     ReferenciaPopulacaoGrupo,
@@ -70,6 +71,7 @@ def capturar(
 
     `municipios` (código → nome) são os 12 da RI, salvo na referência do grupo dos maiores mineradores (RN-TER-09).
     """
+    da_ri = municipios.keys() == MUNICIPIOS.keys()
     anos = sorted(populacao_ibge.ler_periodos(buscar(populacao_ibge.URL_PERIODOS)))
     estimativas = dict(anterior.estimativas) if anterior else {}
     sem_tabela: dict[str, str] = {}
@@ -89,7 +91,17 @@ def capturar(
             sem_tabela[texto] = str(erro)
             continue
         resumo = _guardar(bruto, f"{ano}-{nome}", corpo)
-        if texto in estimativas and estimativas[texto].valores == valores:
+        brasil = None
+        if da_ri:
+            try:
+                brasil = somar_municipios(corpo, texto)
+            except ValueError as erro:  # o total do Brasil não pode derrubar a referência dos municípios
+                sem_tabela[f"{texto}, Brasil"] = str(erro)
+        antiga = estimativas.get(texto)
+        if antiga and antiga.valores == valores and brasil in (None, antiga.brasil):
+            continue
+        if antiga and antiga.valores == valores and antiga.sha256 == resumo:
+            estimativas[texto] = antiga.model_copy(update={"brasil": brasil})
             continue
         estimativas[texto] = TabelaOficial(
             url=pasta + nome,
@@ -97,6 +109,7 @@ def capturar(
             sha256=resumo,
             capturado_em=instante,
             valores=valores,
+            brasil=brasil,
         )
     corpo = buscar(pib_ibge.URL_BASE_PER_CAPITA)
     lida = pib_ibge.ler_base(corpo, instante, municipios)
@@ -115,11 +128,22 @@ def capturar(
             }
             for ano in populacao_ibge.AVISOS_CENSITARIA
         },
+        brasil={
+            str(ano): PopulacaoImplicita(pessoas=pessoas, margem=margem)
+            for ano, (pessoas, margem) in pib_ibge.populacao_implicita_do_brasil(
+                corpo, populacao_ibge.AVISOS_CENSITARIA
+            ).items()
+        }
+        if da_ri
+        else {},
     )
     if anterior and anterior.denominadores.valores == base.valores:
-        base = anterior.denominadores
+        if anterior.denominadores.brasil == base.brasil:
+            base = anterior.denominadores
+        elif anterior.denominadores.sha256 == base.sha256:
+            base = anterior.denominadores.model_copy(update={"brasil": base.brasil})
     ordenadas = {a: estimativas[a] for a in sorted(estimativas)}
-    if municipios.keys() == MUNICIPIOS.keys():
+    if da_ri:
         return ReferenciaPopulacao(estimativas=ordenadas, denominadores=base), sem_tabela
     grupo = ReferenciaPopulacaoGrupo(
         estimativas=ordenadas, denominadores=base, municipios=tuple(sorted(municipios))
@@ -139,7 +163,7 @@ def main() -> int:
     )
     atual, sem_tabela = capturar(anterior, buscar_http, datetime.now(UTC).isoformat(), args.bruto)
     if atual != anterior:
-        args.saida.write_text(atual.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        args.saida.write_text(atual.model_dump_json(indent=2, exclude_defaults=True) + "\n", encoding="utf-8")
     alterados = [
         a for a, t in atual.estimativas.items() if anterior is None or anterior.estimativas.get(a) != t
     ]
