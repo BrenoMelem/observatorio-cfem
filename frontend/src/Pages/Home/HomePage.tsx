@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useCabecalho, useEstilo } from "../../Hooks/useEstilo";
 import { HeroCanvas } from "../../Components/HeroCanvas/HeroCanvas";
-import { buscarDimensao, urlCsvDimensao } from "../../Services/api";
+import { buscarAgregacao, buscarResumo, urlCsvDimensao } from "../../Services/api";
 import {
   extrairResumoCfemHome,
   extrairResumoHomeSiconfi,
   formatarReaisAbreviado,
+  IBGE_CANAA,
+  IBGE_PARAUAPEBAS,
   type ResumoCfemHome,
   type ResumoHomeSiconfi,
 } from "../../Utils/integracaoApi";
@@ -34,26 +36,37 @@ export function HomePage() {
   const fundoFaixaRef = useRef<HTMLDivElement>(null);
   const { hash } = useLocation();
 
-  // Carrega resumo de CFEM e SICONFI (cards 1 a 4) pela API publicada com filtro indicador (RN-ENT-01 / F4 / F22)
+  // Carrega resumo de CFEM e SICONFI (cards 1 a 4) pelas rotas de agregação e resumo (RN-ENT-01 / F4 / F29)
   useEffect(() => {
     const controller = new AbortController();
+    const foco = [IBGE_PARAUAPEBAS, IBGE_CANAA];
     Promise.allSettled([
-      buscarDimensao(
-        "economica",
-        { periodicidade: "anual", indicador: ["cfem_arrecadada", "receita_cfem_declarada"] },
+      buscarAgregacao(
+        "cfem_arrecadada",
+        { agrupar: ["periodo"], ano_inicio: 2022, municipio_id: foco },
         controller.signal,
       ),
-      buscarDimensao(
-        "economica",
-        { periodicidade: "anual", indicador: "despesa_funcao_liquidada", categoria: "total" },
+      buscarAgregacao(
+        "cfem_estimada",
+        { categoria: "municipio", agrupar: ["categoria"], ano_inicio: 2022, municipio_id: foco },
         controller.signal,
       ),
-    ]).then(([rCfem, rDesp]) => {
+      buscarResumo("cfem_arrecadada", { municipio_id: foco }, controller.signal),
+      buscarResumo("receita_cfem_declarada", { somar_municipios: true, municipio_id: foco }, controller.signal),
+      buscarResumo(
+        "despesa_funcao_liquidada",
+        { somar_municipios: true, categoria: "total", municipio_id: foco },
+        controller.signal,
+      ),
+    ]).then(([rArrec, rCota, rCfemResumo, rRecResumo, rDespResumo]) => {
       if (controller.signal.aborted) return;
-      const respCfem = rCfem.status === "fulfilled" ? rCfem.value : null;
-      const respDesp = rDesp.status === "fulfilled" ? rDesp.value : null;
-      setResumoCfem(respCfem ? extrairResumoCfemHome(respCfem) : { disponivel: false });
-      setResumoSiconfi(extrairResumoHomeSiconfi(respCfem, respDesp));
+      const agregArrec = rArrec.status === "fulfilled" ? rArrec.value : null;
+      const agregCota = rCota.status === "fulfilled" ? rCota.value : null;
+      const resumoCfemAnual = rCfemResumo.status === "fulfilled" ? rCfemResumo.value : null;
+      const resumoRec = rRecResumo.status === "fulfilled" ? rRecResumo.value : null;
+      const resumoDesp = rDespResumo.status === "fulfilled" ? rDespResumo.value : null;
+      setResumoCfem(extrairResumoCfemHome(agregArrec, agregCota, resumoCfemAnual));
+      setResumoSiconfi(extrairResumoHomeSiconfi(resumoRec, resumoDesp));
     });
     return () => controller.abort();
   }, []);
@@ -739,8 +752,8 @@ export function HomePage() {
                 </span>
                 <p>
                   {resumoCfem.disponivel && resumoCfem.anoInicio && resumoCfem.anoFim
-                    ? `Parauapebas e Canaã · soma nominal dos anos fechados de ${resumoCfem.anoInicio} a ${resumoCfem.anoFim} · Agência Nacional de Mineração`
-                    : "Parauapebas e Canaã · dados oficiais conferidos (Agência Nacional de Mineração)"}
+                    ? `Parauapebas e Canaã · soma nominal de ${resumoCfem.anoInicio} a ${resumoCfem.anoFim}${resumoCfem.provisorio ? " (inclui ano em aberto)" : ""} · Agência Nacional de Mineração`
+                    : "Parauapebas e Canaã · dados oficiais (Agência Nacional de Mineração)"}
                 </p>
                 <Link to="/dimensao-economica?tema=precos">Ver a arrecadação →</Link>
               </li>
