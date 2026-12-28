@@ -67,8 +67,10 @@ REPASSES = ("transferencias_sus", "transferencias_fundeb")
 CFEM_DCA = "receita_cfem_declarada_dca"
 PERCENTUAL_CFEM_DCA = "percentual_cfem_declarada_dca_na_receita_corrente"
 """CFEM declarada na DCA de 2013 a 2018, separada da série da MSC (RN-CFE-24, 28/12/2026)."""
+PIB_PER_CAPITA_BRASIL = "pib_per_capita_brasil"
 CONTAS_DO_PIB = (
     "pib_per_capita_ri",
+    PIB_PER_CAPITA_BRASIL,
     "pib_indice",
     "participacao_municipio_no_pib_ri",
     "percentual_setor_no_vab",
@@ -353,6 +355,10 @@ LACUNAS = {
         (
             "Valores por habitante com a população do IBGE: 2007 e 2010 ficam ausentes, porque o IBGE não publicou "
             "estimativa municipal nesses anos (RN-IND-12)."
+        ),
+        (
+            "PIB per capita do Brasil: ausente em 2010, sem estimativa da população, e em 2012, porque o total do Brasil no "
+            "SIDRA não fecha com a tabela oficial dos municípios (RN-IND-12, RN-VPU-07)."
         ),
         (
             "Investimento e despesa por função por habitante da RI: ausentes no ano em que falta algum dos 12 "
@@ -924,6 +930,18 @@ def consultar(
             "`issqn` já estão em `impostos_proprios`; o que sobra está em `demais`, cujo `categoria_nome` diz se SUS e "
             "FUNDEB estão nele (pacote com a coleta do SICONFI anterior a 28/12/2026). A média anual dos preços só sai "
             "com os 12 meses (RN-TMP-12). O filtro de município esconde as linhas da RI."
+        )
+    if any(o.indicador == PIB_PER_CAPITA_BRASIL for o in todas):
+        notas.append(
+            "PIB per capita do Brasil (`pib_per_capita_brasil`, nível `pais`): PIB do Brasil ÷ população do Brasil, com a "
+            "mesma população dos municípios, da RI e dos maiores mineradores (RN-IND-12, RN-MOD-18). Não é o PIB per "
+            "capita das Contas Nacionais, que usa a projeção revista da população. O filtro de município esconde esta "
+            "linha."
+        )
+    if any(o.nivel_territorial == "pais" and o.indicador.startswith("populacao_") for o in todas):
+        notas.append(
+            "A população traz também o total do Brasil (`nivel_territorial` = `pais`, `territorio_id` 1): filtre pelo "
+            "nível antes de somar (RN-MOD-03)."
         )
     if any(o.indicador in POR_HABITANTE_RI for o in todas):
         notas.append(

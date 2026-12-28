@@ -855,6 +855,7 @@ paths:
           - pib_impostos_liquidos
           - pib_indice
           - pib_per_capita
+          - pib_per_capita_brasil
           - pib_per_capita_maiores_mineradores
           - pib_per_capita_ri
           - populacao_censitaria
@@ -1060,6 +1061,7 @@ paths:
           - pib_impostos_liquidos
           - pib_indice
           - pib_per_capita
+          - pib_per_capita_brasil
           - pib_per_capita_maiores_mineradores
           - pib_per_capita_ri
           - populacao_censitaria

@@ -355,6 +355,10 @@
   "linhas": 210,
   "mensal": false
  },
+ "pib_per_capita_brasil": {
+  "linhas": 14,
+  "mensal": false
+ },
  "pib_per_capita_maiores_mineradores": {
   "linhas": 14,
   "mensal": false
@@ -364,7 +368,7 @@
   "mensal": false
  },
  "populacao_censitaria": {
-  "linhas": 24,
+  "linhas": 26,
   "mensal": false
  },
  "populacao_estimada_media_ri": {
