@@ -98,7 +98,7 @@ As médias de `grupo` da CFEM declarada não incluem Parauapebas nem Canaã dos 
 | Cartões: CFEM no ano | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&ano_inicio=2025&ano_fim=2025&{foco}` | **Pronto** |
 | Cartões: percentual por substância | `agregacoes/cfem_arrecadada?agrupar=substancia&municipio_id=1505536&ano_inicio=2025&ano_fim=2025` | **Pronto** (campo `participacao`) |
 | Cartões: população do Censo 2022 | `dimensoes/social?indicador=populacao_censitaria&ano_inicio=2022&ano_fim=2023` | **Pronto.** 2022 é a primeira apuração e 2023, a relação enviada ao TCU: escolha uma e cite |
-| Cartões: posição no Brasil em CFEM | | **Sem dado:** a API só tem ranking dentro da RI |
+| Cartões: posição no Brasil em CFEM | `dimensoes/economica?indicador=cfem_arrecadada_posicao&categoria=brasil&ano_inicio=2025&ano_fim=2025&{foco}` | **Pronto:** `valor` é a posição e vem como texto decimal (`1.00`); mostre como inteiro. Com `categoria=para`, a posição no Pará. O total de municípios está em `cfem_arrecadada_municipios_no_ranking`, sem filtro de município nem de categoria |
 | Menu "Repasse × gasto" (em breve) | `dimensoes/economica?indicador=percentual_cfem_executada_liquidada&indicador=receita_cfem_declarada` | **Pronto** desde 2019, com lacunas: município e ano com a CFEM em fonte misturada fica fora |
 
 Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. Elas não se somam (RN-CFE-26).
@@ -115,7 +115,7 @@ Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. E
 | Participação na região | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&base=ri&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto** |
 | Médias da RI, do Pará e do Brasil | `dimensoes/economica?indicador=cfem_arrecadada_media&categoria=com_registro` | **Pronto** por ano |
 | As mesmas, de janeiro até um mês | `dimensoes/economica?indicador=cfem_arrecadada_media_acumulada&categoria=com_registro` | **Pronto:** use a linha com `mes` igual ao último mês; os meses não se somam |
-| "Quantas vezes a média" | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&comparar_media=com_registro&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto:** `vezes_media_ri`, `vezes_media_para` e `vezes_media_brasil`. Com `mes_fim`, usa a média de janeiro até aquele mês |
+| "Quantas vezes a média" | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&comparar_media=com_registro&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto:** `vezes_media_ri`, `vezes_media_para` e `vezes_media_brasil`. Com `mes_fim`, usa a média de janeiro até aquele mês. Para os anos somados numa linha por município, tire `agrupar=ano` |
 | Substâncias | `agregacoes/cfem_arrecadada?agrupar=substancia&agrupar=municipio&ano_inicio=2025&ano_fim=2025` | **Pronto** |
 | Ranking dos municípios | `agregacoes/cfem_arrecadada?agrupar=municipio&ano_inicio=2015&ano_fim=2025` | **Pronto**, já em ordem |
 | Série mensal | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=mes&agrupar=municipio&ano_inicio=2024&{foco}` | **Pronto.** Mês em lançamento não é publicado; destaque os `provisório` |
@@ -139,7 +139,7 @@ Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. E
 | Somar "minério de X" com "X" | já vem somado; não há como separar |
 | Titular pessoa física ou jurídica | não existe na API |
 | Filtros nas autuações | período em anos, `municipio_id`, `substancia` e `titular_id`. Autuação não tem mês: `mes_inicio`, `mes_fim` e `agrupar=mes` respondem 422 |
-| Filtros nas médias | não existem: as médias não separam substância, titular nem recorte que não comece em janeiro |
+| Filtros nas médias | anos somados: `cfem_arrecadada_media_periodo` com `categoria=com_registro.2015&ano_inicio=2025&ano_fim=2025` (de 2015 a 2025). Uma substância, por ano: `cfem_arrecadada_media_substancia` com `categoria=com_registro.FERRO`. Não há média por titular, de substância em vários anos ou em parte do ano, nem de recorte que não comece em janeiro |
 
 Valor autuado é o do auto de cobrança, não é pagamento, e a ANM pode alterá-lo. Não some com a arrecadação.
 
@@ -282,7 +282,8 @@ Decisão do mantenedor de 26/12/2026 (RN-ENT-01): o front-end e o assistente nã
 | Conta | Onde está pronta |
 | --- | --- |
 | Soma do período inteiro, da CFEM | `agregacoes/...?agrupar=periodo` |
-| Quantas vezes a média | `agregacoes/...&comparar_media=com_registro` |
+| Quantas vezes a média, por ano, por substância ou com vários anos somados | `agregacoes/...&comparar_media=com_registro` ([casos](agregacoes-cfem.md#vezes-a-média)) |
+| Posição na CFEM do Pará e do Brasil | `cfem_arrecadada_posicao` |
 | Posição no ranking e participação, também das autuações | `posicao` e `participacao`, em `agregacoes/...?agrupar=municipio`. Com `base=ri`, a posição é na RI mesmo filtrando as duas cidades |
 | Pará menos a RI | `resto_da_base`, em `agregacoes/...?base=para` |
 | Índice do PIB, parte no PIB da RI, PIB per capita da RI | `pib_indice`, `participacao_municipio_no_pib_ri`, `pib_per_capita_ri` |
@@ -310,10 +311,8 @@ Como ler:
 
 - Médias dos mineradores e do Brasil para o PIB per capita e para o investimento e a despesa por habitante com a população do IBGE.
 - Despesa por habitante da RI na maioria das subfunções, porque algum dos 12 municípios não tem linha nelas.
-- "Quantas vezes a média" para vários anos somados: existe por ano.
-- Médias da CFEM por substância, por titular ou para um recorte que não comece em janeiro.
+- Médias da CFEM por titular, de uma substância em vários anos ou em parte do ano, ou para um recorte que não comece em janeiro.
 - Filtro de titular pessoa física ou jurídica.
-- Posição do município no ranking nacional da CFEM.
 - CFEM declarada antes de 2019.
 
 O que vai entrar, e em que ordem, é decisão do mantenedor; os itens com prazo estão no [backlog](../produto/backlog.md).
