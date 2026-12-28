@@ -180,7 +180,7 @@ def test_percentual_na_montagem(tmp_path: Path) -> None:
     receita = next(i["valor"] for i in DCA[f"{MARABA}:2018"] if i["cod_conta"] == "RO1.0.0.0.00.0.0")
     assert maraba.valor == (Decimal(7642065938) / Decimal(str(receita))).quantize(Decimal("0.01"))
     assert (maraba.conferencia, maraba.unidade) == ("divergente", "%")
-    assert "não ligue as duas séries" in (maraba.aviso or "")
+    assert maraba.aviso == f"{contas_prontas.AVISO_CFEM_DCA}. {receitas.AVISO_TROCA}."
     palestina = por_chave[(PALESTINA, 2014)]  # R$ 0,37
     assert (palestina.valor, palestina.natureza_valor) == (0, "zero real")
     assert "arredondado a zero" in (palestina.aviso or "")
