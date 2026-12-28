@@ -335,7 +335,8 @@ Como ler:
 
 ### Dados que faltam no que já existe
 
-- Média do Brasil para o PIB per capita e para o investimento e a despesa por habitante com a população do IBGE.
+- Média do Brasil para o PIB per capita e para o investimento e a despesa por habitante com a população do IBGE: próximo item do backend, começando pelo PIB (plano de 28/12/2026 em [pendencias.md](../regras-de-negocio/pendencias.md)).
+- Despesa por habitante dos mineradores e dos não mineradores da RI, que o `obcefem` mostra no gráfico de agricultura e em gráficos da dimensão social: falta decidir se entram.
 - Despesa por habitante da RI e dos maiores mineradores na maioria das subfunções, porque algum dos municípios não tem linha nelas.
 - Médias da CFEM por titular, de uma substância em vários anos ou em parte do ano, ou para um recorte que não comece em janeiro.
 - Filtro de titular pessoa física ou jurídica.
