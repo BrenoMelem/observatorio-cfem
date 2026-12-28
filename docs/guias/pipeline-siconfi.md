@@ -162,6 +162,21 @@ RN-IND-14, decisão de 26/12/2026. Usa a DCA I-C, o RREO e a MSC que a coleta j�
 - **Conferência:** no FUNDEB, "Transferências do FUNDEB" do RREO Anexo 3 e, sem RREO, de 2019 em diante, a MSC. No SUS, só a MSC: os Anexos 1 e 3 não têm linha do SUS, e a API não devolve os Anexos 8 e 12.
 - **Montagem:** as entradas são `opcionais` no derivador de `percentual_na_receita_corrente`. Com um parcial antigo, os dois itens não saem, `demais` se chama "Demais receitas correntes, com SUS e FUNDEB" e `qualidade-derivados.json` traz `sem_opcionais`.
 
+### CFEM declarada na DCA, de 2013 a 2018
+
+RN-CFE-24, decisão de 28/12/2026. É um indicador à parte: `receita_cfem_declarada` continua a vir da MSC e a começar em 2019, e a composição `percentual_na_receita_corrente` continua sem a CFEM nesses anos.
+
+| Indicador | O que é | Onde é calculado |
+| --- | --- | --- |
+| `receita_cfem_declarada_dca` | Cota-parte da CFEM na DCA I-C, em reais | `cfem_declarada` em `fontes/siconfi_receitas.py` |
+| `percentual_cfem_declarada_dca_na_receita_corrente` | CFEM ÷ `receita_corrente_bruta` do mesmo ano, em % | `cfem_da_dca_na_receita` em `publicacao/contas_prontas.py`, na montagem |
+
+- **Coleta:** usa a DCA I-C que as receitas já baixam; nenhuma consulta nova.
+- **Conta:** reconhecida pelo nome, com a mesma função da série da MSC (`receita_dca`). Hoje são a 1.7.2.1.22.20.00 até 2017 e, em 2018, a 1.7.1.8.02.2.0 (União) e a 1.7.2.8.02.2.0 (Estados). `conta_contabil` traz as usadas. Código e nome discordantes aparecem em `cfem.alertas_natureza`.
+- **Conferência:** informativa, com a CFEM recebida da ANM, tipo Produtor, somada por ano a partir do `distribuicao.csv.gz` que a coleta já recebe em `--distribuicao-anm`. Sem o arquivo, ou sem registro do município no ano, sai `sem referência`. O percentual leva a pior marca entre a CFEM e a receita corrente.
+- **Ausências:** sem conta com o nome da CFEM, o município fica ausente, com o motivo em `receitas.ausentes`. A linha da RI só sairia com os 12.
+- **Montagem:** com um parcial anterior a 28/12/2026, o percentual não sai, e `qualidade-derivados.json` diz o que falta.
+
 O indicador novo faz a primeira execução com `--somente-se-mudou` coletar mesmo sem entrega nova; as seguintes voltam a `sem_mudanca`.
 
 ## Rodar
@@ -220,5 +235,5 @@ Depois da coleta aprovada, `coletar-siconfi.yml` chama `publicar-pacote.yml` (`w
 | `entregas` e `entregas_alteradas` | O extrato usado e o que mudou desde o pacote anterior (RN-TMP-04) |
 | `linhas_intraorcamentarias_fora` | Linhas "Despesas Intraorçamentárias" da DCA, que não entram no indicador |
 | `cfem` | CFEM declarada: `situacoes` (contagem), `conferidos` (conferem com a DCA), `nao_conferidos` (`divergente` ou `sem referência`, com as diferenças; continuam publicados), `so_receita` e `fora_da_publicacao` (despesa com fonte CFEM e percentuais não publicados, por situação) e `identificacao` (situação, fontes, receita da MSC e da DCA, contas da DCA, cobertura e mês de cada município e ano). Nas divergências de estágio, o motivo traz as funções com a maior diferença (DCA menos MSC); função 01 em primeiro lugar sugere a Câmara fora da MSC agregada. `dicionario_cfem` traz as naturezas reconhecidas por ano e as descrições recusadas; `alertas_natureza`, as contas em que o código e a descrição discordam; `alertas_fonte_tipica`, quem recebe na fonte típica da CFEM do ano receita de outra natureza. `comparacao` traz, por grupo e ano, quantos e quais municípios entraram na média e o aviso e, em `fora_das_medias`, quantos ficaram fora e por quê |
-| `receitas` | Receita corrente, ICMS, investimento, impostos próprios, IPTU, ISSQN, FPM, SUS e FUNDEB: `conferencia` (por indicador, quantos conferidos, divergentes e sem referência, e quantos pela referência de cada origem), `divergentes` (DCA, referência, origem e diferença), `sem_referencia` e `ausentes` (indicador que a DCA não deu, com o motivo); `percentual_investimento`: municípios publicados, `ri_incompleta` (anos sem os 12), `medias_do_brasil` e, por grupo e ano, quantos entraram e quem ficou sem a DCA I-D; `divisao_icms`: linhas publicadas e, por ano, quem da RI e do Pará ficou sem a cota-parte |
+| `receitas` | Receita corrente, ICMS, investimento, impostos próprios, IPTU, ISSQN, FPM, SUS, FUNDEB e a CFEM da DCA até 2018: `conferencia` (por indicador, quantos conferidos, divergentes e sem referência, e quantos pela referência de cada origem), `divergentes` (DCA, referência, origem e diferença), `sem_referencia` e `ausentes` (indicador que a DCA não deu, com o motivo); `percentual_investimento`: municípios publicados, `ri_incompleta` (anos sem os 12), `medias_do_brasil` e, por grupo e ano, quantos entraram e quem ficou sem a DCA I-D; `divisao_icms`: linhas publicadas e, por ano, quem da RI e do Pará ficou sem a cota-parte |
 | `filtros` | Inclui `mes_corrente`, `distribuicao_anm`, `cache_brasil` (com o SHA-256 do que foi usado) e `receitas` |

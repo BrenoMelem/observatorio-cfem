@@ -92,7 +92,7 @@ As médias de `grupo` da CFEM declarada não incluem Parauapebas nem Canaã dos 
 | --- | --- | --- |
 | Arrecadado pelas duas cidades | `agregacoes/cfem_arrecadada?ano_inicio=2022&agrupar=periodo&{foco}` | **Pronto.** Com o ano aberto, vem `parcial` |
 | Cota municipal (60%) | `agregacoes/cfem_estimada?categoria=municipio&agrupar=categoria&ano_inicio=2022&{foco}` | **Pronto.** É estimativa pela lei, não repasse. Com o ano aberto, vem `parcial` |
-| Receita declarada pelas duas cidades | `resumos/receita_cfem_declarada?somar_municipios=true&{foco}` | **Pronto** (campo `soma`), desde 2019. Só anos fechados |
+| Receita declarada pelas duas cidades | `resumos/receita_cfem_declarada?somar_municipios=true&{foco}` | **Pronto** (campo `soma`), desde 2019. Só anos fechados. Não some com a de 2013 a 2018 |
 | Despesa das duas cidades | `resumos/despesa_funcao_liquidada?somar_municipios=true&categoria=total&{foco}` | **Pronto** (campo `valor_final`; o ano está em `ano_final`) |
 | Resultados | | **Sem dado** (ver a dimensão social) |
 | Cartões: CFEM no ano | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&ano_inicio=2025&ano_fim=2025&{foco}` | **Pronto** |
@@ -183,17 +183,32 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 | Preço do minério de ferro | `dimensoes/economica?indicador=preco_minerio_ferro_spot_media_anual` | **Parcial:** desde 2009, só anos com os 12 meses; o ano aberto está na mensal, `preco_minerio_ferro_spot`. A série de 1985 a 2005, `preco_minerio_ferro_contrato`, tem outra unidade; não emende as duas |
 | Preço do cobre | `dimensoes/economica?indicador=preco_cobre_media_anual` | **Pronto.** Desde 2000; o ano aberto está na mensal, `preco_cobre` |
 | Cota municipal da CFEM | `agregacoes/cfem_estimada?categoria=municipio&agrupar=ano&agrupar=municipio&ano_inicio=2013&ano_fim=2025&{foco}` | **Pronto.** Médias em `cfem_cota_municipal_media`; não há média dos mineradores |
-| Composição das receitas correntes de Canaã dos Carajás | `dimensoes/economica?indicador=percentual_na_receita_corrente&municipio_id=1502152` | **Parcial:** a CFEM declarada começa em 2019 |
+| Composição das receitas correntes de Canaã dos Carajás | `dimensoes/economica?indicador=percentual_na_receita_corrente&municipio_id=1502152` | **Parcial:** a CFEM declarada começa em 2019. De 2013 a 2018 não a acrescente à pilha: ver [a nota](#cfem-declarada-antes-e-depois-de-2019) |
 | Composição das receitas correntes | `dimensoes/economica?indicador=percentual_na_receita_corrente&ano_inicio=2024&ano_fim=2024` | **Pronto.** Empilhe `cfem_declarada`, `cota_parte_icms`, `cota_parte_fpm`, `transferencias_sus`, `transferencias_fundeb`, `impostos_proprios` e `demais`; `iptu` e `issqn` já estão em `impostos_proprios`. Use o `categoria_nome` de `demais`: enquanto o pacote tiver uma coleta do SICONFI anterior a 28/12/2026, SUS e FUNDEB não saem e ele diz que os inclui. Mostre o `aviso`, que diz a conta que o município não declarou. Em reais, `transferencias_sus` e `transferencias_fundeb` |
 | Divisão do ICMS repassado aos municípios da RI Carajás | `dimensoes/economica?indicador=participacao_icms_na_ri&ano_inicio=2023&ano_fim=2023` | **Pronto.** A parte da RI no Pará é `participacao_ri_no_icms_pa` |
 | Impostos próprios | `dimensoes/economica?indicador=percentual_impostos_no_pib&indicador=percentual_impostos_na_receita_corrente&ano_inicio=2023&ano_fim=2023` | **Pronto:** municípios, RI e Pará |
-| Peso da CFEM na receita corrente | `dimensoes/economica?indicador=percentual_na_receita_corrente&categoria=cfem_declarada` | **Parcial:** desde 2019 |
+| Peso da CFEM na receita corrente | `dimensoes/economica?indicador=percentual_na_receita_corrente&categoria=cfem_declarada` e, de 2013 a 2018, `dimensoes/economica?indicador=percentual_cfem_declarada_dca_na_receita_corrente` | **Pronto** em duas séries separadas; ver [a nota](#cfem-declarada-antes-e-depois-de-2019) |
 | Canaã dos Carajás: despesa por função | `dimensoes/economica?indicador=despesa_funcao_liquidada_percentual&municipio_id=1502152` | **Pronto.** Função ÷ total; subfunção ÷ função |
 | Urbanismo: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=15` | **Parcial:** municípios e RI (2017 a 2024); sem mineradores nem Brasil. Ver [a nota](#despesa-por-habitante-e-as-médias-de-comparação) |
 | Agricultura: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=20` | **Parcial:** idem |
 | Investimentos como % da despesa total | `dimensoes/economica?indicador=percentual_investimento_na_despesa` | **Pronto:** municípios, RI (2017 a 2024) e grupos |
 | Investimento per capita | `dimensoes/economica?indicador=investimento_pago_por_habitante&indicador=investimento_pago_por_habitante_ri&ano_inicio=2024&ano_fim=2024` | **Parcial:** municípios e RI (2017 a 2024); sem mineradores nem Brasil |
 | Explorador da despesa por função e subfunção | `dimensoes/economica?indicador=despesa_funcao_liquidada&municipio_id=1505536` | **Pronto** para as cidades; troque `liquidada` por `empenhada` ou `paga`, e acrescente `_por_habitante` para a outra medida |
+
+### CFEM declarada antes e depois de 2019
+
+São duas fontes, e por isso duas séries:
+
+| Anos | Em reais | Peso na receita corrente | Fonte |
+| --- | --- | --- | --- |
+| 2013 a 2018 | `receita_cfem_declarada_dca` | `percentual_cfem_declarada_dca_na_receita_corrente` | DCA |
+| 2019 em diante | `receita_cfem_declarada` | `percentual_na_receita_corrente`, categoria `cfem_declarada` | MSC (a receita corrente é da DCA) |
+
+- **Consulta em reais:** `dimensoes/economica?indicador=receita_cfem_declarada_dca&indicador=receita_cfem_declarada&municipio_id=1505536`.
+- **Consulta do peso:** duas chamadas, as da tabela acima, porque o filtro `categoria=cfem_declarada` esconde o indicador da DCA, que não tem categoria.
+- **No gráfico:** duas séries, cada uma com o seu nome e a sua fonte, sem linha entre 2018 e 2019, sem soma e sem variação entre os dois períodos. O percentual já vem pronto.
+- **Ausências:** só de 4 a 6 municípios têm valor em cada ano de 2013 a 2018. Mostre lacuna, nunca zero. Não há valor da RI: não some os municípios para fazer um.
+- **`conferencia` até 2018:** compara com a CFEM recebida da ANM, e não com outra declaração do município.
 
 ### Despesa por habitante e as médias de comparação
 
@@ -314,7 +329,7 @@ Como ler:
 - Médias da CFEM por substância, por titular ou para um recorte que não comece em janeiro.
 - Filtro de titular pessoa física ou jurídica.
 - Posição do município no ranking nacional da CFEM.
-- CFEM declarada antes de 2019.
+- CFEM declarada antes de 2013, e a dos municípios que não a declararam em conta própria de 2013 a 2018.
 
 O que vai entrar, e em que ordem, é decisão do mantenedor; os itens com prazo estão no [backlog](../produto/backlog.md).
 
