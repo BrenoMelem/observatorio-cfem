@@ -159,7 +159,7 @@ def test_baixar_repete_so_a_falha_transitoria(tmp_path: Path, monkeypatch: pytes
 
 
 def test_cli_grava_saidas_do_github(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """O workflow decide pela saída `arrecadacao_mudou` se chama a coleta da CFEM."""
+    """O workflow decide pelas saídas `arrecadacao_mudou` e `distribuicao_mudou` quais coletas chama (RN-CFE-10)."""
     conteudo = {"arrecadacao": CABECALHO + "\n" + _linha("2024", "2", "1505536", "1,00") + "\n"}
     baixador = _baixador(conteudo)
     monkeypatch.setattr(arquivamento, "baixar", lambda url, destino, certificado: baixador(url, destino))
@@ -168,7 +168,12 @@ def test_cli_grava_saidas_do_github(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert arquivamento.main([*argumentos, "--github-output", str(saida)]) == 0
     linhas = saida.read_text(encoding="utf-8").splitlines()
     assert "mudou=true" in linhas and "arrecadacao_mudou=true" in linhas
+    assert any(linha.startswith("distribuicao_mudou=") for linha in linhas)
     assert any(linha.startswith("tag=anm-") for linha in linhas)
     saida.unlink()
     assert arquivamento.main([*argumentos, "--github-output", str(saida)]) == 0
-    assert saida.read_text(encoding="utf-8").splitlines()[:2] == ["mudou=false", "arrecadacao_mudou=false"]
+    assert saida.read_text(encoding="utf-8").splitlines()[:3] == [
+        "mudou=false",
+        "arrecadacao_mudou=false",
+        "distribuicao_mudou=false",
+    ]

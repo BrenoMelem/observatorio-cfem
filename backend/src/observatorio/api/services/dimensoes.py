@@ -34,6 +34,7 @@ DIMENSOES = {
     ),
     "economica": (
         "cfem_arrecadada",
+        "cfem_recebida",
         "preco_minerio_ferro_contrato",
         "preco_minerio_ferro_spot",
         "preco_cobre",
@@ -91,6 +92,10 @@ DIMENSOES = {
 }
 MOTIVOS = {
     "cfem_arrecadada": "Lote da API CFEM sem homologação demonstrada para esta camada (RN-VPU-10).",
+    "cfem_recebida": (
+        "Distribuição da CFEM da ANM sem publicação homologada nesta camada (RN-CFE-10, RN-CFE-12): falta a "
+        "referência capturada da página da ANM ou nenhum lote foi aprovado."
+    ),
     "preco_minerio_ferro_contrato": "Série do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
     "preco_minerio_ferro_spot": "Série do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
     "preco_cobre": "Série do Pink Sheet sem publicação homologada nesta camada (RN-FNT-05, RN-VPU-07).",
@@ -172,8 +177,8 @@ LACUNAS = {
     ],
     "economica": [
         (
-            "Distribuição recebida: sem publicação homologada nesta camada. Receita corrente, cota-parte do ICMS, "
-            "divisão do ICMS e investimento: o ano corrente fica ausente até a DCA (RN-ENT-12)."
+            "Receita corrente, cota-parte do ICMS, divisão do ICMS e investimento: o ano corrente fica ausente até "
+            "a DCA (RN-ENT-12)."
         ),
         (
             "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
@@ -516,6 +521,16 @@ def consultar(
             "Brasil, grupos `_br`; demais municípios da RI; sempre sem Parauapebas e Canaã), com "
             "`municipios_na_media` e `aviso` abaixo de 5 municípios; o filtro de município não as esconde."
         )
+    if any(o.indicador == CFEM_RECEBIDA for o in todas):
+        notas.append(
+            "CFEM recebida (distribuição da ANM, RN-CFE-10): o campo `categoria` separa `produtor` (o tipo Produtor, "
+            "a CFEM recebida, só onde confere ao centavo com a tabela da ANM por município e mês, RN-CFE-12) e "
+            "`afetado` (soma dos subtipos de afetamento, 2019 a 2022, publicada sem referência externa: "
+            "`conferencia` = `sem referência`, RN-VPU-07). As duas categorias nunca se somam: filtre por "
+            "`categoria`. Em 2022 e 2023 o mês é o do lançamento no arquivo da ANM (campo `aviso`) e não há total "
+            "anual; o total anual de 2025 sai marcado como incompleto, sem julho (RN-CFE-08). Município sem linha no "
+            "mês fica ausente, nunca zero."
+        )
     if any(o.indicador in RECEITAS_DCA for o in todas):
         notas.append(
             "Receita corrente (bruta e líquida do FUNDEB), cota-parte do ICMS e investimento pago: DCA do SICONFI, "
@@ -554,30 +569,50 @@ def consultar(
     )
 
 
+CFEM_RECEBIDA = "cfem_recebida"
+MENSAIS = frozenset({"cfem_arrecadada", CFEM_RECEBIDA})
+"""Indicadores mensais cujo total anual a API calcula (RN-CFE-05/11)."""
+MESES_AUSENTES_NO_ARQUIVO = {(CFEM_RECEBIDA, 2025): frozenset({7})}
+"""RN-CFE-08 (19/11/2026): julho de 2025 falta no arquivo de distribuição; o total de 2025 sai marcado incompleto."""
+AVISO_INCOMPLETO = (
+    "Total anual incompleto: 11 de 12 meses, sem julho de 2025, ausente no arquivo da ANM (RN-CFE-08); não use "
+    "em comparações entre anos."
+)
+
+
 def agregar_anos(observacoes: list[Observacao]) -> tuple[list[Observacao], list[str]]:
-    """RN-CFE-05/11: somente 12 meses validados, soma decimal calculada no servidor."""
-    grupos: dict[tuple[str | None, int], list[Observacao]] = defaultdict(list)
-    saida = [o for o in observacoes if o.indicador != "cfem_arrecadada"]
+    """RN-CFE-05/11: somente 12 meses validados, soma decimal calculada no servidor.
+
+    Na CFEM recebida, o total é por categoria (`produtor` e `afetado` nunca se somam, RN-CFE-10), e o de 2025 sai
+    com os 11 meses presentes no arquivo, marcado como incompleto no campo `aviso` (RN-CFE-08).
+    """
+    grupos: dict[tuple[str, str | None, int, str | None], list[Observacao]] = defaultdict(list)
+    saida = [o for o in observacoes if o.indicador not in MENSAIS]
     notas = []
     for item in observacoes:
-        if item.indicador == "cfem_arrecadada":
-            grupos[(item.municipio_id, item.ano)].append(item)
-    for (codigo, ano), meses in grupos.items():
+        if item.indicador in MENSAIS:
+            grupos[(item.indicador, item.municipio_id, item.ano, item.categoria)].append(item)
+    for (indicador, codigo, ano, categoria), meses in grupos.items():
+        faltam = MESES_AUSENTES_NO_ARQUIVO.get((indicador, ano), frozenset())
+        esperados = set(range(1, 13)) - faltam
+        rotulo = (
+            f"{codigo}/{ano}" if indicador == "cfem_arrecadada" else f"{indicador} {codigo}/{ano}/{categoria}"
+        )
         if (
-            len(meses) != 12
-            or {o.mes for o in meses} != set(range(1, 13))
+            len(meses) != len(esperados)
+            or {o.mes for o in meses} != esperados
             or any(o.valor is None or o.estado_validacao != "validado" for o in meses)
         ):
-            notas.append(f"{codigo}/{ano}: ano incompleto, sem total anual homologado.")
+            notas.append(f"{rotulo}: ano incompleto, sem total anual homologado.")
             continue
         total = sum((Decimal(str(o.valor)) for o in meses), Decimal(0))
-        saida.append(
-            meses[0].model_copy(
-                update={
-                    "mes": None,
-                    "valor": total,
-                    "natureza_valor": "zero real" if total == 0 else "informado",
-                }
-            )
-        )
+        atualizacao: dict[str, object] = {
+            "mes": None,
+            "valor": total,
+            "natureza_valor": "zero real" if total == 0 else "informado",
+        }
+        if faltam:
+            atualizacao["aviso"] = AVISO_INCOMPLETO
+            notas.append(f"{rotulo}: {AVISO_INCOMPLETO}")
+        saida.append(meses[0].model_copy(update=atualizacao))
     return saida, notas

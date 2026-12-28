@@ -13,7 +13,7 @@ from pathlib import Path
 from observatorio.modelo.pacote import ArquivoIndicador, DescricaoPacote
 from observatorio.publicacao.pacote import gravar_versao
 
-_RELATORIO = re.compile(r"qualidade-[a-z]+\.json")
+_RELATORIO = re.compile(r"qualidade-[a-z]+(?:-[a-z]+)*\.json")
 
 
 def _ler_parcial(pasta: Path) -> tuple[DescricaoPacote, dict[str, bytes]]:

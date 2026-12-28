@@ -42,7 +42,7 @@ def publicar(
             raise ValueError(
                 f"{indicador}: observações provisórias fora do último ano (ano aberto, RN-CFE-06)"
             )
-    if not re.fullmatch(r"qualidade-[a-z]+\.json", qualidade):
+    if not re.fullmatch(r"qualidade-[a-z]+(?:-[a-z]+)*\.json", qualidade):
         raise ValueError("Nome do relatório de qualidade inválido")
     pasta.mkdir(parents=True, exist_ok=True)
     trava = pasta / ".publicando"

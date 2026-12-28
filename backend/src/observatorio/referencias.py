@@ -2,7 +2,15 @@
 
 Uso (da raiz):
     python -m observatorio.referencias --pasta data/evidencias-anm \\
-        --mensal data/referencia-cfem-mensal-anm.json --nacional data/referencia-cfem-nacional-anm.json
+        --mensal data/referencia-cfem-mensal-anm.json --nacional data/referencia-cfem-nacional-anm.json \\
+        --distribuicao-mensal data/referencia-cfem-recebida-mensal-anm.json \\
+        --distribuicao-nacional data/referencia-cfem-recebida-nacional-anm.json
+
+Com `--distribuicao-mensal` e `--distribuicao-nacional` (decisão de 19/12/2026), captura também as páginas da
+distribuição, que conferem a CFEM recebida: a do Pará por município e mês (`anm-distribuicao-pa-AAAA.html.gz`,
+de 2008 em diante, porque em 2007 o arquivo da ANM fica 7% abaixo da página nacional) e a nacional, uma página
+com todos os anos (`anm-distribuicao-brasil.html.gz`). Cada par (arrecadação ou distribuição) pode ser pedido
+sozinho.
 
 Captura, ano a ano, as tabelas da ANM Extra e compara com a referência versionada. Um ano cujos valores
 não mudaram fica como está, com a captura e o SHA-256 antigos; só um ano com célula nova, valor
@@ -19,20 +27,27 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from typing import cast
 
 from observatorio import config
 from observatorio.fontes.referencia_anm import (
+    URL_DISTRIBUICAO_NACIONAL,
     Pagina,
     ReferenciaMensal,
     ReferenciaNacional,
     baixar,
     referencia_nacional,
+    referencias_distribuicao_nacionais,
     referencias_municipais,
+    url_distribuicao_municipal,
     url_municipal,
     url_nacional,
 )
 
 PRIMEIRO_ANO = 2004  # 2003 não tem janeiro a abril no arquivo nacional (registro de 25/11/2026)
+PRIMEIRO_ANO_DISTRIBUICAO = 2008
+"""O arquivo de distribuição começa em 2007, mas nesse ano soma 7% menos que a página nacional (nota de evidência
+de 19/12/2026 em RN-CFE-10); com referência, 2007 reprovaria o lote no controle de RN-CFE-12."""
 
 
 @dataclass
@@ -124,8 +139,62 @@ def atualizar(
     return novas_mensais, novas_nacionais, resumo
 
 
+def atualizar_distribuicao(
+    pasta: Path,
+    mensais: list[ReferenciaMensal],
+    nacionais: list[ReferenciaNacional],
+    hoje: date,
+    obter: Callable[[str], Pagina],
+    primeiro_ano: int = PRIMEIRO_ANO_DISTRIBUICAO,
+    resumo: Resumo | None = None,
+) -> tuple[list[ReferenciaMensal], list[ReferenciaNacional], Resumo]:
+    """RN-VPU-07, RN-CFE-12 (decisão de 19/12/2026): as referências da CFEM recebida, só onde os valores mudaram.
+
+    A página municipal é uma por ano, como na arrecadação. A nacional é uma só, com todos os anos: os totais
+    dos anos fechados são comparados juntos, e qualquer mudança regrava a captura e todas as referências
+    nacionais, que passam a citar o SHA-256 novo. O ano corrente (aberto) não entra.
+    """
+    resumo = resumo or Resumo()
+    consultado_em = hoje.isoformat()
+    novas_mensais = [r for r in mensais if not primeiro_ano <= r["ano"] <= hoje.year]
+    for ano in range(primeiro_ano, hoje.year + 1):
+        ate_mes = hoje.month - 1 if ano == hoje.year else 12
+        atuais = [r for r in mensais if r["ano"] == ano]
+        if ate_mes > 0:
+            pagina = obter(url_distribuicao_municipal(ano))
+            capturadas = referencias_municipais(pagina, ano, consultado_em, ate_mes, distribuicao=True)
+            antes = {f"distribuicao:{k}": v for k, v in _valores_mensais(atuais).items()}
+            depois = {f"distribuicao:{k}": v for k, v in _valores_mensais(capturadas).items()}
+            if _comparar(antes, depois, resumo):
+                (pasta / f"anm-distribuicao-pa-{ano}.html.gz").write_bytes(pagina.comprimido)
+                resumo.anos_atualizados.append(f"Distribuição PA {ano}")
+                atuais = capturadas
+        novas_mensais += atuais
+    pagina = obter(URL_DISTRIBUICAO_NACIONAL)
+    capturadas_n = referencias_distribuicao_nacionais(pagina, consultado_em, range(primeiro_ano, hoje.year))
+    antes_n = {f"distribuicao:{k}": v for k, v in _valores_nacionais(nacionais).items()}
+    depois_n = {f"distribuicao:{k}": v for k, v in _valores_nacionais(capturadas_n).items()}
+    novas_nacionais = nacionais
+    if _comparar(antes_n, depois_n, resumo):
+        (pasta / "anm-distribuicao-brasil.html.gz").write_bytes(pagina.comprimido)
+        resumo.anos_atualizados.append("Distribuição Brasil")
+        novas_nacionais = capturadas_n
+    novas_mensais.sort(key=lambda r: (r["ano"], r["municipio_id"], r["mes"]))
+    return novas_mensais, sorted(novas_nacionais, key=lambda r: r["ano"]), resumo
+
+
 def _escrever(caminho: Path, dados: Sequence[ReferenciaMensal] | Sequence[ReferenciaNacional]) -> None:
     caminho.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
+def _ler_json(caminho: Path) -> list[dict[str, object]]:
+    """Referências versionadas; arquivo ainda inexistente começa vazio (primeira captura)."""
+    if not caminho.exists():
+        return []
+    dados = json.loads(caminho.read_text(encoding="utf-8"))
+    if not isinstance(dados, list):
+        raise TypeError(f"Referências inválidas em {caminho}")
+    return dados
 
 
 def main() -> int:
@@ -133,28 +202,60 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--pasta", type=Path, required=True, help="Pasta das capturas .html.gz")
-    parser.add_argument("--mensal", type=Path, required=True, help="Referência mensal por município (JSON)")
-    parser.add_argument("--nacional", type=Path, required=True, help="Totais nacionais anuais (JSON)")
+    parser.add_argument("--mensal", type=Path, help="Arrecadação: referência mensal por município (JSON)")
+    parser.add_argument("--nacional", type=Path, help="Arrecadação: totais nacionais anuais (JSON)")
+    parser.add_argument(
+        "--distribuicao-mensal", type=Path, help="CFEM recebida: referência mensal por município (JSON)"
+    )
+    parser.add_argument(
+        "--distribuicao-nacional", type=Path, help="CFEM recebida: totais nacionais anuais (JSON)"
+    )
     parser.add_argument("--resumo", type=Path, help="Grava o resumo das mudanças em Markdown (corpo do PR)")
     parser.add_argument("--hoje", type=date.fromisoformat, default=date.today(), help="Data de referência")
     args = parser.parse_args()
+    arrecadacao = (args.mensal, args.nacional)
+    distribuicao = (args.distribuicao_mensal, args.distribuicao_nacional)
+    for par, nome in ((arrecadacao, "--mensal e --nacional"), (distribuicao, "--distribuicao-*")):
+        if (par[0] is None) != (par[1] is None):
+            parser.error(f"{nome} vêm juntos")
+    if arrecadacao[0] is None and distribuicao[0] is None:
+        parser.error(
+            "informe --mensal e --nacional, --distribuicao-mensal e --distribuicao-nacional, ou os dois"
+        )
     certificado = config.carregar().certificado_anm
 
     def obter(url: str) -> Pagina:
         time.sleep(1)  # uma requisição por vez: o servidor da ANM é público e lento
         return baixar(url, certificado)
 
+    resumo = Resumo()
+    gravar: list[tuple[Path, list[ReferenciaMensal] | list[ReferenciaNacional]]] = []
     try:
-        mensais = json.loads(args.mensal.read_text(encoding="utf-8"))
-        nacionais = json.loads(args.nacional.read_text(encoding="utf-8"))
         args.pasta.mkdir(parents=True, exist_ok=True)
-        novas_m, novas_n, resumo = atualizar(args.pasta, mensais, nacionais, args.hoje, obter)
-    except (OSError, ValueError) as erro:
+        if args.mensal is not None and args.nacional is not None:
+            mensais = json.loads(args.mensal.read_text(encoding="utf-8"))
+            nacionais = json.loads(args.nacional.read_text(encoding="utf-8"))
+            novas_m, novas_n, resumo_arrecadacao = atualizar(args.pasta, mensais, nacionais, args.hoje, obter)
+            if resumo_arrecadacao.mudou:
+                gravar += [(args.mensal, novas_m), (args.nacional, novas_n)]
+            resumo = resumo_arrecadacao
+        if args.distribuicao_mensal is not None and args.distribuicao_nacional is not None:
+            antes = len(resumo.anos_atualizados)
+            dist_m, dist_n, resumo = atualizar_distribuicao(
+                args.pasta,
+                cast(list[ReferenciaMensal], _ler_json(args.distribuicao_mensal)),
+                cast(list[ReferenciaNacional], _ler_json(args.distribuicao_nacional)),
+                args.hoje,
+                obter,
+                resumo=resumo,
+            )
+            if len(resumo.anos_atualizados) > antes:
+                gravar += [(args.distribuicao_mensal, dist_m), (args.distribuicao_nacional, dist_n)]
+    except (OSError, TypeError, ValueError) as erro:
         print(json.dumps({"situacao": "falhou", "erro": str(erro)}, ensure_ascii=False))
         return 1
-    if resumo.mudou:
-        _escrever(args.mensal, novas_m)
-        _escrever(args.nacional, novas_n)
+    for caminho, dados in gravar:
+        _escrever(caminho, dados)
     if args.resumo:
         args.resumo.write_text(resumo.markdown(), encoding="utf-8")
     print(

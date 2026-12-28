@@ -77,7 +77,8 @@ class Observacao(BaseModel):
         description=(
             "Código da categoria dentro do indicador, quando houver (RN-MOD-03, exceção de 25/11/2026): na "
             "despesa por função, `12` (função), `12.361` (subfunção), `12.demais` (Demais Subfunções) ou "
-            "`total`. Nulo nos indicadores sem categoria."
+            "`total`; na CFEM recebida, `produtor` ou `afetado`, que nunca se somam (RN-CFE-10, exceção de "
+            "20/12/2026). Nulo nos indicadores sem categoria."
         ),
         examples=["12.361"],
     )
@@ -101,8 +102,9 @@ class Observacao(BaseModel):
         description=(
             "Conferência com uma segunda declaração, quando ela só informa (RN-CFE-24, decisão de 05/12/2026): na "
             "CFEM declarada pelo município, `conferido` (MSC igual à DCA na tolerância), `divergente` ou "
-            "`sem referência`; nas médias, quantos membros não conferiam. Nulo nos indicadores em que a "
-            "conferência é trava de publicação (RN-VPU-07)."
+            "`sem referência`; nas médias, quantos membros não conferiam; na CFEM recebida, `sem referência` na "
+            "categoria `afetado`, publicada sem referência externa (RN-VPU-07, 20/12/2026). Nulo nos indicadores "
+            "e categorias em que a conferência é trava de publicação (RN-VPU-07)."
         ),
         examples=["conferido"],
     )
@@ -116,7 +118,8 @@ class Observacao(BaseModel):
         description=(
             "Aviso de leitura do valor: média com menos de 5 municípios, pouco representativa (RN-CFE-24, "
             "30/11/2026), o motivo de uma média ausente ou, no ano em que o código da conta muda, a mudança na "
-            "classificação contábil do Tesouro (RN-ENT-12)."
+            "classificação contábil do Tesouro (RN-ENT-12). Na CFEM recebida, o mês do lançamento em 2022 e 2023 "
+            "e o total anual incompleto de 2025 (RN-CFE-08)."
         ),
     )
     mes_referencia: int | None = Field(
