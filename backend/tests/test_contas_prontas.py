@@ -9,9 +9,14 @@ from typing import Any
 import polars as pl
 import pytest
 
-from observatorio.api.services.dimensoes import CONTAS_PRONTAS, DIMENSOES, POR_HABITANTE_RI
+from observatorio.api.services.dimensoes import (
+    CONTAS_PRONTAS,
+    DESPESA_GRUPOS_RI,
+    DIMENSOES,
+    POR_HABITANTE_RI,
+)
 from observatorio.modelo.observacao import Observacao
-from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.modelo.territorios import GRUPOS_DA_RI, MUNICIPIOS
 from observatorio.publicacao import derivados
 from observatorio.publicacao.pacote import escrever_parquet
 
@@ -360,3 +365,93 @@ def test_ri_por_habitante_fora_da_serie_dos_municipios(manifesto: Path) -> None:
         assert "soma dos 12 municípios ÷ população dos 12" in definicoes[indicador]["nome"]
         assert "média" not in definicoes[indicador]["nome"]
         assert "RN-MOD-18" in definicoes[indicador]["metodo"]
+
+
+MINERADORES = {"1505536", "1502152", "1504208", "1502772"}
+TOTAL = {"categoria": "total", "categoria_nome": "Total"}
+AGRICULTURA = {"categoria": "20", "categoria_nome": "Agricultura"}
+SEGURANCA = {"categoria": "06", "categoria_nome": "Segurança Pública"}
+
+
+def _dos_grupos(*origem: Observacao) -> dict[tuple[str | None, int, str | None], Observacao]:
+    saida = rodar(*origem)["despesa_funcao_liquidada_por_habitante_grupos_ri"]
+    chaves = [(o.grupo, o.ano, o.categoria) for o in saida]
+    assert len(chaves) == len(set(chaves))
+    return dict(zip(chaves, saida, strict=True))
+
+
+def test_grupos_da_ri_dividem_os_doze() -> None:
+    """RN-MOD-18 (28/12/2026), RN-TER-01: os 4 mineradores e os outros 8, sem sobra nem repetição."""
+    mineradores, demais = GRUPOS_DA_RI["mineradores_ri"], GRUPOS_DA_RI["nao_mineradores_ri"]
+    assert set(mineradores) == MINERADORES
+    assert len(demais) == 8 and not mineradores.keys() & demais.keys()
+    assert mineradores | demais == MUNICIPIOS
+
+
+@pytest.mark.parametrize("etapa", ["empenhada", "liquidada", "paga"])
+def test_despesa_por_habitante_dos_grupos_e_soma_sobre_soma(etapa: str) -> None:
+    """RN-MOD-18: 1.300 ÷ 1.200 nos mineradores, e não a média das quatro razões; cada grupo com os seus."""
+    i = f"despesa_funcao_{etapa}"
+    saida = rodar(*dos_doze(i, 2021, "1000", "100", **TOTAL), *POPULACAO)[f"{i}_por_habitante_grupos_ri"]
+    assert [(o.grupo, o.valor, o.municipios_na_media) for o in saida] == [
+        ("mineradores_ri", Decimal("1.08"), 4),
+        ("nao_mineradores_ri", Decimal("1.00"), 8),
+    ]
+    assert {(o.nivel_territorial, o.municipio_id, o.unidade) for o in saida} == {
+        ("grupo", None, "BRL nominal por habitante")
+    }
+    avisos = [o.aviso or "" for o in saida]
+    assert "Parauapebas, Canaã dos Carajás, Marabá e Curionópolis" in avisos[0]
+    assert "1200 pessoas, soma dos 4" in avisos[0] and "800 pessoas, soma dos 8" in avisos[1]
+
+
+def test_falta_num_grupo_nao_derruba_o_outro() -> None:
+    """RN-TER-02: sem um dos 8, a linha deles sai ausente com o nome de quem falta; a dos mineradores segue."""
+    i = "despesa_funcao_liquidada"
+    sem_picarra = [o for o in dos_doze(i, 2021, "1000", "100", **TOTAL) if o.municipio_nome != "Piçarra"]
+    saida = _dos_grupos(*sem_picarra, *POPULACAO)
+    assert saida[("mineradores_ri", 2021, "total")].valor == Decimal("1.08")
+    falta = saida[("nao_mineradores_ri", 2021, "total")]
+    assert (falta.valor, falta.natureza_valor, falta.municipios_na_media) == (None, "ausente", None)
+    assert (falta.aviso or "").endswith(
+        "Sem valor dos não mineradores da RI, que exige os 8 municípios (RN-TER-02). "
+        "Falta 1, sem valor publicado no ano: Piçarra."
+    )
+
+
+def test_funcao_sem_linha_no_grupo_segue_a_ri() -> None:
+    """RN-MOD-10: conta zero se a soma fecha, com o nome no aviso; função sem linha em todo o grupo não sai."""
+    i = "despesa_funcao_liquidada"
+    so_canaa = [obs(i, 2021, "400", **SEGURANCA)]
+    origem = [
+        *dos_doze(i, 2021, "1000", "100", **TOTAL),
+        *dos_doze(i, 2021, "600", "100", **AGRICULTURA),
+        *POPULACAO,
+    ]
+    saida = _dos_grupos(*origem, *so_canaa)
+    com_zero = saida[("mineradores_ri", 2021, "06")]
+    assert com_zero.valor == Decimal("0.33")  # 400 ÷ 1.200
+    assert (com_zero.aviso or "").count(
+        "contados como zero (RN-MOD-10): Curionópolis, Marabá, Parauapebas"
+    ) == 1
+    assert ("nao_mineradores_ri", 2021, "06") not in saida
+    # Em Canaã, 600 + 300 não fecha com 1.000: Agricultura sai, e a função que falta a ela, não.
+    nao_fecha = _dos_grupos(*origem, obs(i, 2021, "100", "1505536", **SEGURANCA))
+    assert nao_fecha[("mineradores_ri", 2021, "20")].valor == Decimal("0.75")  # 900 ÷ 1.200
+    sem_valor = nao_fecha[("mineradores_ri", 2021, "06")]
+    assert sem_valor.valor is None and "Canaã dos Carajás" in (sem_valor.aviso or "")
+
+
+def test_grupos_da_ri_nao_se_confundem_com_os_outros(manifesto: Path) -> None:
+    """RN-MOD-25, RN-TER-09, RN-CFE-24: o manifesto diz a composição e de quais grupos estes se distinguem."""
+    definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
+    assert GRUPOS_DA_RI.keys().isdisjoint(
+        {"mineradores_pa", "mineradores_br", "demais_ri", "maiores_mineradores"}
+    )
+    for indicador in DESPESA_GRUPOS_RI:
+        definicao = definicoes[indicador]
+        assert "média" not in definicao["nome"] and "RN-MOD-18" in definicao["metodo"]
+        assert all(nome in definicao["metodo"] for nome in MUNICIPIOS.values())
+        assert all(
+            g in definicao["limitacoes"] for g in ("mineradores_pa", "demais_ri", "maiores_mineradores")
+        )
