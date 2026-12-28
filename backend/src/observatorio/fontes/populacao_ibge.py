@@ -15,6 +15,7 @@ RN-FNT-19, RN-TER-07) e não confere, não aprova nem publica: isso é da valida
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -31,10 +32,15 @@ VARIAVEL = "9324"
 NOME_VARIAVEL = "População residente estimada"
 UNIDADE_SIDRA = "Pessoas"
 URL_PERIODOS = f"{SIDRA}/periodos"
-URL_DADOS = (
-    f"{SIDRA}/periodos/all/variaveis/{VARIAVEL}"
-    f"?localidades={quote('N6[' + ','.join(MUNICIPIOS) + ']', safe='')}"
-)
+
+
+def url_dados(municipios: Mapping[str, str]) -> str:
+    """RN-FNT-19: o pedido da estimativa, em todos os anos, dos municípios dados."""
+    localidades = quote("N6[" + ",".join(municipios) + "]", safe="")
+    return f"{SIDRA}/periodos/all/variaveis/{VARIAVEL}?localidades={localidades}"
+
+
+URL_DADOS = url_dados(MUNICIPIOS)
 FTP = "https://ftp.ibge.gov.br"
 URL_CENSO = (
     f"{FTP}/Censos/Censo_Demografico_2022/Populacao_e_domicilios_Primeiros_resultados/"
@@ -101,7 +107,7 @@ def _valor(bruto: object, onde: str) -> tuple[Decimal | None, Natureza]:
 
 def _observacao(
     indicador: str,
-    codigo: str,
+    municipio: tuple[str, str],
     ano: int,
     valor: tuple[Decimal | None, Natureza],
     fonte: str,
@@ -111,8 +117,8 @@ def _observacao(
 ) -> Observacao:
     return Observacao(
         indicador=indicador,
-        municipio_id=codigo,
-        municipio_nome=MUNICIPIOS[codigo],
+        municipio_id=municipio[0],
+        municipio_nome=municipio[1],
         nivel_territorial="município",
         ano=ano,
         mes=None,
@@ -128,7 +134,9 @@ def _observacao(
     )
 
 
-def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tuple[Observacao, ...]:
+def converter(
+    corpo: bytes, anos: list[int], instante: str, edicao: str, municipios: Mapping[str, str] = MUNICIPIOS
+) -> tuple[Observacao, ...]:
     """RN-VPU-04, RN-FNT-19: uma observação por município e ano; confere variável, unidade e municípios."""
     dados = _json(corpo, "dados")
     if not isinstance(dados, list) or len(dados) != 1 or not isinstance(dados[0], dict):
@@ -152,11 +160,11 @@ def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tupl
     for serie in resultados[0]["series"]:
         localidade = serie.get("localidade", {})
         codigo = str(localidade.get("id"))
-        if codigo not in MUNICIPIOS or codigo in vistos:
+        if codigo not in municipios or codigo in vistos:
             raise ValueError(f"População: município {codigo} não pedido ou repetido (RN-FNT-19)")
         vistos.add(codigo)
-        nome = re.sub(r"\s*\(PA\)$", "", str(localidade.get("nome", "")))
-        if sem_acento(nome) != sem_acento(MUNICIPIOS[codigo]):
+        nome = re.sub(r"\s*\([A-Z]{2}\)$", "", str(localidade.get("nome", "")))
+        if sem_acento(nome) != sem_acento(municipios[codigo]):
             raise ValueError(f"População: {codigo} devolvido como {nome!r} (RN-FNT-19, RN-TER-07)")
         valores = serie.get("serie")
         if not isinstance(valores, dict) or set(valores) != esperados:
@@ -164,7 +172,7 @@ def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tupl
         saida.extend(
             _observacao(
                 INDICADOR_ESTIMADA,
-                codigo,
+                (codigo, municipios[codigo]),
                 ano,
                 _valor(valores[str(ano)], f"{codigo} {ano}"),
                 f"IBGE SIDRA, agregado 6579, variável {VARIAVEL}",
@@ -173,17 +181,26 @@ def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tupl
             )
             for ano in anos
         )
-    if faltam := sorted(set(MUNICIPIOS) - vistos):
+    if faltam := sorted(set(municipios) - vistos):
         raise ValueError(f"População: resposta sem os municípios {faltam} (RN-FNT-19)")
     return tuple(saida)
 
 
-def coletar(pasta: Path, buscar: Buscar = buscar_http, agora: datetime | None = None) -> LotePopulacao:
-    """RN-FON-13/14: guarda os quatro brutos com a proveniência e devolve os dois indicadores separados."""
+def coletar(
+    pasta: Path,
+    buscar: Buscar = buscar_http,
+    agora: datetime | None = None,
+    municipios: Mapping[str, str] = MUNICIPIOS,
+) -> LotePopulacao:
+    """RN-FON-13/14: guarda os quatro brutos com a proveniência e devolve os dois indicadores separados.
+
+    `municipios` (código → nome) são os 12 da RI, salvo na coleta do grupo dos maiores mineradores (RN-TER-09).
+    """
     instante = (agora or datetime.now(UTC)).isoformat()
+    origem = url_dados(municipios)
     origens = {
         "periodos.json": URL_PERIODOS,
-        "sidra-6579.json": URL_DADOS,
+        "sidra-6579.json": origem,
         URL_CENSO.rsplit("/", 1)[1]: URL_CENSO,
         URL_RELACAO.rsplit("/", 1)[1]: URL_RELACAO,
     }
@@ -198,7 +215,7 @@ def coletar(pasta: Path, buscar: Buscar = buscar_http, agora: datetime | None = 
     filtros: dict[str, object] = {
         "agregado": "6579",
         "variavel": VARIAVEL,
-        "municipios": list(MUNICIPIOS),
+        "municipios": list(municipios),
         "anos": anos,
     }
     indice = {
@@ -208,19 +225,19 @@ def coletar(pasta: Path, buscar: Buscar = buscar_http, agora: datetime | None = 
     }
     (pasta / "indice.json").write_text(json.dumps(indice, ensure_ascii=False, indent=2), encoding="utf-8")
     denominadores = {
-        2022: (ler_censo(corpos[URL_CENSO], "Censo 2022"), URL_CENSO),
+        2022: (ler_censo(corpos[URL_CENSO], "Censo 2022", municipios), URL_CENSO),
         2023: (
-            ler_municipios(corpos[URL_RELACAO], TITULO_RELACAO, "relação de 2023"),
+            ler_municipios(corpos[URL_RELACAO], TITULO_RELACAO, "relação de 2023", municipios=municipios),
             URL_RELACAO,
         ),
     }
     dados = {nome: h for nome, h in hashes.items() if nome != "periodos.json"}
     return LotePopulacao(
-        estimadas=converter(corpos[URL_DADOS], anos, instante, hashes["sidra-6579.json"]),
+        estimadas=converter(corpos[origem], anos, instante, hashes["sidra-6579.json"], municipios),
         censitarias=tuple(
             _observacao(
                 INDICADOR_CENSITARIA,
-                codigo,
+                (codigo, municipios[codigo]),
                 ano,
                 (Decimal(valor), "informado"),
                 FONTES_CENSITARIA[ano],
@@ -235,6 +252,6 @@ def coletar(pasta: Path, buscar: Buscar = buscar_http, agora: datetime | None = 
         arquivos=dados,
         bruto=pasta,
         coletado_em=instante,
-        origem=URL_DADOS,
+        origem=origem,
         filtros=filtros,
     )

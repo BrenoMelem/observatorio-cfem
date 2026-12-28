@@ -31,6 +31,11 @@ Baixa a população estimada (SIDRA 6579) e os denominadores de 2022 e 2023 (Cen
 publica só os anos iguais à tabela oficial do IBGE (RN-FNT-01, RN-VPU-07), capturada por
 `observatorio.referencias_populacao`.
 
+Uso: python -m observatorio.coleta maiores-mineradores --distribuicao-anm distribuicao.csv.gz [--somente-se-mudou]
+Baixa o PIB, a população, a despesa por função e o investimento dos dez municípios que mais recebem CFEM, sem
+Parauapebas e Canaã dos Carajás, e publica só os valores por habitante do grupo (RN-TER-09, RN-MOD-18). A lista é a de
+`data/maiores-mineradores.json`, conferida com a distribuição da ANM.
+
 Uso: python -m observatorio.coleta cfem-autuacoes --arquivo autuacao.csv.gz [--origem URL] [--somente-se-mudou]
 Lê as autuações da CFEM (RN-CFE-13), sem referência externa, e publica os eventos, a série anual e as médias.
 
@@ -58,6 +63,7 @@ from observatorio import config
 from observatorio.fontes import (
     anm_autuacao,
     cfem_recebida,
+    maiores_mineradores,
     pib_ibge,
     pink_sheet,
     populacao_ibge,
@@ -66,19 +72,27 @@ from observatorio.fontes import (
     siconfi_cfem,
     siconfi_receitas,
 )
-from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo
+from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo, sha256_csv
 from observatorio.fontes.referencia_anm import extrair_estado, ler_captura
+from observatorio.modelo.maiores_mineradores import INDICADORES as INDICADORES_MINERADORES
+from observatorio.modelo.maiores_mineradores import GrupoMineradores
+from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.pacote import DescricaoPacote
-from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
+from observatorio.modelo.referencia_populacao import ReferenciaPopulacao, ReferenciaPopulacaoGrupo
+from observatorio.publicacao import maiores_mineradores as contas_mineradores
 from observatorio.publicacao.montagem import montar
 from observatorio.publicacao.pacote import publicar
 from observatorio.validacao import cfem_autuacoes, cfem_detalhe, cfem_estimada, cfem_medias
 from observatorio.validacao import cfem_recebida as validacao_recebida
+from observatorio.validacao import maiores_mineradores as validacao_mineradores
 from observatorio.validacao import pib_ibge as validacao_pib
 from observatorio.validacao import pink_sheet as validacao_pink_sheet
 from observatorio.validacao import populacao_ibge as validacao_populacao
 from observatorio.validacao import siconfi as validacao_siconfi
 from observatorio.validacao.cfem import Referencia, ReferenciaNacional, validar
+
+LISTA_MINERADORES = Path("data/maiores-mineradores.json")
+REFERENCIA_MINERADORES = Path("data/referencia-populacao-maiores-mineradores.json")
 
 # Os indicadores que a fonte SICONFI publica: despesa por função, CFEM declarada e receitas da DCA.
 INDICADORES_SICONFI = (
@@ -230,7 +244,7 @@ def executar(
         resultado = cfem_medias.acrescentar(resultado, lote, refs_nacionais, estaduais)
         nomes = {} if autuacao is None else anm_autuacao.nomes_por_cnpj(autuacao)
         resultado = cfem_detalhe.acrescentar(resultado, lote, nomes)
-        relatorio["sha256_autuacao"] = None if autuacao is None else _sha256_csv(autuacao)
+        relatorio["sha256_autuacao"] = None if autuacao is None else sha256_csv(autuacao)
         relatorio.update(resultado.relatorio)
         if resultado.aprovado:
             versao = publicar(
@@ -335,20 +349,6 @@ def _sha256_referencias(*arquivos: Path | None) -> str:
     return resumo.hexdigest()
 
 
-def _sha256_csv(arquivo: Path) -> str:
-    """RN-FON-13: SHA-256 do CSV, descompactando o `.csv.gz` da Release, igual ao registrado pela fonte."""
-    if arquivo.suffix != ".gz":
-        return hash_arquivo(arquivo)
-    resumo = hashlib.sha256()
-    try:
-        with gzip.open(arquivo, "rb") as entrada:
-            while bloco := entrada.read(1 << 20):
-                resumo.update(bloco)
-    except (OSError, EOFError) as erro:
-        raise ValueError("ANM: arquivo compactado ilegível") from erro
-    return resumo.hexdigest()
-
-
 def executar_cfem_recebida(
     arquivo: Path,
     referencias: Path | None,
@@ -375,7 +375,7 @@ def executar_cfem_recebida(
         if (
             somente_se_mudou
             and anterior is not None
-            and anterior.get("sha256_bruto") == _sha256_csv(arquivo)
+            and anterior.get("sha256_bruto") == sha256_csv(arquivo)
             and anterior.get("sha256_referencias") == sha_referencias
         ):
             relatorio.update(
@@ -449,7 +449,7 @@ def executar_cfem_autuacoes(
     relatorio: dict[str, object] = {"execucao": execucao, "situacao": "reprovado"}
     try:
         anterior = _relatorio_publicado(configuracao.publicado_dir, "qualidade-cfem-autuacoes.json")
-        if somente_se_mudou and anterior is not None and anterior.get("sha256_bruto") == _sha256_csv(arquivo):
+        if somente_se_mudou and anterior is not None and anterior.get("sha256_bruto") == sha256_csv(arquivo):
             relatorio.update(
                 situacao="sem_mudanca",
                 motivo="Arquivo de autuações igual ao do pacote publicado (RN-TMP-02)",
@@ -770,6 +770,87 @@ def executar_pib(
     }
 
 
+def executar_maiores_mineradores(
+    distribuicao_anm: Path,
+    somente_se_mudou: bool = False,
+    buscar: pib_ibge.Buscar = pib_ibge.buscar_http,
+    buscar_siconfi: siconfi.Buscar = siconfi.buscar_http,
+    lista: Path = LISTA_MINERADORES,
+    referencia: Path = REFERENCIA_MINERADORES,
+) -> dict[str, object]:
+    """RN-TER-09, RN-MOD-18, RN-VPU-06: coleta os dez maiores mineradores e publica só os valores do grupo.
+
+    Para, sem publicar, se a lista versionada não for a do arquivo da ANM. Com `somente_se_mudou`, termina em
+    `sem_mudanca`, antes das consultas das finanças, se o grupo, o IBGE, a referência e as entregas são os publicados.
+    """
+    configuracao = config.carregar()
+    qualidade = configuracao.dados_dir / "qualidade"
+    qualidade.mkdir(parents=True, exist_ok=True)
+    execucao = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex[:8]
+    relatorio: dict[str, object] = {"execucao": execucao, "situacao": "reprovado"}
+    pasta_bruta = configuracao.dados_dir / "bruto" / "maiores-mineradores" / execucao
+    try:
+        grupo = GrupoMineradores.model_validate_json(lista.read_bytes())
+        corpo = referencia.read_bytes()
+        oficiais = ReferenciaPopulacaoGrupo.model_validate_json(corpo)
+        validacao_mineradores.conferir_referencia(grupo, oficiais)
+        sha_anm = sha256_csv(distribuicao_anm)
+        atual = maiores_mineradores.ranking(distribuicao_anm, grupo.municipios(), sha_anm, grupo.fonte)
+        maiores_mineradores.conferir_grupo(grupo, atual)
+        anterior = _relatorio_publicado(configuracao.publicado_dir, "qualidade-maiores-mineradores.json")
+        corrente = datetime.now(UTC).year
+        ibge = maiores_mineradores.coletar_ibge(pasta_bruta, buscar, grupo)
+        entregas = maiores_mineradores.consultar_entregas(pasta_bruta, buscar_siconfi, grupo, corrente)
+        edicao = validacao_mineradores.resumo_edicao(
+            grupo, *ibge, entregas, hashlib.sha256(corpo).hexdigest()
+        )
+        if somente_se_mudou and anterior is not None and anterior.get("edicao") == edicao:
+            relatorio.update(
+                situacao="sem_mudanca",
+                motivo="Grupo, edições do IBGE, referência e entregas iguais aos publicados (RN-TMP-02)",
+            )
+        else:
+            lote = maiores_mineradores.coletar(pasta_bruta, grupo, ibge, entregas, buscar_siconfi, corrente)
+            resultado = validacao_mineradores.validar(lote, oficiais, anterior)
+            relatorio.update(resultado.relatorio)
+            relatorio.update(edicao=edicao, sha256_distribuicao=sha_anm, bruto=str(pasta_bruta))
+            if resultado.aprovado:
+                do_grupo = tuple(contas_mineradores.calcular(resultado.observacoes, grupo))
+                relatorio["publicadas"] = _contagem(do_grupo)
+                relatorio["versao_pacote"] = publicar(
+                    replace(resultado, observacoes=do_grupo, relatorio=dict(relatorio)),
+                    configuracao.publicado_dir,
+                    configuracao.manifesto,
+                    qualidade="qualidade-maiores-mineradores.json",
+                    indicadores_da_fonte=frozenset(INDICADORES_MINERADORES),
+                )
+            else:
+                relatorio["pendencia"] = "Revisar erros; publicação anterior preservada (RN-VPU-03)"
+    except (OSError, ValueError) as erro:
+        relatorio.update(
+            situacao="reprovado",
+            erros=[str(erro)],
+            pendencia="Coleta falhou; publicação anterior preservada (RN-VPU-03)",
+        )
+    finally:
+        caminho_relatorio = qualidade / f"maiores-mineradores-{execucao}.json"
+        caminho_relatorio.write_text(json.dumps(relatorio, ensure_ascii=False, indent=2), encoding="utf-8")
+    campos = ("situacao", "linhas_lidas", "publicadas", "conferencia", "versao_pacote")
+    return {c: relatorio.get(c) for c in campos} | {
+        "relatorio": str(caminho_relatorio),
+        "bruto": str(pasta_bruta),
+    }
+
+
+def _contagem(observacoes: tuple[Observacao, ...]) -> dict[str, dict[str, int]]:
+    """RN-VPU-06: por indicador, quantos pontos têm valor e quantos saem ausentes."""
+    saida: dict[str, dict[str, int]] = {}
+    for o in observacoes:
+        contagem = saida.setdefault(o.indicador, {"com_valor": 0, "ausentes": 0})
+        contagem["ausentes" if o.valor is None else "com_valor"] += 1
+    return saida
+
+
 REFERENCIA_POPULACAO = Path("data/referencia-populacao-ibge.json")
 
 
@@ -844,6 +925,7 @@ def main() -> int:
             "pinksheet",
             "pib",
             "populacao",
+            "maiores-mineradores",
             "montar",
         ],
     )
@@ -884,7 +966,8 @@ def main() -> int:
     parser.add_argument(
         "--distribuicao-anm",
         type=Path,
-        help="SICONFI: distribuicao.csv.gz da Release anm-*, para as médias de produtores (RN-CFE-24)",
+        help="SICONFI: distribuicao.csv.gz da Release anm-*, para as médias de produtores (RN-CFE-24); "
+        "maiores-mineradores: o mesmo arquivo, que confere a lista do grupo (RN-TER-09)",
     )
     parser.add_argument(
         "--autuacao",
@@ -903,8 +986,8 @@ def main() -> int:
         return 0
     if args.parcial:
         parser.error("--parcial vale só para montar")
-    if args.distribuicao_anm is not None and args.fonte != "siconfi":
-        parser.error("--distribuicao-anm vale só para o SICONFI")
+    if args.distribuicao_anm is not None and args.fonte not in ("siconfi", "maiores-mineradores"):
+        parser.error("--distribuicao-anm vale só para o SICONFI e os maiores mineradores")
     if args.autuacao is not None and args.fonte != "cfem":
         parser.error("--autuacao vale só para a CFEM arrecadada")
     if args.cache_brasil is not None and args.fonte not in ("siconfi", "siconfi-brasil"):
@@ -923,6 +1006,20 @@ def main() -> int:
         ):
             parser.error("a população só aceita --referencias e --somente-se-mudou")
         resumo = executar_populacao(args.referencias or REFERENCIA_POPULACAO, args.somente_se_mudou)
+        print(json.dumps(resumo, ensure_ascii=False))
+        return 0 if resumo["situacao"] in {"aprovado", "sem_mudanca"} else 1
+    if args.fonte == "maiores-mineradores":
+        if any(
+            v is not None
+            for v in (args.arquivo, args.origem, args.referencias, args.referencias_nacionais)
+            + (args.evidencias, args.consumo_assistente)
+        ):
+            parser.error("os maiores mineradores só aceitam --distribuicao-anm e --somente-se-mudou")
+        if args.distribuicao_anm is None:
+            parser.error(
+                "maiores-mineradores exige --distribuicao-anm (o distribuicao.csv.gz da Release anm-*)"
+            )
+        resumo = executar_maiores_mineradores(args.distribuicao_anm, args.somente_se_mudou)
         print(json.dumps(resumo, ensure_ascii=False))
         return 0 if resumo["situacao"] in {"aprovado", "sem_mudanca"} else 1
     if args.fonte == "cfem-autuacoes":

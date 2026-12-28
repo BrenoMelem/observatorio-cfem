@@ -14,7 +14,6 @@ from decimal import Decimal
 from observatorio.modelo.lote import LotePopulacao, Resultado
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
-from observatorio.modelo.territorios import MUNICIPIOS
 
 FAIXA = (Decimal(1), Decimal(5_000_000))
 """RN-VPU-02: faixa plausível da população de um município, a do laboratório."""
@@ -29,11 +28,11 @@ def resumo_edicao(lote: LotePopulacao, sha256_referencias: str) -> dict[str, obj
     }
 
 
-def _motivo(pontos: list[Observacao], referencia: dict[str, int] | None) -> str:
-    """Por que o ano fica fora; texto vazio se os 12 conferem."""
+def _motivo(pontos: list[Observacao], referencia: dict[str, int] | None, esperados: set[str]) -> str:
+    """Por que o ano fica fora; texto vazio se todos os municípios conferem."""
     valores = {o.municipio_id or "": o.valor for o in pontos}
-    if set(valores) != set(MUNICIPIOS) or any(v is None for v in valores.values()):
-        return "ano sem valor para algum dos 12 municípios (RN-MOD-10)"
+    if set(valores) != esperados or any(v is None for v in valores.values()):
+        return f"ano sem valor para algum dos {len(esperados)} municípios (RN-MOD-10)"
     if fora := sorted(c for c, v in valores.items() if v is None or not FAIXA[0] <= v <= FAIXA[1]):
         return f"população fora da faixa plausível em {fora} (RN-VPU-02)"
     if referencia is None:
@@ -45,12 +44,16 @@ def _motivo(pontos: list[Observacao], referencia: dict[str, int] | None) -> str:
 
 
 def validar(lote: LotePopulacao, referencias: ReferenciaPopulacao) -> Resultado:
-    """RN-VPU-06: separa os anos que conferem dos que ficam fora; os dois denominadores têm de conferir."""
+    """RN-VPU-06: separa os anos que conferem dos que ficam fora; os dois denominadores têm de conferir.
+
+    Os municípios são os da referência: os 12 da RI ou os do grupo dos maiores mineradores (RN-TER-09).
+    """
+    esperados = referencias.esperados()
     oficiais = {ano: tabela.valores for ano, tabela in referencias.estimativas.items()}
     implicitas = {
         ano: {codigo: razao.populacao() for codigo, razao in valores.items()}
         for ano, valores in referencias.denominadores.valores.items()
-        if set(valores) == set(MUNICIPIOS)
+        if set(valores) == esperados
     }
     publicaveis: list[Observacao] = []
     conferidos: dict[str, list[int]] = {}
@@ -60,7 +63,7 @@ def validar(lote: LotePopulacao, referencias: ReferenciaPopulacao) -> Resultado:
         for o in grupo:
             por_ano[o.ano].append(o)
         indicador = grupo[0].indicador
-        motivos = {ano: _motivo(p, referencia.get(str(ano))) for ano, p in sorted(por_ano.items())}
+        motivos = {ano: _motivo(p, referencia.get(str(ano)), esperados) for ano, p in sorted(por_ano.items())}
         conferidos[indicador] = [ano for ano, motivo in motivos.items() if not motivo]
         fora[indicador] = {str(ano): motivo for ano, motivo in motivos.items() if motivo}
         for ano in conferidos[indicador]:

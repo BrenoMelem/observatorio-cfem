@@ -22,7 +22,7 @@ import re
 import time
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -178,11 +178,11 @@ def ler_periodos(corpo: bytes) -> dict[int, str]:
     return saida
 
 
-def url_dados(anos: list[int]) -> str:
-    """O pedido único com os 12 municípios, o Pará, o Brasil, os anos e as sete variáveis (RN-FNT-19)."""
+def url_dados(anos: list[int], municipios: Mapping[str, str] = MUNICIPIOS) -> str:
+    """O pedido único com os municípios (os 12 da RI), o Pará, o Brasil, os anos e as sete variáveis (RN-FNT-19)."""
     periodos = "|".join(str(a) for a in anos)
     variaveis = "|".join(VARIAVEIS)
-    niveis = [f"N6[{','.join(MUNICIPIOS)}]", *(f"{n}[{c}]" for c, (_, _, n) in TERRITORIOS.items())]
+    niveis = [f"N6[{','.join(municipios)}]", *(f"{n}[{c}]" for c, (_, _, n) in TERRITORIOS.items())]
     localidades = quote("|".join(niveis), safe="")
     return f"{SIDRA}/periodos/{quote(periodos, safe='')}/variaveis/{quote(variaveis, safe='')}?localidades={localidades}"
 
@@ -204,7 +204,9 @@ def _valor(bruto: object, onde: str) -> tuple[Decimal | None, Natureza]:
     return valor, ("zero real" if valor == 0 else "informado")
 
 
-def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tuple[Observacao, ...]:
+def converter(
+    corpo: bytes, anos: list[int], instante: str, edicao: str, municipios: Mapping[str, str] = MUNICIPIOS
+) -> tuple[Observacao, ...]:
     """RN-VPU-04: uma observação por variável, município e ano, e o PIB do Pará e do Brasil; confere layout e unidade."""
     dados = _json(corpo, "dados")
     if not isinstance(dados, list):
@@ -215,7 +217,7 @@ def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tupl
             f"PIB: variáveis {sorted(por_id)} diferentes das esperadas {sorted(VARIAVEIS)} (RN-VPU-04)"
         )
     esperados = {str(a) for a in anos}
-    localidades = MUNICIPIOS | {codigo: nome for codigo, (nome, _, _) in TERRITORIOS.items()}
+    localidades = dict(municipios) | {codigo: nome for codigo, (nome, _, _) in TERRITORIOS.items()}
     saida: list[Observacao] = []
     for id_variavel, (indicador, nome) in VARIAVEIS.items():
         variavel = por_id[id_variavel]
@@ -243,7 +245,7 @@ def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tupl
             if codigo not in localidades or codigo in vistos:
                 raise ValueError(f"PIB: localidade {codigo} não pedida ou repetida na resposta (RN-FNT-19)")
             vistos.add(codigo)
-            nome_devolvido = re.sub(r"\s*\(PA\)$", "", str(localidade.get("nome", "")))
+            nome_devolvido = re.sub(r"\s*\([A-Z]{2}\)$", "", str(localidade.get("nome", "")))
             if _sem_acento(nome_devolvido) != _sem_acento(localidades[codigo]):
                 raise ValueError(f"PIB: {codigo} devolvido como {nome_devolvido!r} (RN-FNT-19, RN-TER-07)")
             valores = serie.get("serie")
@@ -258,7 +260,7 @@ def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tupl
                     Observacao(
                         indicador=indicador,
                         municipio_id=None if nome_territorio else codigo,
-                        municipio_nome=MUNICIPIOS.get(codigo),
+                        municipio_nome=municipios.get(codigo),
                         nivel_territorial=nivel,
                         territorio_id=codigo if nome_territorio else None,
                         territorio_nome=nome_territorio,
@@ -295,7 +297,7 @@ def _valor_base(bruto: bytes, casas: int, onde: str) -> Decimal:
     return valor
 
 
-def _atividades(linha: bytes, codigo: str, ano: int, instante: str) -> list[Observacao]:
+def _atividades(linha: bytes, codigo: str, nome_municipio: str, ano: int, instante: str) -> list[Observacao]:
     """RN-FNT-02: as três atividades de maior VAB; ano sem nenhuma vira uma observação ausente (RN-MOD-10/15).
 
     A posição que falta num registro com as outras não é preenchida: a validação tira o município e ano.
@@ -311,7 +313,7 @@ def _atividades(linha: bytes, codigo: str, ano: int, instante: str) -> list[Obse
     comum = Observacao(
         indicador=INDICADOR_ATIVIDADE,
         municipio_id=codigo,
-        municipio_nome=MUNICIPIOS[codigo],
+        municipio_nome=nome_municipio,
         nivel_territorial="município",
         ano=ano,
         mes=None,
@@ -347,13 +349,13 @@ class BaseIbge:
     pib: dict[tuple[str, int], Decimal]
 
 
-def ler_base(corpo: bytes, instante: str) -> BaseIbge:
+def ler_base(corpo: bytes, instante: str, municipios: Mapping[str, str] = MUNICIPIOS) -> BaseIbge:
     """RN-VPU-04 e RN-MOD-13/17: lê o PIB per capita oficial (R$/hab.), as atividades e o PIB da base (mil reais).
 
     O PIB de todos os municípios do arquivo é somado para conferir o do Pará e o do Brasil no SIDRA (RN-FNT-02).
     """
     esperados = {
-        (codigo, ano) for codigo in MUNICIPIOS for ano in range(ANO_INICIO, ANO_FINAL_BASE_PER_CAPITA + 1)
+        (codigo, ano) for codigo in municipios for ano in range(ANO_INICIO, ANO_FINAL_BASE_PER_CAPITA + 1)
     }
     pib_base: dict[tuple[str, int], Decimal] = {}
     somas: dict[tuple[str, int], Decimal] = defaultdict(Decimal)
@@ -383,19 +385,19 @@ def ler_base(corpo: bytes, instante: str) -> BaseIbge:
                     somas["1", ano] += pib
                     if linha[20:22] == b"15":
                         somas["15", ano] += pib
-                    if codigo not in MUNICIPIOS:
+                    if codigo not in municipios:
                         continue
                     if chave not in esperados or chave in pib_base:
                         raise ValueError(
                             f"PIB per capita: município e ano inesperados ou repetidos em {onde}"
                         )
                     nome = linha[54:94].decode("latin-1")
-                    if _sem_acento(nome) != _sem_acento(MUNICIPIOS[codigo]):
+                    if _sem_acento(nome) != _sem_acento(municipios[codigo]):
                         raise ValueError(
                             f"PIB per capita: {codigo} devolvido como {nome.strip()!r} (RN-TER-07)"
                         )
                     pib_base[chave] = _valor_base(linha[934:952], 3, f"PIB {onde}")
-                    atividades.extend(_atividades(linha, codigo, ano, instante))
+                    atividades.extend(_atividades(linha, codigo, municipios[codigo], ano, instante))
                     valor = _valor_base(linha[953:971], 2, onde)
                     metodo = METODOS_POPULACIONAIS.get(
                         ano, f"Estimativa municipal da população residente em 1º de julho de {ano}."
@@ -404,7 +406,7 @@ def ler_base(corpo: bytes, instante: str) -> BaseIbge:
                         Observacao(
                             indicador=INDICADOR_PER_CAPITA,
                             municipio_id=codigo,
-                            municipio_nome=MUNICIPIOS[codigo],
+                            municipio_nome=municipios[codigo],
                             nivel_territorial="município",
                             ano=ano,
                             mes=None,
@@ -426,13 +428,21 @@ def ler_base(corpo: bytes, instante: str) -> BaseIbge:
     return BaseIbge(tuple(observacoes), tuple(atividades), pib_base | somas)
 
 
-def coletar(pasta: Path, buscar: Buscar = buscar_http, agora: datetime | None = None) -> LotePib:
-    """RN-FON-13/14: guarda os brutos do SIDRA 5938 e da base 2010–2023 com a proveniência."""
+def coletar(
+    pasta: Path,
+    buscar: Buscar = buscar_http,
+    agora: datetime | None = None,
+    municipios: Mapping[str, str] = MUNICIPIOS,
+) -> LotePib:
+    """RN-FON-13/14: guarda os brutos do SIDRA 5938 e da base 2010–2023 com a proveniência.
+
+    `municipios` (código → nome) são os 12 da RI, salvo na coleta do grupo dos maiores mineradores (RN-TER-09).
+    """
     instante = (agora or datetime.now(UTC)).isoformat()
     corpo_periodos = buscar(URL_PERIODOS)
     periodos = ler_periodos(corpo_periodos)
     anos = sorted(periodos)
-    origem = url_dados(anos)
+    origem = url_dados(anos, municipios)
     corpo = buscar(origem)
     if not corpo:
         raise ValueError("PIB: resposta vazia do SIDRA")
@@ -446,7 +456,7 @@ def coletar(pasta: Path, buscar: Buscar = buscar_http, agora: datetime | None = 
     filtros: dict[str, object] = {
         "agregado": "5938",
         "variaveis": list(VARIAVEIS),
-        "municipios": list(MUNICIPIOS),
+        "municipios": list(municipios),
         "territorios": list(TERRITORIOS),
         "anos": anos,
         "anos_base_per_capita": [ANO_INICIO, ANO_FINAL_BASE_PER_CAPITA],
@@ -467,9 +477,9 @@ def coletar(pasta: Path, buscar: Buscar = buscar_http, agora: datetime | None = 
         ),
         encoding="utf-8",
     )
-    base = ler_base(corpo_per_capita, instante)
+    base = ler_base(corpo_per_capita, instante, municipios)
     return LotePib(
-        observacoes=converter(corpo, anos, instante, sha),
+        observacoes=converter(corpo, anos, instante, sha, municipios),
         periodos={str(ano): data for ano, data in periodos.items()},
         bruto=pasta,
         sha256=sha,

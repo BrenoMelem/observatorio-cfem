@@ -1,6 +1,7 @@
 """Referência versionada da população, conferida por trava (RN-VPU-07, RN-FNT-01, RN-IND-12)."""
 
 from decimal import Decimal
+from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -17,13 +18,6 @@ class TabelaOficial(BaseModel):
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     capturado_em: str
     valores: dict[str, int]
-
-    @model_validator(mode="after")
-    def conferir(self) -> "TabelaOficial":
-        """RN-FNT-19: a tabela traz os 12 municípios, nem mais nem menos."""
-        if set(self.valores) != set(MUNICIPIOS):
-            raise ValueError("Tabela de população sem os 12 municípios (RN-FNT-19)")
-        return self
 
 
 class RazaoPib(BaseModel):
@@ -55,3 +49,27 @@ class ReferenciaPopulacao(BaseModel):
     model_config = ConfigDict(extra="forbid")
     estimativas: dict[str, TabelaOficial]
     denominadores: BasePib
+
+    def esperados(self) -> set[str]:
+        """RN-TER-01: os municípios que cada tabela tem de trazer, nem mais nem menos."""
+        return set(MUNICIPIOS)
+
+    @model_validator(mode="after")
+    def conferir(self) -> Self:
+        """RN-FNT-19: cada tabela traz todos os municípios esperados e só eles."""
+        for ano, tabela in self.estimativas.items():
+            if set(tabela.valores) != self.esperados():
+                raise ValueError(
+                    f"Tabela de população de {ano} sem os {len(self.esperados())} municípios (RN-FNT-19)"
+                )
+        return self
+
+
+class ReferenciaPopulacaoGrupo(ReferenciaPopulacao):
+    """`data/referencia-populacao-maiores-mineradores.json`: a mesma referência para o grupo da RN-TER-09."""
+
+    municipios: tuple[str, ...]
+
+    def esperados(self) -> set[str]:
+        """RN-TER-09: os membros do grupo."""
+        return set(self.municipios)

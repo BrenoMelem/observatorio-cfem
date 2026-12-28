@@ -1,0 +1,67 @@
+{
+  "ano": 2024,
+  "fonte": "ANM, CFEM_Distribuicao.csv, Release anm-2026-12-27-1509",
+  "sha256": "2ab989a0ce597781055d78819dbebec9399bd2e4d3970de9a9845cf4a74a715f",
+  "membros": [
+    {
+      "codigo": "3117504",
+      "nome": "Conceição do Mato Dentro",
+      "uf": "MG",
+      "recebido": "240164990.34"
+    },
+    {
+      "codigo": "3118007",
+      "nome": "Congonhas",
+      "uf": "MG",
+      "recebido": "212685974.68"
+    },
+    {
+      "codigo": "3131901",
+      "nome": "Itabirito",
+      "uf": "MG",
+      "recebido": "197454274.99"
+    },
+    {
+      "codigo": "3131703",
+      "nome": "Itabira",
+      "uf": "MG",
+      "recebido": "195876839.09"
+    },
+    {
+      "codigo": "3144805",
+      "nome": "Nova Lima",
+      "uf": "MG",
+      "recebido": "163256211.79"
+    },
+    {
+      "codigo": "3140001",
+      "nome": "Mariana",
+      "uf": "MG",
+      "recebido": "159470100.02"
+    },
+    {
+      "codigo": "3161908",
+      "nome": "São Gonçalo do Rio Abaixo",
+      "uf": "MG",
+      "recebido": "157909669.08"
+    },
+    {
+      "codigo": "1504208",
+      "nome": "Marabá",
+      "uf": "PA",
+      "recebido": "137610449.76"
+    },
+    {
+      "codigo": "3146107",
+      "nome": "Ouro Preto",
+      "uf": "MG",
+      "recebido": "83910200.82"
+    },
+    {
+      "codigo": "3106408",
+      "nome": "Belo Vale",
+      "uf": "MG",
+      "recebido": "71669418.44"
+    }
+  ]
+}

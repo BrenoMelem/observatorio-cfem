@@ -96,7 +96,8 @@ class Observacao(BaseModel):
             "Grupo de municípios da média, no nível `grupo` (RN-MOD-03, exceção de 28/11/2026; RN-CFE-24): "
             "`mineradores_pa` (mineradores do Pará), `demais_ri` (demais municípios da RI), `produtores_pa` e "
             "`nao_produtores_pa` (pela distribuição da ANM, 05/12/2026) e os mesmos grupos do Brasil (`_br`), "
-            "todos sem Parauapebas e Canaã dos Carajás. Nulo nos outros níveis."
+            "todos sem Parauapebas e Canaã dos Carajás; e `maiores_mineradores`, os dez que mais recebem CFEM, sem "
+            "os mesmos dois (RN-TER-09, 28/12/2026). Nulo nos outros níveis."
         ),
         examples=["mineradores_pa"],
     )
@@ -116,7 +117,8 @@ class Observacao(BaseModel):
     municipios_na_media: int | None = Field(
         default=None,
         description=(
-            "Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026) e nas médias da RI, "
+            "Número de municípios da média, ou da razão das somas (RN-TER-09), no nível `grupo` (RN-CFE-24, "
+            "decisão de 30/11/2026) e nas médias da RI, "
             "do Pará e do Brasil (RN-CFE-27)."
         ),
         examples=[12],

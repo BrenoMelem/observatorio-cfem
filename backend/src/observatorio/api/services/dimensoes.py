@@ -77,6 +77,14 @@ POR_HABITANTE_RI = (
     "investimento_pago_por_habitante_ri",
 )
 """RN-MOD-18, RN-IND-12: a razão da RI, soma dos 12 ÷ população dos 12, separada da série dos municípios."""
+MAIORES_MINERADORES = (
+    "pib_per_capita_maiores_mineradores",
+    "despesa_funcao_empenhada_por_habitante_maiores_mineradores",
+    "despesa_funcao_liquidada_por_habitante_maiores_mineradores",
+    "despesa_funcao_paga_por_habitante_maiores_mineradores",
+    "investimento_pago_por_habitante_maiores_mineradores",
+)
+"""RN-TER-09, RN-MOD-18: a mesma razão da RI, para os dez municípios que mais recebem CFEM (nível `grupo`)."""
 CONTAS_PRONTAS = (
     *CONTAS_DO_PIB,
     *CONTAS_DO_SICONFI,
@@ -170,6 +178,7 @@ DIMENSOES = {
         *CONTAS_DO_SICONFI,
         *MEDIAS_ANUAIS_DE_PRECO,
         *POR_HABITANTE_RI,
+        *MAIORES_MINERADORES,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -272,6 +281,9 @@ MOTIVOS = {
         CONTAS_PRONTAS,
         "Calculado na montagem do pacote; falta a publicação de algum valor de origem (RN-ENT-01).",
     ),
+    **dict.fromkeys(
+        MAIORES_MINERADORES, "Sai com a primeira coleta aprovada dos maiores mineradores (RN-TER-09)."
+    ),
     "atividade_principal_vab": (
         "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada das atividades (RN-FNT-02)."
     ),
@@ -321,6 +333,10 @@ LACUNAS = {
             "Investimento e despesa por função por habitante da RI: ausentes no ano em que falta algum dos 12 "
             "municípios; o `aviso` diz quais (RN-TER-02). Função sem linha conta como zero se a soma das funções do "
             "município fecha com o total; subfunção sem linha conta como falta (RN-MOD-10)."
+        ),
+        (
+            "Valores por habitante dos maiores mineradores: ausentes no ano em que falta algum dos 10 municípios, com o "
+            "nome no `aviso`; função e subfunção sem linha seguem o tratamento da RI (RN-TER-09, RN-MOD-18)."
         ),
     ],
     "ambiental": ["Uso do solo, emissões e saneamento domiciliar: sem publicação homologada nesta camada."],
@@ -859,6 +875,14 @@ def consultar(
             "pesam mais. O ano só tem valor com os 12 municípios (RN-TER-02); município sem linha numa função "
             "conta como zero se a soma das suas funções fecha com o total, e o `aviso` diz quais; na subfunção, conta "
             "como falta (RN-MOD-10). Compare com `*_por_habitante`, que usa a mesma população do IBGE."
+        )
+    if any(o.indicador in MAIORES_MINERADORES for o in todas):
+        notas.append(
+            "Maiores mineradores (`*_maiores_mineradores`, nível `grupo`): os dez municípios do Brasil que mais receberam "
+            "CFEM como produtores no último ano completo da distribuição da ANM, sem Parauapebas e Canaã dos Carajás; a "
+            "lista está no `metodo` dos metadados (RN-TER-09). A conta é a da RI, soma dos dez ÷ população "
+            "dos dez (RN-MOD-18), e o ano sem algum deles sai ausente, com o nome no `aviso`. Marabá está na RI e no "
+            "grupo. Não são `mineradores_pa` nem `mineradores_br`. O filtro de município esconde estas linhas."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

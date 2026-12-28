@@ -14,13 +14,21 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
 from observatorio.fontes import pib_ibge, populacao_ibge
 from observatorio.fontes.pib_ibge import Buscar, buscar_http
 from observatorio.fontes.tabela_populacao import ULTIMO_ANO_SEM_DIGITO, ler_municipios
-from observatorio.modelo.referencia_populacao import BasePib, RazaoPib, ReferenciaPopulacao, TabelaOficial
+from observatorio.modelo.referencia_populacao import (
+    BasePib,
+    RazaoPib,
+    ReferenciaPopulacao,
+    ReferenciaPopulacaoGrupo,
+    TabelaOficial,
+)
+from observatorio.modelo.territorios import MUNICIPIOS
 
 PASTA_FTP = f"{populacao_ibge.FTP}/Estimativas_de_Populacao/Estimativas_{{ano}}/"
 PREFERENCIA = (
@@ -52,9 +60,16 @@ def _guardar(bruto: Path | None, nome: str, corpo: bytes) -> str:
 
 
 def capturar(
-    anterior: ReferenciaPopulacao | None, buscar: Buscar, instante: str, bruto: Path | None = None
+    anterior: ReferenciaPopulacao | None,
+    buscar: Buscar,
+    instante: str,
+    bruto: Path | None = None,
+    municipios: Mapping[str, str] = MUNICIPIOS,
 ) -> tuple[ReferenciaPopulacao, dict[str, str]]:
-    """RN-VPU-07: a referência atual e, por ano sem tabela legível, o motivo."""
+    """RN-VPU-07: a referência atual e, por ano sem tabela legível, o motivo.
+
+    `municipios` (código → nome) são os 12 da RI, salvo na referência do grupo dos maiores mineradores (RN-TER-09).
+    """
     anos = sorted(populacao_ibge.ler_periodos(buscar(populacao_ibge.URL_PERIODOS)))
     estimativas = dict(anterior.estimativas) if anterior else {}
     sem_tabela: dict[str, str] = {}
@@ -67,7 +82,9 @@ def capturar(
                 raise ValueError("nenhum arquivo com nome conhecido na pasta do FTP")
             nome, data = escolhido
             corpo = buscar(pasta + nome)
-            valores = ler_municipios(corpo, texto, texto, com_digito=ano > ULTIMO_ANO_SEM_DIGITO)
+            valores = ler_municipios(
+                corpo, texto, texto, com_digito=ano > ULTIMO_ANO_SEM_DIGITO, municipios=municipios
+            )
         except ValueError as erro:
             sem_tabela[texto] = str(erro)
             continue
@@ -82,7 +99,7 @@ def capturar(
             valores=valores,
         )
     corpo = buscar(pib_ibge.URL_BASE_PER_CAPITA)
-    lida = pib_ibge.ler_base(corpo, instante)
+    lida = pib_ibge.ler_base(corpo, instante, municipios)
     base = BasePib(
         url=pib_ibge.URL_BASE_PER_CAPITA,
         edicao=pib_ibge.EDICAO_PER_CAPITA,
@@ -102,7 +119,12 @@ def capturar(
     if anterior and anterior.denominadores.valores == base.valores:
         base = anterior.denominadores
     ordenadas = {a: estimativas[a] for a in sorted(estimativas)}
-    return ReferenciaPopulacao(estimativas=ordenadas, denominadores=base), sem_tabela
+    if municipios.keys() == MUNICIPIOS.keys():
+        return ReferenciaPopulacao(estimativas=ordenadas, denominadores=base), sem_tabela
+    grupo = ReferenciaPopulacaoGrupo(
+        estimativas=ordenadas, denominadores=base, municipios=tuple(sorted(municipios))
+    )
+    return grupo, sem_tabela
 
 
 def main() -> int:

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
+from observatorio.modelo.maiores_mineradores import GrupoMineradores
 from observatorio.modelo.observacao import Observacao
 
 
@@ -310,3 +311,19 @@ class LotePinkSheet:
     origem: str
     origem_anual: str
     filtros: dict[str, object]
+
+
+@dataclass(frozen=True)
+class LoteMineradores:
+    """O que se coleta do grupo dos maiores mineradores (RN-TER-09): PIB, população e finanças dos membros.
+
+    Cada parte é o lote da própria fonte, com os membros no lugar dos 12 da RI. Os valores municipais só servem à conta
+    do grupo e ao relatório: não são publicados.
+    """
+
+    grupo: GrupoMineradores
+    pib: LotePib
+    populacao: LotePopulacao
+    financas: LoteDespesa
+    bruto: Path
+    coletado_em: str

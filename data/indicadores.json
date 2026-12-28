@@ -1220,5 +1220,120 @@
     "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
     "estrategia": "recalculado",
     "municipios_comparacao": []
+  },
+  "pib_per_capita_maiores_mineradores": {
+    "nome": "PIB per capita dos maiores mineradores do Brasil (soma dos 10 municípios ÷ população dos 10)",
+    "bloco": "Economia",
+    "fonte": "Calculado pelo observatório a partir de IBGE, PIB dos Municípios ÷ população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Soma do PIB a preços correntes dos 10 municípios do grupo dividida pela soma da população deles no mesmo ano, como na RI (RN-MOD-18). O grupo são os 10 municípios do Brasil que mais receberam CFEM como produtores em 2024, o último ano com os 12 meses no arquivo de distribuição da ANM, sem Parauapebas e Canaã dos Carajás (RN-TER-09): Conceição do Mato Dentro (MG), Congonhas (MG), Itabirito (MG), Itabira (MG), Nova Lima (MG), Mariana (MG), São Gonçalo do Rio Abaixo (MG), Marabá (PA), Ouro Preto (MG), Belo Vale (MG). A lista é a mesma em todos os anos. O denominador é a população do IBGE: a estimativa anual; em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU (RN-IND-12). O `aviso` diz qual e quantas pessoas. Calculado na coleta do grupo, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `grupo`, com `grupo` = `maiores_mineradores` e `municipios_na_media`. Não é a média dos valores dos municípios: os mais populosos, como Marabá, pesam mais. Marabá está também na RI Carajás, e por isso o grupo e a RI não são conjuntos separados. A lista é a dos maiores recebedores de hoje, e não a de cada ano. Não é o mesmo grupo de `mineradores_pa` e `mineradores_br`, médias simples da CFEM declarada com a população da DCA. O IBGE não publica este valor: não é número oficial. O ano sem a população dos 10 municípios sai ausente (2010). Há quebra metodológica na população em 2022 e 2023, marcada no `aviso`. Valores nominais.",
+    "licenca": "Fonte IBGE; verificar termos de atribuição antes de redistribuição externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [
+      "3117504",
+      "3118007",
+      "3131901",
+      "3131703",
+      "3144805",
+      "3140001",
+      "3161908",
+      "1504208",
+      "3146107",
+      "3106408"
+    ]
+  },
+  "despesa_funcao_empenhada_por_habitante_maiores_mineradores": {
+    "nome": "Despesa empenhada por função por habitante dos maiores mineradores do Brasil (soma dos 10 municípios ÷ população dos 10)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-E (conferência: RREO Anexo 2 e MSC); população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Soma da despesa empenhada dos 10 municípios do grupo, em cada função, subfunção e no total, dividida pela soma da população dos 10 no mesmo ano, como na RI (RN-MOD-18). O grupo são os 10 municípios do Brasil que mais receberam CFEM como produtores em 2024, o último ano com os 12 meses no arquivo de distribuição da ANM, sem Parauapebas e Canaã dos Carajás (RN-TER-09): Conceição do Mato Dentro (MG), Congonhas (MG), Itabirito (MG), Itabira (MG), Nova Lima (MG), Mariana (MG), São Gonçalo do Rio Abaixo (MG), Marabá (PA), Ouro Preto (MG), Belo Vale (MG). A lista é a mesma em todos os anos. O denominador é a população do IBGE: a estimativa anual; em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU (RN-IND-12). O `aviso` diz qual e quantas pessoas. Calculado na coleta do grupo, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `grupo`, com `grupo` = `maiores_mineradores` e `municipios_na_media`. Não é a média dos valores dos municípios: os mais populosos, como Marabá, pesam mais. Marabá está também na RI Carajás, e por isso o grupo e a RI não são conjuntos separados. A lista é a dos maiores recebedores de hoje, e não a de cada ano. Não é o mesmo grupo de `mineradores_pa` e `mineradores_br`, médias simples da CFEM declarada com a população da DCA. O ano sai ausente, com o motivo no `aviso`, quando falta a despesa de algum dos 10 na categoria (RN-TER-02). Como na RI, o município que tem a declaração do ano mas não tem linha numa função conta como zero só quando a soma das suas funções fecha com o total declarado, e o `aviso` diz quais; ele pode ter classificado o gasto em outra função. Na subfunção, a falta de linha conta como falta, e quase todas ficam sem valor. Não some categorias de níveis diferentes nem estágios. O campo `conferencia` traz a pior marca entre os 10: basta um município `divergente`. Há quebra metodológica na população em 2022 e 2023, marcada no `aviso`. Valores nominais, declarados pelos municípios.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [
+      "3117504",
+      "3118007",
+      "3131901",
+      "3131703",
+      "3144805",
+      "3140001",
+      "3161908",
+      "1504208",
+      "3146107",
+      "3106408"
+    ]
+  },
+  "despesa_funcao_liquidada_por_habitante_maiores_mineradores": {
+    "nome": "Despesa liquidada por função por habitante dos maiores mineradores do Brasil (soma dos 10 municípios ÷ população dos 10)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-E (conferência: RREO Anexo 2 e MSC); população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Soma da despesa liquidada dos 10 municípios do grupo, em cada função, subfunção e no total, dividida pela soma da população dos 10 no mesmo ano, como na RI (RN-MOD-18). O grupo são os 10 municípios do Brasil que mais receberam CFEM como produtores em 2024, o último ano com os 12 meses no arquivo de distribuição da ANM, sem Parauapebas e Canaã dos Carajás (RN-TER-09): Conceição do Mato Dentro (MG), Congonhas (MG), Itabirito (MG), Itabira (MG), Nova Lima (MG), Mariana (MG), São Gonçalo do Rio Abaixo (MG), Marabá (PA), Ouro Preto (MG), Belo Vale (MG). A lista é a mesma em todos os anos. O denominador é a população do IBGE: a estimativa anual; em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU (RN-IND-12). O `aviso` diz qual e quantas pessoas. Calculado na coleta do grupo, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `grupo`, com `grupo` = `maiores_mineradores` e `municipios_na_media`. Não é a média dos valores dos municípios: os mais populosos, como Marabá, pesam mais. Marabá está também na RI Carajás, e por isso o grupo e a RI não são conjuntos separados. A lista é a dos maiores recebedores de hoje, e não a de cada ano. Não é o mesmo grupo de `mineradores_pa` e `mineradores_br`, médias simples da CFEM declarada com a população da DCA. O ano sai ausente, com o motivo no `aviso`, quando falta a despesa de algum dos 10 na categoria (RN-TER-02). Como na RI, o município que tem a declaração do ano mas não tem linha numa função conta como zero só quando a soma das suas funções fecha com o total declarado, e o `aviso` diz quais; ele pode ter classificado o gasto em outra função. Na subfunção, a falta de linha conta como falta, e quase todas ficam sem valor. Não some categorias de níveis diferentes nem estágios. O campo `conferencia` traz a pior marca entre os 10: basta um município `divergente`. Há quebra metodológica na população em 2022 e 2023, marcada no `aviso`. Valores nominais, declarados pelos municípios.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [
+      "3117504",
+      "3118007",
+      "3131901",
+      "3131703",
+      "3144805",
+      "3140001",
+      "3161908",
+      "1504208",
+      "3146107",
+      "3106408"
+    ]
+  },
+  "despesa_funcao_paga_por_habitante_maiores_mineradores": {
+    "nome": "Despesa paga por função por habitante dos maiores mineradores do Brasil (soma dos 10 municípios ÷ população dos 10)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-E (conferência: RREO Anexo 2 e MSC); população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Soma da despesa paga dos 10 municípios do grupo, em cada função, subfunção e no total, dividida pela soma da população dos 10 no mesmo ano, como na RI (RN-MOD-18). O grupo são os 10 municípios do Brasil que mais receberam CFEM como produtores em 2024, o último ano com os 12 meses no arquivo de distribuição da ANM, sem Parauapebas e Canaã dos Carajás (RN-TER-09): Conceição do Mato Dentro (MG), Congonhas (MG), Itabirito (MG), Itabira (MG), Nova Lima (MG), Mariana (MG), São Gonçalo do Rio Abaixo (MG), Marabá (PA), Ouro Preto (MG), Belo Vale (MG). A lista é a mesma em todos os anos. O denominador é a população do IBGE: a estimativa anual; em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU (RN-IND-12). O `aviso` diz qual e quantas pessoas. Calculado na coleta do grupo, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `grupo`, com `grupo` = `maiores_mineradores` e `municipios_na_media`. Não é a média dos valores dos municípios: os mais populosos, como Marabá, pesam mais. Marabá está também na RI Carajás, e por isso o grupo e a RI não são conjuntos separados. A lista é a dos maiores recebedores de hoje, e não a de cada ano. Não é o mesmo grupo de `mineradores_pa` e `mineradores_br`, médias simples da CFEM declarada com a população da DCA. O ano sai ausente, com o motivo no `aviso`, quando falta a despesa de algum dos 10 na categoria (RN-TER-02). Como na RI, o município que tem a declaração do ano mas não tem linha numa função conta como zero só quando a soma das suas funções fecha com o total declarado, e o `aviso` diz quais; ele pode ter classificado o gasto em outra função. Na subfunção, a falta de linha conta como falta, e quase todas ficam sem valor. Não some categorias de níveis diferentes nem estágios. O campo `conferencia` traz a pior marca entre os 10: basta um município `divergente`. Há quebra metodológica na população em 2022 e 2023, marcada no `aviso`. Valores nominais, declarados pelos municípios.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [
+      "3117504",
+      "3118007",
+      "3131901",
+      "3131703",
+      "3144805",
+      "3140001",
+      "3161908",
+      "1504208",
+      "3146107",
+      "3106408"
+    ]
+  },
+  "investimento_pago_por_habitante_maiores_mineradores": {
+    "nome": "Investimento público pago por habitante dos maiores mineradores do Brasil (soma dos 10 municípios ÷ população dos 10)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-D (conferência informativa: RREO Anexo 1 ou MSC); população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Soma do investimento pago dos 10 municípios do grupo dividida pela soma da população dos 10 no mesmo ano, como na RI (RN-MOD-18). O grupo são os 10 municípios do Brasil que mais receberam CFEM como produtores em 2024, o último ano com os 12 meses no arquivo de distribuição da ANM, sem Parauapebas e Canaã dos Carajás (RN-TER-09): Conceição do Mato Dentro (MG), Congonhas (MG), Itabirito (MG), Itabira (MG), Nova Lima (MG), Mariana (MG), São Gonçalo do Rio Abaixo (MG), Marabá (PA), Ouro Preto (MG), Belo Vale (MG). A lista é a mesma em todos os anos. O denominador é a população do IBGE: a estimativa anual; em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU (RN-IND-12). O `aviso` diz qual e quantas pessoas. Calculado na coleta do grupo, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `grupo`, com `grupo` = `maiores_mineradores` e `municipios_na_media`. Não é a média dos valores dos municípios: os mais populosos, como Marabá, pesam mais. Marabá está também na RI Carajás, e por isso o grupo e a RI não são conjuntos separados. A lista é a dos maiores recebedores de hoje, e não a de cada ano. Não é o mesmo grupo de `mineradores_pa` e `mineradores_br`, médias simples da CFEM declarada com a população da DCA. O ano sai ausente, com o motivo no `aviso`, quando falta a DCA de algum dos 10 (RN-TER-02). O campo `conferencia` traz a pior marca entre os 10: basta um município `divergente`. Há quebra metodológica na população em 2022 e 2023, marcada no `aviso`. Valores nominais, declarados pelos municípios.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [
+      "3117504",
+      "3118007",
+      "3131901",
+      "3131703",
+      "3144805",
+      "3140001",
+      "3161908",
+      "1504208",
+      "3146107",
+      "3106408"
+    ]
   }
 }
