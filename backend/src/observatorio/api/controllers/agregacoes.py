@@ -26,14 +26,17 @@ ERROS: dict[int | str, dict[str, object]] = {
 def _recorte(
     indicador: Annotated[
         str,
-        Path(description="Indicador mensal da CFEM a somar.", json_schema_extra={"enum": list(AGREGAVEIS)}),
+        Path(
+            description="Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).",
+            json_schema_extra={"enum": list(AGREGAVEIS)},
+        ),
     ],
     agrupar: Annotated[
         list[Grupo],
         Query(
             description=(
                 "Um ou mais campos, repetindo o parâmetro. `ano` dá a evolução; `ano` e `municipio`, o ranking e a "
-                "participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`, só na `cfem_arrecadada`, os maiores."
+                "participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`, só na `cfem_arrecadada` e na `cfem_autuada`, os maiores."
             )
         ),
     ] = ["ano"],  # noqa: B006 - o FastAPI copia o valor padrão
