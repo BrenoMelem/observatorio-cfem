@@ -68,7 +68,20 @@ CONTAS_DO_SICONFI = (
 )
 MEDIAS_ANUAIS_DE_PRECO = ("preco_minerio_ferro_spot_media_anual", "preco_cobre_media_anual")
 POPULACAO_MEDIA = "populacao_estimada_media_ri"
-CONTAS_PRONTAS = (*CONTAS_DO_PIB, *CONTAS_DO_SICONFI, *MEDIAS_ANUAIS_DE_PRECO, POPULACAO_MEDIA)
+POR_HABITANTE_RI = (
+    "despesa_funcao_empenhada_por_habitante_ri",
+    "despesa_funcao_liquidada_por_habitante_ri",
+    "despesa_funcao_paga_por_habitante_ri",
+    "investimento_pago_por_habitante_ri",
+)
+"""RN-MOD-18, RN-IND-12: a razão da RI, soma dos 12 ÷ população dos 12, separada da série dos municípios."""
+CONTAS_PRONTAS = (
+    *CONTAS_DO_PIB,
+    *CONTAS_DO_SICONFI,
+    *MEDIAS_ANUAIS_DE_PRECO,
+    POPULACAO_MEDIA,
+    *POR_HABITANTE_RI,
+)
 """RN-ENT-01 (26/12/2026): as contas fixas, calculadas na montagem para o consumidor só apresentar."""
 DIMENSOES = {
     "social": (
@@ -153,6 +166,7 @@ DIMENSOES = {
         *CONTAS_DO_PIB,
         *CONTAS_DO_SICONFI,
         *MEDIAS_ANUAIS_DE_PRECO,
+        *POR_HABITANTE_RI,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -299,6 +313,10 @@ LACUNAS = {
         (
             "Valores por habitante com a população do IBGE: 2007 e 2010 ficam ausentes, porque o IBGE não publicou "
             "estimativa municipal nesses anos (RN-IND-12)."
+        ),
+        (
+            "Investimento e despesa por função por habitante da RI: ausentes no ano em que falta algum dos 12 "
+            "municípios, com ou sem declaração no ano; o `aviso` diz quais (RN-TER-02, RN-MOD-10)."
         ),
     ],
     "ambiental": ["Uso do solo, emissões e saneamento domiciliar: sem publicação homologada nesta camada."],
@@ -820,6 +838,13 @@ def consultar(
             "sobre a despesa total e a subfunção, sobre a função dela. Em `percentual_na_receita_corrente`, `iptu` e "
             "`issqn` já estão em `impostos_proprios`; o que sobra está em `demais`. A média anual dos preços só sai "
             "com os 12 meses (RN-TMP-12). O filtro de município esconde as linhas da RI."
+        )
+    if any(o.indicador in POR_HABITANTE_RI for o in todas):
+        notas.append(
+            "Valores por habitante da RI (`*_por_habitante_ri`): razão regional, a soma dos 12 municípios dividida "
+            "pela soma da população deles (RN-MOD-18), e não a média dos valores municipais. Municípios populosos "
+            "pesam mais. O ano só tem valor com os 12 municípios (RN-TER-02); município sem linha numa função não "
+            "conta como zero (RN-MOD-10). Compare com `*_por_habitante`, que usa a mesma população do IBGE."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

@@ -111,6 +111,10 @@
   "linhas": 7547,
   "mensal": false
  },
+ "despesa_funcao_empenhada_por_habitante_ri": {
+  "linhas": 1552,
+  "mensal": false
+ },
  "despesa_funcao_liquidada": {
   "linhas": 7523,
   "mensal": false
@@ -123,6 +127,10 @@
   "linhas": 7523,
   "mensal": false
  },
+ "despesa_funcao_liquidada_por_habitante_ri": {
+  "linhas": 1548,
+  "mensal": false
+ },
  "despesa_funcao_paga": {
   "linhas": 7504,
   "mensal": false
@@ -133,6 +141,10 @@
  },
  "despesa_funcao_paga_por_habitante": {
   "linhas": 7504,
+  "mensal": false
+ },
+ "despesa_funcao_paga_por_habitante_ri": {
+  "linhas": 1548,
   "mensal": false
  },
  "despesa_nao_cfem_empenhada": {
@@ -197,6 +209,10 @@
  },
  "investimento_pago_por_habitante": {
   "linhas": 144,
+  "mensal": false
+ },
+ "investimento_pago_por_habitante_ri": {
+  "linhas": 13,
   "mensal": false
  },
  "iptu": {

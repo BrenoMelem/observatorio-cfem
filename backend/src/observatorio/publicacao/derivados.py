@@ -91,6 +91,16 @@ CONTAS_PRONTAS = (
         )
         for origem in origens
     ),
+    *(
+        Derivador(
+            nome=origem + contas_prontas.SUFIXO_POR_HABITANTE_RI,
+            entradas=por_habitante.POPULACOES | {origem},
+            saidas=frozenset({origem + contas_prontas.SUFIXO_POR_HABITANTE_RI}),
+            calcular=partial(contas_prontas.por_habitante_da_ri, origem),
+        )
+        for origem in por_habitante.NUMERADORES
+        if origem not in por_habitante.MENSAIS
+    ),
 )
 """RN-ENT-01 (26/12/2026): as contas fixas que o front-end e o assistente não fazem mais."""
 

@@ -1,13 +1,15 @@
 """Contas fixas prontas no pacote (RN-ENT-01, RN-MOD-17, RN-MOD-18, RN-IND-09, RN-TMP-12)."""
 
 import io
+import json
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import polars as pl
 import pytest
 
-from observatorio.api.services.dimensoes import CONTAS_PRONTAS, DIMENSOES
+from observatorio.api.services.dimensoes import CONTAS_PRONTAS, DIMENSOES, POR_HABITANTE_RI
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
 from observatorio.publicacao import derivados
@@ -194,3 +196,109 @@ def test_unidade_trocada_reprova() -> None:
     """RN-MOD-17: PIB em reais no lugar de mil reais para a montagem."""
     with pytest.raises(ValueError, match="Unidade inesperada em pib"):
         rodar(*dos_doze("pib", 2021, "45", "5"))
+
+
+POPULACAO = [
+    *dos_doze("populacao_estimada", 2021, "900", "100", unidade="pessoas"),
+    *dos_doze("populacao_estimada", 2024, "900", "100", unidade="pessoas"),
+    *dos_doze("populacao_censitaria", 2022, "2900", "100", unidade="pessoas", aviso="Quebra: Censo"),
+]
+
+
+def test_investimento_por_habitante_da_ri_e_soma_sobre_soma() -> None:
+    """RN-MOD-18, RN-IND-12: 2.100 ÷ 2.000, e não a média das razões municipais; 2022 marca a quebra."""
+    saida = rodar(
+        *dos_doze("investimento_pago", 2021, "1000", "100"),
+        *dos_doze("investimento_pago", 2022, "1000", "100"),
+        obs("investimento_pago", 2022, "5", None, nivel_territorial="grupo", grupo="demais_ri"),
+        *POPULACAO,
+    )["investimento_pago_por_habitante_ri"]
+    assert [(o.ano, o.valor, o.nivel_territorial, o.municipio_id) for o in saida] == [
+        (2021, Decimal("1.05"), "RI", None),
+        (2022, Decimal("0.53"), "RI", None),  # 2100 ÷ 4000 = 0,525, para cima na metade (RN-CFE-11)
+    ]
+    assert {o.unidade for o in saida} == {"BRL nominal por habitante"}
+    assert "2000 pessoas, soma dos 12" in (saida[0].aviso or "")
+    assert "Quebra: Censo" in (saida[1].aviso or "")
+
+
+def test_por_habitante_da_ri_ausente_sem_os_doze() -> None:
+    """RN-TER-02, RN-MOD-11: falta de um município ou da população deixa o ano ausente, com o motivo."""
+    completo = dos_doze("investimento_pago", 2021, "1000", "100", conferencia="divergente")
+    saida = rodar(
+        *completo[:-1],
+        *dos_doze("investimento_pago", 2023, "1000", "100"),
+        *dos_doze("investimento_pago", 2024, "1000", "100"),
+        *POPULACAO[:-1],
+    )["investimento_pago_por_habitante_ri"]
+    assert [(o.ano, o.valor, o.natureza_valor) for o in saida] == [
+        (2021, None, "ausente"),
+        (2023, None, "ausente"),
+        (2024, Decimal("1.05"), "informado"),
+    ]
+    assert (completo[-1].municipio_nome or "?") in (saida[0].aviso or "")
+    assert saida[0].conferencia is None
+    assert "não tem população" in (saida[1].aviso or "")
+
+
+def test_populacao_de_onze_municipios_nao_serve() -> None:
+    """RN-TER-02, RN-MOD-17: numerador dos 12 não é dividido pela população de 11."""
+    saida = rodar(
+        *dos_doze("investimento_pago", 2021, "1000", "100"),
+        *dos_doze("populacao_estimada", 2021, "900", "100", unidade="pessoas")[:-1],
+        *dos_doze("populacao_censitaria", 2022, "900", "100", unidade="pessoas"),
+    )["investimento_pago_por_habitante_ri"]
+    assert [(o.valor, o.natureza_valor) for o in saida] == [(None, "ausente")]
+
+
+def test_despesa_por_habitante_da_ri_sem_linha_na_funcao_nao_e_zero() -> None:
+    """RN-MOD-10: quem declarou o ano sem linha na função conta como falta, separado de quem não declarou."""
+    total = {"categoria": "total", "categoria_nome": "Total"}
+    urbanismo = {"categoria": "15", "categoria_nome": "Urbanismo"}
+    i = "despesa_funcao_liquidada"
+    sem_canaa = [o for o in dos_doze(i, 2024, "0", "100", **urbanismo) if o.municipio_id != CANAA]
+    saida = {
+        (o.ano, o.categoria): o
+        for o in rodar(
+            *dos_doze(i, 2021, "1000", "100", conferencia="conferido", **total)[:-1],
+            *dos_doze(i, 2021, "1000", "100", **urbanismo)[:-2],
+            *dos_doze(i, 2024, "1000", "100", conferencia="conferido", **total),
+            *sem_canaa,
+            *POPULACAO,
+        )["despesa_funcao_liquidada_por_habitante_ri"]
+    }
+    completo = saida[(2024, "total")]
+    assert (completo.valor, completo.categoria_nome, completo.conferencia) == (
+        Decimal("1.05"),
+        "Total",
+        "conferido",
+    )
+    so_a_funcao = saida[(2024, "15")]
+    assert (so_a_funcao.valor, so_a_funcao.natureza_valor) == (None, "ausente")
+    assert (so_a_funcao.aviso or "").endswith(
+        "Falta 1, com declaração, mas sem linha nesta categoria: Canaã dos Carajás."
+    )
+    penultimo, ultimo = list(MUNICIPIOS.values())[-2:]
+    assert (saida[(2021, "15")].aviso or "").endswith(
+        f"Faltam 2, sem valor publicado no ano: {ultimo}; "
+        f"com declaração, mas sem linha nesta categoria: {penultimo}."
+    )
+
+
+def test_ri_por_habitante_fora_da_serie_dos_municipios(manifesto: Path) -> None:
+    """RN-ENT-01: indicador próprio, com o método no nome, para a RI não entrar em soma ou ranking de municípios."""
+    saida, _ = derivados.derivar(
+        {
+            i: pl.read_parquet(io.BytesIO(escrever_parquet([o for o in origem if o.indicador == i])))
+            for origem in [[*dos_doze("investimento_pago", 2021, "1000", "100"), *POPULACAO]]
+            for i in {o.indicador for o in origem}
+        },
+        derivados.DERIVADORES,
+    )
+    municipais = [o for o in saida if o.indicador == "investimento_pago_por_habitante"]
+    assert {o.nivel_territorial for o in municipais} == {"município"}
+    definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
+    for indicador in POR_HABITANTE_RI:
+        assert "soma dos 12 municípios ÷ população dos 12" in definicoes[indicador]["nome"]
+        assert "média" not in definicoes[indicador]["nome"]
+        assert "RN-MOD-18" in definicoes[indicador]["metodo"]

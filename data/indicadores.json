@@ -1148,5 +1148,53 @@
     "licenca": "Fonte World Bank; verificar termos de atribuição e redistribuição.",
     "estrategia": "recalculado",
     "municipios_comparacao": []
+  },
+  "despesa_funcao_empenhada_por_habitante_ri": {
+    "nome": "Despesa empenhada por função por habitante da RI Carajás (soma dos 12 municípios ÷ população dos 12)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-E (conferência: RREO Anexo 2 e MSC); população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Razão regional (RN-MOD-18): soma da despesa empenhada (`despesa_funcao_empenhada`) dos 12 municípios da RI, em cada função, subfunção e no total, dividida pela soma da população dos 12 no mesmo ano. O denominador é a população do IBGE: a estimativa anual (`populacao_estimada`); em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU (`populacao_censitaria`) (RN-IND-12). O `aviso` diz qual e quantas pessoas. Calculado na montagem do pacote, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Não é a média dos valores dos municípios: os mais populosos, como Parauapebas e Marabá, pesam mais. Inclui Parauapebas e Canaã dos Carajás. O ano sai ausente, com o motivo no `aviso`, quando falta a despesa de algum dos 12 na categoria (RN-TER-02). O município que tem a declaração do ano mas não tem linha naquela função também conta como falta, e não como zero (RN-MOD-10): funções pouco usadas, como 06 Segurança Pública e 17 Saneamento, e quase todas as subfunções ficam sem valor. Não some categorias de níveis diferentes nem estágios. O campo `conferencia` traz a pior marca entre os 12: basta um município `divergente`. Há quebra metodológica na população em 2022 e 2023, marcada no `aviso`. Valores nominais, declarados pelos municípios. Não comparar com as médias de grupo da CFEM declarada (`despesa_total_*_por_habitante` e outras), que usam a população da DCA e são médias simples.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "despesa_funcao_liquidada_por_habitante_ri": {
+    "nome": "Despesa liquidada por função por habitante da RI Carajás (soma dos 12 municípios ÷ população dos 12)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-E (conferência: RREO Anexo 2 e MSC); população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Razão regional (RN-MOD-18): soma da despesa liquidada (`despesa_funcao_liquidada`) dos 12 municípios da RI, em cada função, subfunção e no total, dividida pela soma da população dos 12 no mesmo ano. O denominador é a população do IBGE: a estimativa anual (`populacao_estimada`); em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU (`populacao_censitaria`) (RN-IND-12). O `aviso` diz qual e quantas pessoas. Calculado na montagem do pacote, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Não é a média dos valores dos municípios: os mais populosos, como Parauapebas e Marabá, pesam mais. Inclui Parauapebas e Canaã dos Carajás. O ano sai ausente, com o motivo no `aviso`, quando falta a despesa de algum dos 12 na categoria (RN-TER-02). O município que tem a declaração do ano mas não tem linha naquela função também conta como falta, e não como zero (RN-MOD-10): funções pouco usadas, como 06 Segurança Pública e 17 Saneamento, e quase todas as subfunções ficam sem valor. Não some categorias de níveis diferentes nem estágios. O campo `conferencia` traz a pior marca entre os 12: basta um município `divergente`. Há quebra metodológica na população em 2022 e 2023, marcada no `aviso`. Valores nominais, declarados pelos municípios. Não comparar com as médias de grupo da CFEM declarada (`despesa_total_*_por_habitante` e outras), que usam a população da DCA e são médias simples.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "despesa_funcao_paga_por_habitante_ri": {
+    "nome": "Despesa paga por função por habitante da RI Carajás (soma dos 12 municípios ÷ população dos 12)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-E (conferência: RREO Anexo 2 e MSC); população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Razão regional (RN-MOD-18): soma da despesa paga (`despesa_funcao_paga`) dos 12 municípios da RI, em cada função, subfunção e no total, dividida pela soma da população dos 12 no mesmo ano. O denominador é a população do IBGE: a estimativa anual (`populacao_estimada`); em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU (`populacao_censitaria`) (RN-IND-12). O `aviso` diz qual e quantas pessoas. Calculado na montagem do pacote, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Não é a média dos valores dos municípios: os mais populosos, como Parauapebas e Marabá, pesam mais. Inclui Parauapebas e Canaã dos Carajás. O ano sai ausente, com o motivo no `aviso`, quando falta a despesa de algum dos 12 na categoria (RN-TER-02). O município que tem a declaração do ano mas não tem linha naquela função também conta como falta, e não como zero (RN-MOD-10): funções pouco usadas, como 06 Segurança Pública e 17 Saneamento, e quase todas as subfunções ficam sem valor. Não some categorias de níveis diferentes nem estágios. O campo `conferencia` traz a pior marca entre os 12: basta um município `divergente`. Há quebra metodológica na população em 2022 e 2023, marcada no `aviso`. Valores nominais, declarados pelos municípios. Não comparar com as médias de grupo da CFEM declarada (`despesa_total_*_por_habitante` e outras), que usam a população da DCA e são médias simples.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "investimento_pago_por_habitante_ri": {
+    "nome": "Investimento público pago por habitante da RI Carajás (soma dos 12 municípios ÷ população dos 12)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-D (conferência informativa: RREO Anexo 1 ou MSC); população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Razão regional (RN-MOD-18): soma do investimento pago (`investimento_pago`) dos 12 municípios da RI dividida pela soma da população dos 12 no mesmo ano. O denominador é a população do IBGE: a estimativa anual (`populacao_estimada`); em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU (`populacao_censitaria`) (RN-IND-12). O `aviso` diz qual e quantas pessoas. Calculado na montagem do pacote, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Não é a média dos valores dos municípios: os mais populosos, como Parauapebas e Marabá, pesam mais. Inclui Parauapebas e Canaã dos Carajás. O ano sai ausente, com o motivo no `aviso`, quando falta a DCA de algum dos 12 (RN-TER-02). O campo `conferencia` traz a pior marca entre os 12: basta um município `divergente`. Há quebra metodológica na população em 2022 e 2023, marcada no `aviso`. Valores nominais, declarados pelos municípios. Não comparar com as médias de grupo da CFEM declarada (`despesa_total_*_por_habitante` e outras), que usam a população da DCA e são médias simples.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
   }
 }
