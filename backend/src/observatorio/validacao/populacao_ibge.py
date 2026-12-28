@@ -1,0 +1,90 @@
+"""Conferência da população por trava, com tolerância zero, e relatório do lote (RN-VPU-07, RN-VPU-02, RN-VPU-06).
+
+A população estimada está no modo trava da RN-VPU-07: só sai o ano da estimativa em que os 12 municípios são iguais aos da
+tabela oficial do IBGE (DOU ou TCU). O ano sem tabela capturada, incompleto ou divergente fica fora, com o motivo em
+`anos_fora`; se ele já estava publicado, a publicação para (RN-VPU-02) em vez de o ano sumir.
+
+Os denominadores de 2022 e 2023 (RN-IND-12) são conferidos com a população implícita na base oficial do PIB
+(PIB ÷ PIB per capita, arredondada à pessoa): é o que prova que são os que o IBGE usou.
+"""
+
+from collections import defaultdict
+from decimal import Decimal
+
+from observatorio.modelo.lote import LotePopulacao, Resultado
+from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
+from observatorio.modelo.territorios import MUNICIPIOS
+
+FAIXA = (Decimal(1), Decimal(5_000_000))
+"""RN-VPU-02: faixa plausível da população de um município, a do laboratório."""
+
+
+def resumo_edicao(lote: LotePopulacao, sha256_referencias: str) -> dict[str, object]:
+    """RN-TMP-02: o que muda quando há edição nova na fonte ou na referência."""
+    return {
+        "periodos": lote.periodos,
+        "arquivos_sha256": lote.arquivos,
+        "referencias_sha256": sha256_referencias,
+    }
+
+
+def _motivo(pontos: list[Observacao], referencia: dict[str, int] | None) -> str:
+    """Por que o ano fica fora; texto vazio se os 12 conferem."""
+    valores = {o.municipio_id or "": o.valor for o in pontos}
+    if set(valores) != set(MUNICIPIOS) or any(v is None for v in valores.values()):
+        return "ano sem valor para algum dos 12 municípios (RN-MOD-10)"
+    if fora := sorted(c for c, v in valores.items() if v is None or not FAIXA[0] <= v <= FAIXA[1]):
+        return f"população fora da faixa plausível em {fora} (RN-VPU-02)"
+    if referencia is None:
+        return "sem tabela oficial do IBGE capturada para o ano (RN-VPU-07)"
+    if divergentes := {c: (int(v or 0), referencia[c]) for c, v in valores.items() if v != referencia[c]}:
+        lista = "; ".join(f"{c}: {lido} ≠ {oficial}" for c, (lido, oficial) in sorted(divergentes.items()))
+        return f"diverge da tabela oficial do IBGE (RN-VPU-07): {lista}"
+    return ""
+
+
+def validar(lote: LotePopulacao, referencias: ReferenciaPopulacao) -> Resultado:
+    """RN-VPU-06: separa os anos que conferem dos que ficam fora; os dois denominadores têm de conferir."""
+    oficiais = {ano: tabela.valores for ano, tabela in referencias.estimativas.items()}
+    implicitas = {
+        ano: {codigo: razao.populacao() for codigo, razao in valores.items()}
+        for ano, valores in referencias.denominadores.valores.items()
+        if set(valores) == set(MUNICIPIOS)
+    }
+    publicaveis: list[Observacao] = []
+    conferidos: dict[str, list[int]] = {}
+    fora: dict[str, dict[str, str]] = {}
+    for grupo, referencia in ((lote.estimadas, oficiais), (lote.censitarias, implicitas)):
+        por_ano: dict[int, list[Observacao]] = defaultdict(list)
+        for o in grupo:
+            por_ano[o.ano].append(o)
+        indicador = grupo[0].indicador
+        motivos = {ano: _motivo(p, referencia.get(str(ano))) for ano, p in sorted(por_ano.items())}
+        conferidos[indicador] = [ano for ano, motivo in motivos.items() if not motivo]
+        fora[indicador] = {str(ano): motivo for ano, motivo in motivos.items() if motivo}
+        for ano in conferidos[indicador]:
+            publicaveis.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in por_ano[ano])
+    erros = [f"{indicador}: nenhum ano conferido (RN-VPU-07)" for indicador, a in conferidos.items() if not a]
+    relatorio: dict[str, object] = {
+        "situacao": "reprovado" if erros else "aprovado",
+        "fonte": "IBGE SIDRA 6579, Censo 2022 (1ª apuração) e relação enviada ao TCU em 2023",
+        "referencia_externa": {
+            "estimativas": {
+                a: {"url": t.url, "sha256": t.sha256} for a, t in referencias.estimativas.items()
+            },
+            "denominadores": {
+                "url": referencias.denominadores.url,
+                "sha256": referencias.denominadores.sha256,
+            },
+        },
+        "arquivo_url": lote.origem,
+        "coletado_em": lote.coletado_em,
+        "filtros": lote.filtros,
+        "linhas_lidas": len(lote.estimadas) + len(lote.censitarias),
+        "linhas_publicaveis": len(publicaveis),
+        "conferencia": {"anos_conferidos": conferidos, "anos_fora": fora},
+        "tolerancia": "0 pessoas",
+        "erros": erros,
+    }
+    return Resultado(not erros, tuple(publicaveis), tuple(erros), relatorio)

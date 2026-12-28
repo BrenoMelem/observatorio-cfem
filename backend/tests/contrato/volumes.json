@@ -19,6 +19,10 @@
   "linhas": 3240,
   "mensal": true
  },
+ "cfem_arrecadada_por_habitante": {
+  "linhas": 93,
+  "mensal": false
+ },
  "cfem_autuacao": {
   "linhas": 176,
   "mensal": false
@@ -59,6 +63,10 @@
   "linhas": 1278,
   "mensal": true
  },
+ "cfem_recebida_por_habitante": {
+  "linhas": 58,
+  "mensal": false
+ },
  "cota_parte_fpm": {
   "linhas": 144,
   "mensal": false
@@ -95,11 +103,23 @@
   "linhas": 7547,
   "mensal": false
  },
+ "despesa_funcao_empenhada_por_habitante": {
+  "linhas": 7547,
+  "mensal": false
+ },
  "despesa_funcao_liquidada": {
   "linhas": 7523,
   "mensal": false
  },
+ "despesa_funcao_liquidada_por_habitante": {
+  "linhas": 7523,
+  "mensal": false
+ },
  "despesa_funcao_paga": {
+  "linhas": 7504,
+  "mensal": false
+ },
+ "despesa_funcao_paga_por_habitante": {
   "linhas": 7504,
   "mensal": false
  },
@@ -156,6 +176,10 @@
   "mensal": false
  },
  "investimento_pago": {
+  "linhas": 144,
+  "mensal": false
+ },
+ "investimento_pago_por_habitante": {
   "linhas": 144,
   "mensal": false
  },
@@ -224,7 +248,7 @@
   "mensal": false
  },
  "percentual_impostos_no_pib": {
-  "linhas": 132,
+  "linhas": 135,
   "mensal": false
  },
  "percentual_investimento_na_despesa": {
@@ -237,6 +261,10 @@
  },
  "pib_impostos_liquidos": {
   "linhas": 168,
+  "mensal": false
+ },
+ "populacao_censitaria": {
+  "linhas": 24,
   "mensal": false
  },
  "preco_cobre": {

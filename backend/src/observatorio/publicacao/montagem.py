@@ -96,6 +96,8 @@ def montar(
         if not isinstance(lido, dict):
             raise TypeError("Controle de consumo do assistente inválido")
         controle.update(lido)
+    if "populacao_estimada" in indicadores:
+        arquivos.pop("populacao.json", None)  # o parquet da fonte substitui o formato da Fase 1 (RN-FNT-01)
     if derivadores:
         _acrescentar_derivados(derivadores, arquivos, indicadores, controle)
     definicoes = json.loads(manifesto.read_bytes())

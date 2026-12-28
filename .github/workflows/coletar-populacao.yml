@@ -1,0 +1,175 @@
+# Coleta e publica a população do IBGE: a estimativa municipal (SIDRA 6579) e os denominadores de 2022 (Censo 2022,
+# primeira apuração) e 2023 (relação enviada ao TCU), que servem aos valores por habitante (RN-FNT-01, RN-IND-12).
+# Agenda (RN-TMP-02): uma verificação por mês, no dia 20; o IBGE divulga uma estimativa por ano, no fim de agosto. Só
+# publica quando as datas de modificação do SIDRA, os brutos ou a referência versionada mudaram (salvo com "forcar").
+# Só sai o ano em que os 12 municípios são iguais aos da tabela oficial (RN-VPU-07); ano ainda sem referência em
+# data/referencia-populacao-ibge.json fica fora e abre uma issue. Parte do pacote parcial anterior da própria fonte.
+# Lote aprovado: Release fonte-populacao-* com o pacote parcial, o relatório de qualidade e os brutos do IBGE
+# (RN-TMP-18); depois chama publicar-pacote.yml (workflow_call), que monta o pacote e calcula os valores por
+# habitante. Falha abre uma issue, ou comenta na aberta. Guia: docs/guias/pipeline-populacao.md.
+
+name: Coletar população do IBGE
+
+on:
+  schedule:
+    - cron: "30 7 20 * *" # dia 20 de cada mês, 07:30 UTC, longe da SICONFI (dia 5), do Pink Sheet (4 a 10) e do PIB (15)
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Coletar e publicar mesmo se a origem não mudou"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # cria a Release do pacote
+  issues: write # abre ou comenta a issue de falha
+
+concurrency:
+  group: coletar-populacao
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      publicar: ${{ steps.release.outputs.publicar }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCAR: ${{ inputs.forcar }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Instalar o backend
+        run: uv sync --project backend --frozen --no-dev --extra coleta
+
+      - name: Baixar o pacote parcial anterior da população
+        id: base
+        run: |
+          BASE=$(gh release list --limit 1000 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-populacao-"))][0].tagName // empty')
+          echo "Pacote parcial de partida: ${BASE:-nenhum}"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          {
+            echo "OBS_DATA_DIR=$RUNNER_TEMP/dados"
+            echo "OBS_PUBLICADO_DIR=$RUNNER_TEMP/dados/publicado"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/dados/publicado"
+          if [ -n "$BASE" ]; then
+            gh release download "$BASE" --pattern publicado.tar.gz --dir "$RUNNER_TEMP"
+            uv run --project backend --no-dev --extra coleta python -m observatorio.publicacao.extrair_pacote \
+              "$RUNNER_TEMP/publicado.tar.gz" "$RUNNER_TEMP/dados/publicado"
+          fi
+
+      - name: Coletar, conferir e publicar
+        id: coleta
+        run: |
+          set -o pipefail
+          OPCAO="--somente-se-mudou"
+          if [ "$FORCAR" = "true" ]; then OPCAO=""; fi
+          set +e
+          uv run --project backend --no-dev --extra coleta python -m observatorio.coleta populacao $OPCAO > "$RUNNER_TEMP/resumo.json"
+          SAIDA=$?
+          set -e
+          cat "$RUNNER_TEMP/resumo.json"
+          echo "situacao=$(jq -r .situacao "$RUNNER_TEMP/resumo.json")" >> "$GITHUB_OUTPUT"
+          exit $SAIDA
+
+      - name: Guardar o relatório de qualidade
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualidade-populacao
+          path: ${{ runner.temp }}/dados/qualidade/
+          if-no-files-found: ignore
+
+      - name: Publicar o pacote parcial numa Release
+        id: release
+        if: steps.coleta.outputs.situacao == 'aprovado'
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          cd "$RUNNER_TEMP"
+          VERSAO=$(jq -r .versao_pacote resumo.json)
+          RELATORIO=$(jq -r .relatorio resumo.json)
+          BRUTO=$(jq -r .bruto resumo.json)
+          TAG="fonte-populacao-$(date -u +%Y-%m-%d-%H%M)"
+          # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
+          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
+          tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
+          tar -czf populacao-bruto.tar.gz -C "$BRUTO" .
+          cp "$RELATORIO" qualidade-populacao.json
+          {
+            echo "Pacote parcial aprovado na validação (RN-VPU-01) com a população estimada (SIDRA 6579) e os denominadores de 2022 e 2023 (Censo 2022 e relação enviada ao TCU)."
+            echo
+            echo "- Pacote parcial de partida: ${BASE:-nenhum}"
+            echo "- Versão do pacote: \`$VERSAO\`"
+            echo "- Conferência com a tabela oficial do IBGE (anos): $(jq -c .conferencia resumo.json)"
+            echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "populacao-bruto.tar.gz guarda os períodos e dados do SIDRA, a tabela da primeira apuração do Censo 2022 e a relação de 2023, com a URL e o SHA-256 de cada arquivo em indice.json."
+            echo "Só a população; a API serve o pacote montado por publicar-pacote.yml (docs/guias/pipeline-populacao.md)."
+          } > notas.md
+          gh release create "$TAG" publicado.tar.gz qualidade-populacao.json populacao-bruto.tar.gz \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Pacote parcial da população do IBGE de $TAG" --notes-file notas.md
+          echo "publicar=true" >> "$GITHUB_OUTPUT"
+
+      - name: Avisar ano sem conferência
+        if: steps.coleta.outputs.situacao == 'aprovado'
+        run: |
+          FORA=$(jq -r '.conferencia.anos_fora | to_entries[] | .key as $i | .value | to_entries[] | "- \($i) \(.key): \(.value)"' "$RUNNER_TEMP/resumo.json")
+          if [ -z "$FORA" ]; then exit 0; fi
+          TITULO="População do IBGE com ano fora da publicação"
+          {
+            echo "A coleta foi aprovada, mas estes anos não saíram, por não conferirem com a tabela oficial do IBGE (RN-VPU-07):"
+            echo
+            echo "$FORA"
+            echo
+            echo "Para um ano novo, capture a referência com \`observatorio.referencias_populacao\` (docs/guias/pipeline-populacao.md)."
+            echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/fora.md"
+          ABERTA=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number,title \
+            --jq "[.[] | select(.title == \"$TITULO\")][0].number // empty")
+          if [ -n "$ABERTA" ]; then
+            gh issue comment "$ABERTA" --body-file "$RUNNER_TEMP/fora.md"
+          else
+            gh issue create --title "$TITULO" --body-file "$RUNNER_TEMP/fora.md"
+          fi
+
+      - name: Abrir ou comentar a issue de falha
+        if: failure()
+        run: |
+          TITULO="Coleta da população do IBGE falhou"
+          {
+            echo "A coleta agendada da população do IBGE falhou; a publicação anterior foi preservada (RN-VPU-03)."
+            echo
+            echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            RELATORIO=$(jq -r '.relatorio // empty' "$RUNNER_TEMP/resumo.json" 2>/dev/null)
+            if [ -n "$RELATORIO" ] && [ -f "$RELATORIO" ]; then
+              echo "- Situação: $(jq -r .situacao "$RELATORIO")"
+              echo
+              echo "Erros do relatório de qualidade (o relatório completo está no artefato qualidade-populacao):"
+              echo
+              jq -r '(.erros // [])[] | "- " + .' "$RELATORIO" | head -n 30
+            else
+              echo
+              echo "A falha ocorreu antes do relatório de qualidade; veja os passos da execução."
+            fi
+          } > "$RUNNER_TEMP/issue.md"
+          ABERTA=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number,title \
+            --jq "[.[] | select(.title == \"$TITULO\")][0].number // empty")
+          if [ -n "$ABERTA" ]; then
+            gh issue comment "$ABERTA" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --title "$TITULO" --body-file "$RUNNER_TEMP/issue.md"
+          fi
+
+  publicar:
+    needs: coletar
+    if: needs.coletar.outputs.publicar == 'true'
+    permissions:
+      contents: write
+      issues: write
+    uses: ./.github/workflows/publicar-pacote.yml

@@ -275,6 +275,25 @@ class LotePib:
 
 
 @dataclass(frozen=True)
+class LotePopulacao:
+    """População do IBGE, ainda `provisória` (RN-FNT-01, RN-IND-12).
+
+    `estimadas`: a série do SIDRA 6579; `censitarias`: o Censo 2022 e a relação enviada ao TCU em 2023, que não são
+    estimativas e ficam em indicador próprio (RN-MOD-13). `periodos` traz a data de modificação de cada ano no
+    SIDRA (RN-TMP-02); `arquivos`, o SHA-256 de cada bruto de dados.
+    """
+
+    estimadas: tuple[Observacao, ...]
+    censitarias: tuple[Observacao, ...]
+    periodos: dict[str, str]
+    arquivos: dict[str, str]
+    bruto: Path
+    coletado_em: str
+    origem: str
+    filtros: dict[str, object]
+
+
+@dataclass(frozen=True)
 class LotePinkSheet:
     """Preços de ferro e cobre da planilha mensal e a média anual da planilha anual da mesma edição.
 
