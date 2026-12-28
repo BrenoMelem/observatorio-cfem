@@ -37,6 +37,7 @@ def test_montar_junta_as_fontes_e_a_api_serve(
         *siconfi_cfem.INDICADORES,
         *siconfi_receitas.INDICADORES,
         siconfi_receitas.INDICADOR_PERCENTUAL_INVESTIMENTO,
+        *validacao.INDICADORES_ICMS,
     }
     assert {"qualidade-cfem.json", "qualidade-siconfi.json"} <= descricao.arquivos.keys()
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))

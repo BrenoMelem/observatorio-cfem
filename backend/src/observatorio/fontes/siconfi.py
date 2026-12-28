@@ -539,6 +539,8 @@ def coletar(
     cadastro: dict[str, int] = {}
     msc_outros: dict[tuple[str, int], siconfi_cfem.MscReduzida] = {}
     dca_ie_outros: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    icms_uf: dict[tuple[str, int], Decimal | str] = {}
+    anos_icms = tuple(a for a in lista_anos if a < corrente)
     if uf_comparacao:
         for item in arquivo.consultar("entes", {}):
             if item["esfera"] != "M":
@@ -570,6 +572,21 @@ def coletar(
                     linhas_lidas += len(itens_id)
                     if (par := siconfi_receitas.investimento_e_despesa(itens_id)) is not None:
                         investimento_despesa[(codigo, ano)] = par
+            # Divisão do ICMS (RN-ENT-12, 19/12/2026): a cota-parte dos demais municípios da UF desde 2013; de
+            # 2019 em diante a DCA I-C já foi baixada acima, e só os anos anteriores custam consulta nova.
+            for ano in anos_icms:
+                itens = dca_ic.get((codigo, ano))
+                if itens is None:
+                    itens = arquivo.consultar(
+                        "dca",
+                        {
+                            "an_exercicio": ano,
+                            "id_ente": codigo,
+                            "no_anexo": siconfi_receitas.anexo_dca("I-C", ano),
+                        },
+                    )
+                    linhas_lidas += len(itens)
+                icms_uf[(codigo, ano)] = siconfi_receitas.cota_parte_icms(itens, ano)
     dicionario = siconfi_cfem.montar_dicionario(dca_ic)
     receita_dca: dict[tuple[str, int], ReceitaDca] = {}
     populacao_dca: dict[tuple[str, int], int] = {}
@@ -629,6 +646,8 @@ def coletar(
         referencias_receitas=referencias_receitas,
         ausencias_receitas=ausencias_receitas,
         investimento_despesa=investimento_despesa,
+        icms_uf=icms_uf,
+        municipios_uf=tuple(sorted(entes)),
         populacao_cfem=populacao,
         classes_anm=classes,
         dicionario_cfem=dicionario.relatorio(),

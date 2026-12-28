@@ -35,14 +35,17 @@ class Observacao(BaseModel):
     )
     indicador: str = Field(description="Identificador do indicador no manifesto (RN-MOD-25).")
     municipio_id: str | None = Field(
-        description="Código IBGE de 7 dígitos; nulo nos níveis RI, global e grupo (RN-TER, RN-MOD-19)."
+        description="Código IBGE de 7 dígitos; nulo nos níveis RI, global, grupo, estado e país (RN-TER, RN-MOD-19)."
     )
-    municipio_nome: str | None = Field(description="Nome do município; nulo nos níveis RI, global e grupo.")
-    nivel_territorial: Literal["município", "RI", "global", "grupo"] = Field(
+    municipio_nome: str | None = Field(
+        description="Nome do município; nulo nos níveis RI, global, grupo, estado e país."
+    )
+    nivel_territorial: Literal["município", "RI", "global", "grupo", "estado", "pais"] = Field(
         description=(
             "Município, a Região de Integração, `global` (série internacional sem recorte territorial, como o "
-            "preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19) ou `grupo` (média de um grupo "
-            "de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026)."
+            "preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19), `grupo` (média de um grupo "
+            "de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026) ou `estado` e "
+            "`pais` (o território do campo `territorio_id`; exceções de 15/12/2026 e de 19/12/2026)."
         )
     )
     ano: int = Field(description="Ano de referência do valor.")
@@ -134,6 +137,20 @@ class Observacao(BaseModel):
         examples=["1.7.2.1.50.0.0"],
     )
 
+    territorio_id: str | None = Field(
+        default=None,
+        description=(
+            "Código IBGE do território nos níveis `estado` e `pais` (RN-MOD-03, exceção de 15/12/2026): `15` "
+            "para o Pará, `1` para o Brasil. Nulo nos outros níveis."
+        ),
+        examples=["15"],
+    )
+    territorio_nome: str | None = Field(
+        default=None,
+        description="Nome do território nos níveis `estado` e `pais`, por exemplo `Pará`. Nulo nos outros níveis.",
+        examples=["Pará"],
+    )
+
     @model_validator(mode="after")
     def conferir_valor(self) -> "Observacao":
         if self.unidade.startswith("BRL") and self.valor is not None:
@@ -158,6 +175,12 @@ class Observacao(BaseModel):
             raise ValueError("O nível grupo e o campo grupo vêm juntos (RN-MOD-03)")
         if self.nivel_territorial == "grupo" and (self.municipio_id or self.municipio_nome):
             raise ValueError("Média de grupo não leva município (RN-MOD-03)")
+        if (self.nivel_territorial in {"estado", "pais"}) != (self.territorio_id is not None):
+            raise ValueError("Os níveis estado e país e o campo territorio_id vêm juntos (RN-MOD-03)")
+        if (self.territorio_id is None) != (self.territorio_nome is None):
+            raise ValueError("Território e nome do território vêm juntos")
+        if self.nivel_territorial in {"estado", "pais"} and (self.municipio_id or self.municipio_nome):
+            raise ValueError("Estado e país não levam município (RN-MOD-03)")
         if (self.categoria is None) != (self.categoria_nome is None):
             raise ValueError("Categoria e nome da categoria vêm juntos")
         return self

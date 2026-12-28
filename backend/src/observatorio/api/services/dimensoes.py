@@ -81,6 +81,8 @@ DIMENSOES = {
         "receita_corrente_bruta",
         "receita_corrente_liquida_fundeb",
         "cota_parte_icms",
+        "participacao_icms_na_ri",
+        "participacao_ri_no_icms_pa",
         "investimento_pago",
         "percentual_investimento_na_despesa",
     ),
@@ -133,6 +135,8 @@ MOTIVOS = {
             "receita_corrente_bruta",
             "receita_corrente_liquida_fundeb",
             "cota_parte_icms",
+            "participacao_icms_na_ri",
+            "participacao_ri_no_icms_pa",
             "investimento_pago",
             "percentual_investimento_na_despesa",
         )
@@ -156,6 +160,8 @@ RECEITAS_DCA = frozenset(
         "receita_corrente_bruta",
         "receita_corrente_liquida_fundeb",
         "cota_parte_icms",
+        "participacao_icms_na_ri",
+        "participacao_ri_no_icms_pa",
         "investimento_pago",
         "percentual_investimento_na_despesa",
     }
@@ -166,8 +172,8 @@ LACUNAS = {
     ],
     "economica": [
         (
-            "Distribuição recebida: sem publicação homologada nesta camada. Receita corrente, cota-parte do ICMS e "
-            "investimento: o ano corrente fica ausente até a DCA (RN-ENT-12)."
+            "Distribuição recebida: sem publicação homologada nesta camada. Receita corrente, cota-parte do ICMS, "
+            "divisão do ICMS e investimento: o ano corrente fica ausente até a DCA (RN-ENT-12)."
         ),
         (
             "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
@@ -518,7 +524,10 @@ def consultar(
             "conferência com o RREO do 6º bimestre ou com a MSC (até R$ 1 ou 0,5%) só informa: veja o campo "
             "`conferencia`. Valores nominais, declarados pelo município. O investimento como proporção da despesa "
             "total tem também a razão da RI (`nivel_territorial` = `RI`, soma sobre soma) e médias de grupo desde "
-            "2019 (todos os municípios do Pará e do Brasil e os grupos da CFEM), pela razão das médias."
+            "2019 (todos os municípios do Pará e do Brasil e os grupos da CFEM), pela razão das médias. A divisão "
+            "do ICMS (19/12/2026) traz a parte de cada município na soma da RI e, com `nivel_territorial` = "
+            "`estado` (`territorio_id` 15), a parte da RI na soma dos municípios do Pará com DCA; o `aviso` diz "
+            "quantos municípios faltaram. O filtro de município esconde a linha do Pará."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

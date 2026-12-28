@@ -36,7 +36,11 @@ from observatorio.fontes.siconfi_cfem import (
     UNIDADE_PERCENTUAL,
     percentual,
 )
-from observatorio.fontes.siconfi_receitas import INDICADOR_INVESTIMENTO, INDICADOR_PERCENTUAL_INVESTIMENTO
+from observatorio.fontes.siconfi_receitas import (
+    INDICADOR_ICMS,
+    INDICADOR_INVESTIMENTO,
+    INDICADOR_PERCENTUAL_INVESTIMENTO,
+)
 from observatorio.modelo.lote import (
     Entrega,
     IdentificacaoCfem,
@@ -800,6 +804,119 @@ def percentual_investimento(
     return saida, resumo
 
 
+INDICADOR_ICMS_NA_RI = "participacao_icms_na_ri"  # RN-ENT-12, 19/12/2026
+INDICADOR_RI_NO_ICMS_PA = "participacao_ri_no_icms_pa"
+INDICADORES_ICMS = (INDICADOR_ICMS_NA_RI, INDICADOR_RI_NO_ICMS_PA)
+FONTE_ICMS_NA_RI = "SICONFI, DCA Anexo I-C (cota-parte do ICMS do município ÷ soma dos municípios da RI)"
+FONTE_RI_NO_ICMS_PA = (
+    "SICONFI, DCA Anexo I-C (soma da cota-parte do ICMS da RI ÷ soma dos municípios do Pará)"
+)
+PARA = ("15", "Pará")
+
+
+def divisao_icms(lote: LoteDespesa, receitas: list[Observacao]) -> tuple[list[Observacao], dict[str, object]]:
+    """RN-ENT-12 (decisões de 19/12/2026): divisão do ICMS repassado entre os municípios da RI.
+
+    `participacao_icms_na_ri`: a cota-parte do ICMS de cada município da RI dividida pela soma dos municípios da
+    RI com DCA no ano, em %. `participacao_ri_no_icms_pa`: a soma da RI dividida pela soma dos municípios do Pará
+    com DCA, no nível `estado` (RN-MOD-03, exceção de 19/12/2026). As duas usam a mesma conta e coluna da
+    cota-parte publicada, só anos encerrados. Falta de DCA de algum dos 12: a divisão sai entre os que têm, com o
+    aviso "N de 12 municípios da RI com DCA"; falta de municípios de fora da RI: a parte da RI sai com o aviso e
+    o número dos que faltam. Sem conferência própria: a linha do município repete a marca da cota-parte dele, e a
+    do Pará sai sem marca (os municípios de fora da RI não são conferidos).
+    """
+    icms = {
+        (o.municipio_id, o.ano): o
+        for o in receitas
+        if o.indicador == INDICADOR_ICMS and o.municipio_id in MUNICIPIOS and o.valor is not None
+    }
+    anos_uf = {a for _, a in lote.icms_uf}
+    saida: list[Observacao] = []
+    relatorio: dict[str, object] = {}
+    for ano in sorted({a for _, a in icms}):
+        da_ri = {c: o for (c, a), o in icms.items() if a == ano}
+        soma_ri = sum((Decimal(str(o.valor)) for o in da_ri.values()), ZERO)
+        avisos_ri = (
+            []
+            if len(da_ri) == len(MUNICIPIOS)
+            else [f"{len(da_ri)} de {len(MUNICIPIOS)} municípios da RI com DCA"]
+        )
+        edicoes = [o.edicao_fonte for o in da_ri.values() if o.edicao_fonte]
+        mais_recente = max(edicoes, key=lambda e: e.rsplit(" ", 1)[-1], default=None)
+        for codigo, o in sorted(da_ri.items()):
+            if (valor := percentual(Decimal(str(o.valor)), soma_ri)) is None:
+                continue
+            saida.append(
+                Observacao(
+                    indicador=INDICADOR_ICMS_NA_RI,
+                    municipio_id=codigo,
+                    municipio_nome=MUNICIPIOS[codigo],
+                    nivel_territorial="município",
+                    ano=ano,
+                    mes=None,
+                    valor=valor,
+                    unidade=UNIDADE_PERCENTUAL,
+                    natureza_valor="zero real" if valor == 0 else "informado",
+                    estado_validacao="validado",
+                    fonte=FONTE_ICMS_NA_RI,
+                    edicao_fonte=o.edicao_fonte,
+                    atualizado_em=lote.coletado_em,
+                    versao_tratamento="1.0.0",
+                    conferencia=o.conferencia,
+                    aviso="; ".join(avisos_ri) or None,
+                )
+            )
+        item: dict[str, object] = {
+            "municipios_ri": len(da_ri),
+            "ri_sem_dca": sorted(set(MUNICIPIOS) - set(da_ri)),
+        }
+        relatorio[str(ano)] = item
+        if ano not in anos_uf:
+            item["para"] = "não calculado: sem a DCA dos demais municípios do Pará neste lote"
+            continue
+        fora = [c for c in lote.municipios_uf if c not in MUNICIPIOS]
+        com_valor = {c: v for c in fora if isinstance(v := lote.icms_uf.get((c, ano)), Decimal)}
+        faltam = sorted(c for c in fora if c not in com_valor)
+        soma_pa = soma_ri + sum(com_valor.values(), ZERO)
+        item.update(municipios_pa=len(com_valor) + len(da_ri), pa_sem_valor=faltam)
+        if (valor := percentual(soma_ri, soma_pa)) is None:
+            continue
+        avisos = [*avisos_ri]
+        if faltam:
+            avisos.append(f"{len(faltam)} município(s) do Pará sem DCA no ano")
+        saida.append(
+            Observacao(
+                indicador=INDICADOR_RI_NO_ICMS_PA,
+                municipio_id=None,
+                municipio_nome=None,
+                nivel_territorial="estado",
+                territorio_id=PARA[0],
+                territorio_nome=PARA[1],
+                ano=ano,
+                mes=None,
+                valor=valor,
+                unidade=UNIDADE_PERCENTUAL,
+                natureza_valor="zero real" if valor == 0 else "informado",
+                estado_validacao="validado",
+                fonte=FONTE_RI_NO_ICMS_PA,
+                edicao_fonte=mais_recente,
+                atualizado_em=lote.coletado_em,
+                versao_tratamento="1.0.0",
+                aviso="; ".join(avisos) or None,
+            )
+        )
+    resumo: dict[str, object] = {
+        "regra": (
+            "RN-ENT-12 (19/12/2026): cota-parte do ICMS da DCA Anexo I-C; parte de cada município na soma da RI "
+            "e parte da RI na soma dos municípios do Pará com DCA (nível estado); sem conferência própria"
+        ),
+        "municipios": sum(1 for o in saida if o.indicador == INDICADOR_ICMS_NA_RI),
+        "para": sum(1 for o in saida if o.indicador == INDICADOR_RI_NO_ICMS_PA),
+        "anos": relatorio,
+    }
+    return saida, resumo
+
+
 def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Resultado:
     """RN-FNT-04, RN-VPU-07/12: só sai o município-exercício-estágio que coincide com a referência."""
     erros: list[str] = []
@@ -866,6 +983,9 @@ def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Res
     )
     aprovadas.extend(aprovadas_percentual)
     relatorio_receitas["percentual_investimento"] = relatorio_percentual
+    aprovadas_icms, relatorio_icms = divisao_icms(lote, aprovadas_receitas)
+    aprovadas.extend(aprovadas_icms)
+    relatorio_receitas["divisao_icms"] = relatorio_icms
     presentes = {(o.municipio_id, o.ano) for o in lote.observacoes}
     anos_com_dado = sorted({ano for _, ano in presentes})
     resumo: dict[str, dict[str, int]] = {}

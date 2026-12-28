@@ -194,6 +194,22 @@ def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -
     return ValoresDca(valores, ausentes)
 
 
+def cota_parte_icms(ic: list[dict[str, Any]], ano: int) -> Decimal | str:
+    """RN-ENT-12 (19/12/2026): a cota-parte do ICMS de um município do Pará, para a divisão do ICMS na RI.
+
+    A mesma conta e coluna do indicador `cota_parte_icms`. Devolve o motivo (texto) quando não há valor: sem a
+    DCA, Anexo I-C, o município não entra na soma do Pará e é contado entre os que faltam.
+    """
+    if not ic:
+        return "sem DCA Anexo I-C na API"
+    achado = _unico(ic, codigo_icms(ano), COLUNAS_BRUTA)
+    return (
+        achado
+        if isinstance(achado, Decimal)
+        else achado or f"sem a linha {codigo_icms(ano)[2:]} na DCA Anexo I-C"
+    )
+
+
 def investimento_e_despesa(id_: list[dict[str, Any]]) -> tuple[Decimal, Decimal] | None:
     """RN-ENT-12 (06/12/2026): investimento pago e despesa paga total sem intraorçamentárias da DCA, Anexo I-D.
 

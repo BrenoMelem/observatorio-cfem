@@ -128,8 +128,8 @@ paths:
               schema:
                 type: string
               example: |
-                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;metodo;limitacoes
-                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;…;…
+                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;territorio_id;territorio_nome;metodo;limitacoes
+                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;;;…;…
         '404':
           description: Dimensão desconhecida.
           content:
@@ -390,13 +390,13 @@ components:
           - type: string
           - type: 'null'
           title: Municipio Id
-          description: Código IBGE de 7 dígitos; nulo nos níveis RI, global e grupo (RN-TER, RN-MOD-19).
+          description: Código IBGE de 7 dígitos; nulo nos níveis RI, global, grupo, estado e país (RN-TER, RN-MOD-19).
         municipio_nome:
           anyOf:
           - type: string
           - type: 'null'
           title: Municipio Nome
-          description: Nome do município; nulo nos níveis RI, global e grupo.
+          description: Nome do município; nulo nos níveis RI, global, grupo, estado e país.
         nivel_territorial:
           type: string
           enum:
@@ -404,10 +404,13 @@ components:
           - RI
           - global
           - grupo
+          - estado
+          - pais
           title: Nivel Territorial
           description: Município, a Região de Integração, `global` (série internacional sem recorte territorial,
-            como o preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19) ou `grupo` (média de um grupo
-            de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026).
+            como o preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19), `grupo` (média de um grupo
+            de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026) ou `estado` e `pais`
+            (o território do campo `territorio_id`; exceções de 15/12/2026 e de 19/12/2026).
         ano:
           type: integer
           title: Ano
@@ -543,6 +546,23 @@ components:
             por exemplo `1.7.2.1.50.0.0`. O ano da troca leva o `aviso` da mudança na classificação contábil.'
           examples:
           - 1.7.2.1.50.0.0
+        territorio_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Territorio Id
+          description: 'Código IBGE do território nos níveis `estado` e `pais` (RN-MOD-03, exceção de 15/12/2026):
+            `15` para o Pará, `1` para o Brasil. Nulo nos outros níveis.'
+          examples:
+          - '15'
+        territorio_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Territorio Nome
+          description: Nome do território nos níveis `estado` e `pais`, por exemplo `Pará`. Nulo nos outros níveis.
+          examples:
+          - Pará
       additionalProperties: false
       type: object
       required:

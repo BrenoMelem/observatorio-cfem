@@ -604,6 +604,30 @@
     "metodo": "Cota-parte do ICMS repassada pelo Estado, DCA Anexo I-C, coluna \"Receitas Brutas Realizadas\" (em 2013, \"Receitas Realizadas\"), por município e exercício, desde 2013: conta 1.7.2.2.01.01.00 até 2017, 1.7.2.8.01.1.0 de 2018 a 2021 e 1.7.2.1.50.0.0 desde 2022. O campo `conta_contabil` traz o código usado no ano, e o ano em que o código muda leva o `aviso` \"mudança na classificação contábil do Tesouro\" (RN-ENT-12). Referência: cota-parte do ICMS dos últimos 12 meses do RREO Anexo 3 do 6º bimestre; sem RREO, de 2019 em diante, a receita realizada da MSC de dezembro na natureza do ICMS do ano. A conferência só informa (exceção de 05/12/2026 às RN-VPU-01, 07 e 10): o valor sai mesmo divergente ou sem referência, com o resultado no campo `conferencia` (`conferido` quando difere da referência em até R$ 1 ou 0,5% do valor da referência, o maior dos dois; `divergente`; `sem referência`).",
     "limitacoes": "Declarado pelo próprio município ao SICONFI; a conferência com outra declaração dele mostra consistência, não auditoria, e um valor `divergente` ou `sem referência` continua publicado. Só anos encerrados: o ano corrente fica ausente até a DCA, e ano sem DCA é lacuna, nunca zero (RN-MOD-10). Valores nominais. O RREO de alguns municípios e anos traz só parte dos meses no total dos últimos 12 meses, e boa parte dos anos de 2013 a 2017 não tem RREO na API: por isso há divergências e anos sem referência. Valor bruto, antes da dedução para o FUNDEB."
   },
+  "participacao_icms_na_ri": {
+    "nome": "Participação na cota-parte do ICMS da RI",
+    "bloco": "Finanças públicas",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "unidade": "%",
+    "fonte": "SICONFI, DCA Anexo I-C (cota-parte do ICMS do município ÷ soma dos municípios da RI)",
+    "metodo": "Cota-parte do ICMS do município (a mesma conta e coluna do indicador `cota_parte_icms`) dividida pela soma da cota-parte dos municípios da RI com DCA no mesmo ano, vezes 100, com duas casas, desde 2013, só anos encerrados (RN-ENT-12, decisões de 19/12/2026). No ano em que falta a DCA de algum dos 12, a divisão sai entre os que têm DCA, com o `aviso` \"N de 12 municípios da RI com DCA\". Sem conferência própria: o campo `conferencia` repete a marca da cota-parte do município (conferência informativa com o RREO ou a MSC).",
+    "limitacoes": "Declarado pelo próprio município ao SICONFI. É a parte de cada um no que a RI recebeu no ano, não o índice de participação dos municípios (IPM) da SEFA-PA, que é apurado num ano e aplicado no seguinte. Num ano com aviso, as partes somam 100% entre menos municípios e não são comparáveis às dos outros anos. Ano sem DCA de um município é lacuna, nunca zero (RN-MOD-10). As trocas de código da conta em 2018 e 2022 valem para todos os municípios do ano e não afetam a divisão."
+  },
+  "participacao_ri_no_icms_pa": {
+    "nome": "Participação da RI na cota-parte do ICMS do Pará",
+    "bloco": "Finanças públicas",
+    "frequencia": "anual",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": [],
+    "unidade": "%",
+    "fonte": "SICONFI, DCA Anexo I-C (soma da cota-parte do ICMS da RI ÷ soma dos municípios do Pará)",
+    "metodo": "Soma da cota-parte do ICMS dos municípios da RI com DCA dividida pela soma da cota-parte de todos os municípios do Pará com DCA no mesmo ano (a mesma conta e coluna do indicador `cota_parte_icms`), vezes 100, com duas casas, desde 2013, só anos encerrados, com `nivel_territorial` = `estado` e `territorio_id` = 15 (RN-ENT-12 e RN-MOD-03, decisões de 19/12/2026). O `aviso` diz quantos municípios da RI e do Pará ficaram sem DCA no ano.",
+    "limitacoes": "Declarado por cada município ao SICONFI; sem conferência: os municípios de fora da RI não são conferidos com o RREO, e nenhuma publicação da SEFA-PA foi comparada (o painel de participação municipal fica como referência a testar). A soma do Pará é a dos municípios com DCA no ano, não o total repassado pelo Estado. Valor diferente do divulgado pela FAPESPA, que não é usado (RN-FNT-17). Ano corrente ausente até a DCA."
+  },
   "investimento_pago": {
     "nome": "Investimento público pago",
     "bloco": "Finanças públicas",
