@@ -103,6 +103,10 @@
   "linhas": 7547,
   "mensal": false
  },
+ "despesa_funcao_empenhada_percentual": {
+  "linhas": 7403,
+  "mensal": false
+ },
  "despesa_funcao_empenhada_por_habitante": {
   "linhas": 7547,
   "mensal": false
@@ -111,12 +115,20 @@
   "linhas": 7523,
   "mensal": false
  },
+ "despesa_funcao_liquidada_percentual": {
+  "linhas": 7379,
+  "mensal": false
+ },
  "despesa_funcao_liquidada_por_habitante": {
   "linhas": 7523,
   "mensal": false
  },
  "despesa_funcao_paga": {
   "linhas": 7504,
+  "mensal": false
+ },
+ "despesa_funcao_paga_percentual": {
+  "linhas": 7360,
   "mensal": false
  },
  "despesa_funcao_paga_por_habitante": {
@@ -179,6 +191,10 @@
   "linhas": 144,
   "mensal": false
  },
+ "investimento_pago_media_ri": {
+  "linhas": 13,
+  "mensal": false
+ },
  "investimento_pago_por_habitante": {
   "linhas": 144,
   "mensal": false
@@ -193,6 +209,10 @@
  },
  "participacao_icms_na_ri": {
   "linhas": 144,
+  "mensal": false
+ },
+ "participacao_municipio_no_pib_ri": {
+  "linhas": 168,
   "mensal": false
  },
  "participacao_pib_brasil": {
@@ -255,6 +275,14 @@
   "linhas": 202,
   "mensal": false
  },
+ "percentual_na_receita_corrente": {
+  "linhas": 917,
+  "mensal": false
+ },
+ "percentual_setor_no_vab": {
+  "linhas": 624,
+  "mensal": false
+ },
  "pib": {
   "linhas": 196,
   "mensal": false
@@ -263,13 +291,29 @@
   "linhas": 168,
   "mensal": false
  },
+ "pib_indice": {
+  "linhas": 210,
+  "mensal": false
+ },
+ "pib_per_capita_ri": {
+  "linhas": 14,
+  "mensal": false
+ },
  "populacao_censitaria": {
   "linhas": 24,
+  "mensal": false
+ },
+ "populacao_estimada_media_ri": {
+  "linhas": 22,
   "mensal": false
  },
  "preco_cobre": {
   "linhas": 323,
   "mensal": true
+ },
+ "preco_cobre_media_anual": {
+  "linhas": 26,
+  "mensal": false
  },
  "preco_minerio_ferro_contrato": {
   "linhas": 21,
@@ -278,6 +322,10 @@
  "preco_minerio_ferro_spot": {
   "linhas": 215,
   "mensal": true
+ },
+ "preco_minerio_ferro_spot_media_anual": {
+  "linhas": 17,
+  "mensal": false
  },
  "receita_cfem_declarada": {
   "linhas": 148,

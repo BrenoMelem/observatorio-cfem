@@ -13,7 +13,7 @@ from functools import partial
 import polars as pl
 
 from observatorio.modelo.observacao import Observacao
-from observatorio.publicacao import impostos_no_pib, por_habitante
+from observatorio.publicacao import contas_prontas, impostos_no_pib, por_habitante
 
 Tabelas = Mapping[str, pl.DataFrame]
 """Indicador do pacote → as suas observações publicadas."""
@@ -40,6 +40,60 @@ POR_HABITANTE = tuple(
 )
 """RN-IND-12: um derivador por numerador, para a falta de uma fonte não derrubar os demais."""
 
+CONTAS_PRONTAS = (
+    Derivador(
+        nome="pib_da_regiao",
+        entradas=frozenset({contas_prontas.PIB}),
+        saidas=frozenset({contas_prontas.PARTICIPACAO_PIB_RI, contas_prontas.PIB_INDICE}),
+        calcular=contas_prontas.pib_da_regiao,
+    ),
+    Derivador(
+        nome=contas_prontas.PIB_PER_CAPITA_RI,
+        entradas=por_habitante.POPULACOES | {contas_prontas.PIB},
+        saidas=frozenset({contas_prontas.PIB_PER_CAPITA_RI}),
+        calcular=contas_prontas.pib_per_capita_da_ri,
+    ),
+    Derivador(
+        nome=contas_prontas.PERCENTUAL_VAB,
+        entradas=frozenset({contas_prontas.VAB_TOTAL, *contas_prontas.SETORES}),
+        saidas=frozenset({contas_prontas.PERCENTUAL_VAB}),
+        calcular=contas_prontas.setores_no_vab,
+    ),
+    Derivador(
+        nome=contas_prontas.PERCENTUAL_RECEITA,
+        entradas=frozenset({contas_prontas.RECEITA, *contas_prontas.ITENS_DA_RECEITA}),
+        saidas=frozenset({contas_prontas.PERCENTUAL_RECEITA}),
+        calcular=contas_prontas.itens_da_receita,
+    ),
+    *(
+        Derivador(
+            nome=origem + sufixo,
+            entradas=frozenset({origem}),
+            saidas=frozenset({origem + sufixo}),
+            calcular=partial(calcular, origem),
+        )
+        for origens, sufixo, calcular in (
+            (
+                ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
+                contas_prontas.SUFIXO_PERCENTUAL,
+                contas_prontas.funcoes_na_despesa,
+            ),
+            (
+                ("preco_minerio_ferro_spot", "preco_cobre"),
+                contas_prontas.SUFIXO_MEDIA_ANUAL,
+                contas_prontas.media_anual,
+            ),
+            (
+                ("populacao_estimada", "investimento_pago"),
+                contas_prontas.SUFIXO_MEDIA_RI,
+                contas_prontas.media_da_ri,
+            ),
+        )
+        for origem in origens
+    ),
+)
+"""RN-ENT-01 (26/12/2026): as contas fixas que o front-end e o assistente não fazem mais."""
+
 DERIVADORES: tuple[Derivador, ...] = (
     Derivador(
         nome="percentual_impostos_no_pib",
@@ -48,6 +102,7 @@ DERIVADORES: tuple[Derivador, ...] = (
         calcular=impostos_no_pib.calcular,
     ),
     *POR_HABITANTE,
+    *CONTAS_PRONTAS,
 )
 """Os cálculos da montagem, na ordem em que rodam. Um derivado não lê a saída de outro."""
 

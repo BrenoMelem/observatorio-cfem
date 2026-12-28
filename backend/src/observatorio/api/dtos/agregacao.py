@@ -37,6 +37,9 @@ class Agregado(BaseModel):
         description="`valor` ÷ `valor_base`, em %, com 4 casas; soma sobre soma (RN-MOD-18).",
         examples=["44.6800"],
     )
+    resto_da_base: Decimal | None = Field(
+        description="`valor_base` − `valor`. Com `base=para`, o Pará menos a RI; nulo se não houver base."
+    )
     estado_validacao: Literal["validado", "provisório"] = Field(
         description="O pior estado entre as observações somadas e as da base."
     )
@@ -57,6 +60,27 @@ class Agregado(BaseModel):
     edicao_fonte: str | None
     atualizado_em: str | None
     versao_tratamento: str
+    media_ri: Decimal | None = Field(
+        default=None,
+        description="Média por município da RI no mesmo período, só com `comparar_media` (RN-CFE-27).",
+    )
+    vezes_media_ri: Decimal | None = Field(
+        default=None, description="`valor` ÷ `media_ri`, com 2 casas: quantas vezes a média da RI."
+    )
+    media_para: Decimal | None = Field(
+        default=None,
+        description="Média por município do Pará no mesmo período, só com `comparar_media` (RN-CFE-27).",
+    )
+    vezes_media_para: Decimal | None = Field(
+        default=None, description="`valor` ÷ `media_para`, com 2 casas: quantas vezes a média do Pará."
+    )
+    media_brasil: Decimal | None = Field(
+        default=None,
+        description="Média por município do Brasil no mesmo período, só com `comparar_media` (RN-CFE-27).",
+    )
+    vezes_media_brasil: Decimal | None = Field(
+        default=None, description="`valor` ÷ `media_brasil`, com 2 casas: quantas vezes a média do Brasil."
+    )
 
 
 class MesesAusentes(BaseModel):

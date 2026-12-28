@@ -53,10 +53,28 @@ IMPOSTOS = (
     "percentual_impostos_na_receita_corrente",
     "percentual_impostos_no_pib",
 )
+CONTAS_DO_PIB = (
+    "pib_per_capita_ri",
+    "pib_indice",
+    "participacao_municipio_no_pib_ri",
+    "percentual_setor_no_vab",
+)
+CONTAS_DO_SICONFI = (
+    "percentual_na_receita_corrente",
+    "despesa_funcao_empenhada_percentual",
+    "despesa_funcao_liquidada_percentual",
+    "despesa_funcao_paga_percentual",
+    "investimento_pago_media_ri",
+)
+MEDIAS_ANUAIS_DE_PRECO = ("preco_minerio_ferro_spot_media_anual", "preco_cobre_media_anual")
+POPULACAO_MEDIA = "populacao_estimada_media_ri"
+CONTAS_PRONTAS = (*CONTAS_DO_PIB, *CONTAS_DO_SICONFI, *MEDIAS_ANUAIS_DE_PRECO, POPULACAO_MEDIA)
+"""RN-ENT-01 (26/12/2026): as contas fixas, calculadas na montagem para o consumidor só apresentar."""
 DIMENSOES = {
     "social": (
         "populacao_estimada",
         "populacao_censitaria",
+        POPULACAO_MEDIA,
         "despesa_funcao_empenhada",
         "despesa_funcao_liquidada",
         "despesa_funcao_paga",
@@ -132,6 +150,9 @@ DIMENSOES = {
         "percentual_investimento_na_despesa",
         *POR_HABITANTE_IBGE,
         *IMPOSTOS,
+        *CONTAS_DO_PIB,
+        *CONTAS_DO_SICONFI,
+        *MEDIAS_ANUAIS_DE_PRECO,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -229,6 +250,10 @@ MOTIVOS = {
         POR_HABITANTE_IBGE,
         "Calculado na montagem do pacote; falta a publicação do valor de origem ou a da população do IBGE "
         "(RN-IND-12).",
+    ),
+    **dict.fromkeys(
+        CONTAS_PRONTAS,
+        "Calculado na montagem do pacote; falta a publicação de algum valor de origem (RN-ENT-01).",
     ),
     "atividade_principal_vab": (
         "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada das atividades (RN-FNT-02)."
@@ -541,7 +566,7 @@ def _resumo(id_: str, pacote: Pacote) -> _Resumo:
 POSTERIORES_AO_MANIFESTO = {
     "pib_per_capita": "PIB per capita",
     "populacao_censitaria": "População do Censo 2022 e da relação de 2023",
-    **{i: f"`{i}`" for i in POR_HABITANTE_IBGE},
+    **{i: f"`{i}`" for i in (*POR_HABITANTE_IBGE, *CONTAS_PRONTAS)},
 }
 """Indicadores que podem faltar no manifesto de um pacote antigo, que continua legível (RN-VPU-03)."""
 
@@ -786,6 +811,15 @@ def consultar(
             "somar. `participacao_pib_para` e `participacao_pib_brasil` são a soma do PIB dos 12 municípios sobre o "
             "PIB da base, no nível `RI`, ausentes no ano em que falte algum município. O filtro de município esconde os "
             "totais e as participações."
+        )
+    if any(o.indicador in CONTAS_PRONTAS for o in todas):
+        notas.append(
+            "Contas prontas (RN-ENT-01): percentuais, índice e médias calculados pelo observatório na montagem do "
+            "pacote, para o consumidor só apresentar. Numerador e denominador são do mesmo ano, e as linhas da RI "
+            "(`nivel_territorial` = `RI`) são soma sobre soma (RN-MOD-18). Nos percentuais da despesa, a função é "
+            "sobre a despesa total e a subfunção, sobre a função dela. Em `percentual_na_receita_corrente`, `iptu` e "
+            "`issqn` já estão em `impostos_proprios`; o que sobra está em `demais`. A média anual dos preços só sai "
+            "com os 12 meses (RN-TMP-12). O filtro de município esconde as linhas da RI."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

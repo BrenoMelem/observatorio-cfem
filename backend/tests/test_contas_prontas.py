@@ -1,0 +1,196 @@
+"""Contas fixas prontas no pacote (RN-ENT-01, RN-MOD-17, RN-MOD-18, RN-IND-09, RN-TMP-12)."""
+
+import io
+from decimal import Decimal
+from typing import Any
+
+import polars as pl
+import pytest
+
+from observatorio.api.services.dimensoes import CONTAS_PRONTAS, DIMENSOES
+from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.publicacao import derivados
+from observatorio.publicacao.pacote import escrever_parquet
+
+CANAA = "1502152"
+PIB = {"unidade": "BRL mil nominal"}
+PARA = {"nivel_territorial": "estado", "territorio_id": "15", "territorio_nome": "Pará"}
+
+
+def obs(indicador: str, ano: int, valor: str, municipio: str | None = CANAA, **campos: Any) -> Observacao:
+    base: dict[str, Any] = {
+        "indicador": indicador,
+        "municipio_id": municipio,
+        "municipio_nome": MUNICIPIOS[municipio] if municipio else None,
+        "nivel_territorial": "município",
+        "ano": ano,
+        "mes": None,
+        "valor": Decimal(valor),
+        "unidade": "BRL nominal",
+        "natureza_valor": "zero real" if Decimal(valor) == 0 else "informado",
+        "estado_validacao": "validado",
+        "fonte": "Origem",
+        "edicao_fonte": "e1",
+        "atualizado_em": "2026-12-26T00:00:00+00:00",
+        "versao_tratamento": "1.0.0",
+    }
+    return Observacao(**(base | campos))
+
+
+def dos_doze(indicador: str, ano: int, canaa: str, outros: str, **campos: Any) -> list[Observacao]:
+    return [obs(indicador, ano, canaa if m == CANAA else outros, m, **campos) for m in MUNICIPIOS]
+
+
+def rodar(*origem: Observacao) -> dict[str, list[Observacao]]:
+    por_indicador: dict[str, list[Observacao]] = {}
+    for o in origem:
+        por_indicador.setdefault(o.indicador, []).append(o)
+    tabelas = {i: pl.read_parquet(io.BytesIO(escrever_parquet(v))) for i, v in por_indicador.items()}
+    saida: dict[str, list[Observacao]] = {}
+    for o in derivados.derivar(tabelas, derivados.CONTAS_PRONTAS)[0]:
+        saida.setdefault(o.indicador, []).append(o)
+    return saida
+
+
+def test_toda_conta_tem_lugar_na_api() -> None:
+    """RN-ENT-01: o que a montagem publica está numa dimensão da API."""
+    saidas = {i for d in derivados.CONTAS_PRONTAS for i in d.saidas}
+    assert saidas == set(CONTAS_PRONTAS)
+    assert saidas <= {i for ids in DIMENSOES.values() for i in ids}
+
+
+def test_participacao_e_indice_do_pib() -> None:
+    """RN-TER-02, RN-MOD-18: participação só com os 12; índice com a mesma base em todos os territórios."""
+    incompleto = dos_doze("pib", 2010, "5", "5", **PIB)[:-1]
+    saida = rodar(
+        *incompleto,
+        *dos_doze("pib", 2011, "45", "5", **PIB),
+        *dos_doze("pib", 2012, "90", "5", **PIB),
+        *(obs("pib", a, v, None, **PIB, **PARA) for a, v in ((2010, "1"), (2011, "200"), (2012, "300"))),
+    )
+    participacao = {(o.municipio_id, o.ano): o.valor for o in saida["participacao_municipio_no_pib_ri"]}
+    assert participacao[(CANAA, 2011)] == Decimal("45.00")
+    assert participacao[(CANAA, 2012)] == Decimal("62.07")
+    assert {ano for _, ano in participacao} == {2011, 2012}
+    indice = {(o.nivel_territorial, o.municipio_id, o.ano): o for o in saida["pib_indice"]}
+    assert {o.unidade for o in indice.values()} == {"índice (2011 = 100)"}
+    assert indice[("município", CANAA, 2012)].valor == 200
+    assert indice[("RI", None, 2012)].valor == 145
+    assert indice[("estado", None, 2012)].valor == 150
+    assert ("RI", None, 2010) not in indice
+
+
+def test_pib_per_capita_da_ri() -> None:
+    """RN-IND-09 (exceção de 26/12/2026): soma sobre soma em reais; sem população, ausente com o motivo."""
+    saida = rodar(
+        *dos_doze("pib", 2010, "45", "5", **PIB),
+        *dos_doze("pib", 2021, "45", "5", **PIB),
+        *dos_doze("pib", 2022, "45", "5", **PIB),
+        *dos_doze("populacao_estimada", 2021, "900", "100", unidade="pessoas"),
+        *dos_doze("populacao_censitaria", 2022, "2900", "100", unidade="pessoas", aviso="Quebra: Censo"),
+    )["pib_per_capita_ri"]
+    assert [(o.ano, o.valor, o.natureza_valor) for o in saida] == [
+        (2010, None, "ausente"),
+        (2021, Decimal("50.00"), "informado"),
+        (2022, Decimal("25.00"), "informado"),
+    ]
+    assert {o.nivel_territorial for o in saida} == {"RI"}
+    assert "2000 pessoas" in (saida[1].aviso or "")
+    assert "Quebra: Censo" in (saida[2].aviso or "")
+    assert all(o.fonte.startswith("Calculado pelo observatório") for o in saida)
+
+
+def test_setores_do_vab() -> None:
+    """RN-MOD-18: a RI é soma sobre soma, e não a média dos percentuais."""
+    setores = [
+        o
+        for i in ("vab_agropecuaria", "vab_industria", "vab_servicos", "vab_administracao_publica")
+        for o in dos_doze(i, 2021, "80", "1", **PIB)
+    ]
+    saida = rodar(*setores, *dos_doze("vab_total", 2021, "320", "10", **PIB))["percentual_setor_no_vab"]
+    industria = {o.nivel_territorial: o.valor for o in saida if o.categoria == "industria" and o.ano == 2021}
+    assert industria["RI"] == Decimal("21.16")  # 91 ÷ 430
+    assert {o.valor for o in saida if o.municipio_id == CANAA} == {Decimal("25.00")}
+
+
+def _receitas(ano: int, cfem: str = "40", **da_cfem: Any) -> list[Observacao]:
+    valores = {"receita_corrente_bruta": "100", "cota_parte_icms": "30", "cota_parte_fpm": "5"}
+    valores |= {"impostos_proprios": "15", "iptu": "1", "issqn": "9"}
+    return [
+        obs("receita_cfem_declarada", ano, cfem, **da_cfem),
+        *(obs(i, ano, v) for i, v in valores.items()),
+    ]
+
+
+def test_itens_da_receita() -> None:
+    """RN-IND-14: IPTU e ISSQN não entram de novo no resto; a pior conferência passa ao resultado."""
+    itens = _receitas(2024, conferencia="divergente")
+    saida = {o.categoria: o for o in rodar(*itens)["percentual_na_receita_corrente"]}
+    assert {c: o.valor for c, o in saida.items()} == {
+        "cfem_declarada": 40,
+        "cota_parte_icms": 30,
+        "cota_parte_fpm": 5,
+        "impostos_proprios": 15,
+        "iptu": 1,
+        "issqn": 9,
+        "demais": 10,
+    }
+    assert (saida["cfem_declarada"].conferencia, saida["demais"].conferencia) == ("divergente", "divergente")
+
+
+@pytest.mark.parametrize("campos", [{"cfem": "60"}, {"mes_referencia": 11}])
+def test_sem_resto_quando_ele_seria_errado(campos: dict[str, Any]) -> None:
+    """RN-CFE-24: partes maiores que o total, ou a CFEM só até novembro, não geram `demais`."""
+    saida = {o.categoria: o for o in rodar(*_receitas(2022, **campos))["percentual_na_receita_corrente"]}
+    assert "demais" not in saida
+    assert saida["cfem_declarada"].mes_referencia == campos.get("mes_referencia")
+
+
+def test_funcao_sobre_total_e_subfuncao_sobre_funcao() -> None:
+    """RN-FNT-04: cada nível é dividido pelo de cima; o total não vira 100%."""
+    linhas = [("total", "1000000"), ("12", "250000"), ("12.361", "50000"), ("99", "10"), ("08.244", "5")]
+    saida = rodar(
+        *(obs("despesa_funcao_paga", 2024, v, categoria=c, categoria_nome=f"Nome {c}") for c, v in linhas)
+    )["despesa_funcao_paga_percentual"]
+    assert {o.categoria: o.valor for o in saida} == {"12": 25, "12.361": 20, "99": 0}
+    zero = next(o for o in saida if o.categoria == "99")
+    assert (zero.natureza_valor, zero.aviso) == ("zero real", "Menos de 0,005, arredondado a zero.")
+
+
+def test_media_anual_do_preco_so_com_doze_meses() -> None:
+    """RN-TMP-12: ano com 11 meses, ou provisório, não tem média."""
+    mundo: dict[str, Any] = {"municipio": None, "nivel_territorial": "global", "unidade": "USD/t"}
+    precos = [obs("preco_cobre", 2024, str(m), mes=m, **mundo) for m in range(1, 13)]
+    precos += [obs("preco_cobre", 2025, "9", mes=m, **mundo) for m in range(1, 12)]
+    precos += [
+        obs("preco_cobre", 2026, "9", mes=m, estado_validacao="provisório", **mundo) for m in range(1, 13)
+    ]
+    saida = rodar(*precos)["preco_cobre_media_anual"]
+    assert [(o.ano, o.valor, o.unidade, o.mes) for o in saida] == [(2024, Decimal("6.50"), "USD/t", None)]
+
+
+def test_media_da_ri_diz_quantos_municipios() -> None:
+    """RN-MOD-10: município sem valor não conta como zero, e o aviso diz quantos entraram."""
+    saida = rodar(obs("investimento_pago", 2025, "10"), obs("investimento_pago", 2025, "20", "1505536"))
+    (media,) = saida["investimento_pago_media_ri"]
+    assert (media.valor, media.municipios_na_media, media.nivel_territorial) == (15, 2, "RI")
+    assert "2 dos 12" in (media.aviso or "")
+
+
+def test_parcial_antigo_sem_as_colunas_novas() -> None:
+    """RN-VPU-03: um parquet anterior aos campos opcionais ainda gera as contas, sem derrubar a montagem."""
+    tabela = pl.read_parquet(io.BytesIO(escrever_parquet(dos_doze("pib", 2021, "45", "5", **PIB))))
+    antiga = tabela.drop("territorio_id", "territorio_nome", "conferencia", "aviso", "mes_referencia")
+    saida, relatorio = derivados.derivar({"pib": antiga}, derivados.CONTAS_PRONTAS)
+    assert len(saida) == 25  # 12 participações, 12 índices municipais e o da RI
+    assert relatorio["pib_per_capita_ri"] == {
+        "situacao": "sem_entrada",
+        "faltam": ["populacao_censitaria", "populacao_estimada"],
+    }
+
+
+def test_unidade_trocada_reprova() -> None:
+    """RN-MOD-17: PIB em reais no lugar de mil reais para a montagem."""
+    with pytest.raises(ValueError, match="Unidade inesperada em pib"):
+        rodar(*dos_doze("pib", 2021, "45", "5"))
