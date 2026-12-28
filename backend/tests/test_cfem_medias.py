@@ -1,4 +1,4 @@
-"""Média da CFEM arrecadada por município do Pará e do Brasil (RN-CFE-27, D3 de 23/12/2026)."""
+"""Médias por município da RI, do Pará e do Brasil: arrecadação e cota municipal estimada (RN-CFE-27)."""
 
 import csv
 import io
@@ -15,7 +15,7 @@ from observatorio.modelo.observacao import Observacao
 from observatorio.publicacao.pacote import publicar
 from observatorio.validacao.cfem import ReferenciaNacional
 from observatorio.validacao.cfem_estimada import ReferenciaEstadual
-from observatorio.validacao.cfem_medias import INDICADOR, INDICADOR_ACUMULADA, acrescentar
+from observatorio.validacao.cfem_medias import INDICADOR, INDICADOR_ACUMULADA, INDICADORES, acrescentar
 
 PARAUAPEBAS, MARABA, AIMORES = ("1505536", "PA"), ("1504208", "PA"), ("3101102", "MG")
 SEM_MUNICIPIO = ("0", "")
@@ -67,7 +67,7 @@ def _medias(
     resultado = acrescentar(aprovado, lote, [_nacional(brasil)], [_estadual(para)])
     relatorio = resultado.relatorio["cfem_medias"]
     assert isinstance(relatorio, dict)
-    return [o for o in resultado.observacoes if o.indicador in {INDICADOR, INDICADOR_ACUMULADA}], relatorio
+    return [o for o in resultado.observacoes if o.indicador in INDICADORES], relatorio
 
 
 def test_quatro_variantes_do_ano(tmp_path: Path) -> None:
@@ -79,6 +79,10 @@ def test_quatro_variantes_do_ano(tmp_path: Path) -> None:
         if o.indicador == INDICADOR
     }
     assert ano == {
+        (None, "com_registro"): (Decimal("625.00"), 2),
+        (None, "todos"): (Decimal("104.17"), 12),
+        (None, "com_registro_sem_foco"): (Decimal("50.00"), 1),
+        (None, "todos_sem_foco"): (Decimal("5.00"), 10),
         ("15", "com_registro"): (Decimal("625.00"), 2),
         ("15", "todos"): (Decimal("8.68"), 144),
         ("15", "com_registro_sem_foco"): (Decimal("50.00"), 1),
@@ -106,12 +110,55 @@ def test_acumulada_conta_o_municipio_uma_vez(tmp_path: Path) -> None:
     assert para[12] == (Decimal("625.00"), 2)
 
 
+def test_media_da_cota_municipal(tmp_path: Path) -> None:
+    """RN-CFE-25, RN-CFE-26: a cota da lei do ano (65% até 2017) e a da simulação, com um só arredondamento."""
+    lote = _lote(tmp_path)
+    antigas = [replace(a, ano=2017) for a in lote.acumulados]
+    antigo = replace(
+        lote,
+        acumulados=tuple(antigas),
+        observacoes=tuple(o.model_copy(update={"ano": 2017}) for o in lote.observacoes),
+        totais_nacionais={"2017": "1260.06"},
+        registros_mensais={f"2017:{m}": 100 for m in range(1, 13)},
+    )
+    resultado = acrescentar(Resultado(True, antigo.observacoes, (), {}), antigo, [], [])
+    cotas = {
+        (o.nivel_territorial, o.indicador): o.valor
+        for o in resultado.observacoes
+        if o.categoria == "com_registro" and o.mes is None
+    }
+    assert cotas[("RI", "cfem_cota_municipal_media")] == Decimal("406.25")  # 1.250 × 65% ÷ 2
+    assert cotas[("estado", "cfem_cota_municipal_regra_atual_media")] == Decimal("375.00")  # 60%
+    desde_2018, _ = _medias(lote)
+    assert {o.valor for o in desde_2018 if o.categoria == "com_registro" and o.mes == 12} >= {
+        Decimal("375.00"),
+        Decimal("252.00"),  # Brasil: 1.260,01 × 60% ÷ 3
+    }
+
+
+def test_media_da_ri_com_valor_nao_publicado(tmp_path: Path) -> None:
+    """RN-CFE-27, RN-VPU-07: a média da RI sai do arquivo e só é conferida se iguala a soma publicada."""
+    lote = _lote(tmp_path)
+    publicadas = tuple(o for o in lote.observacoes if o.municipio_id != MARABA[0])
+    resultado = acrescentar(Resultado(True, publicadas, (), {}), lote, [_nacional("1260.01")], [])
+    ri = [
+        o
+        for o in resultado.observacoes
+        if o.indicador == INDICADOR and o.nivel_territorial == "RI" and o.categoria == "com_registro"
+    ]
+    assert [(o.valor, o.conferencia) for o in ri] == [(Decimal("625.00"), "sem referência")]
+
+
 def test_ano_aberto_so_meses_fechados(tmp_path: Path) -> None:
     """RN-CFE-06: março, abaixo do volume, fica fora; a média do ano sai provisória, até fevereiro."""
     medias, _ = _medias(_lote(tmp_path, aberto=True))
     aberto = [o for o in medias if o.ano == 2021]
     assert {o.estado_validacao for o in aberto} == {"provisório"}
-    assert {o.conferencia for o in aberto} == {"sem referência"}
+    assert {(o.nivel_territorial, o.conferencia) for o in aberto} == {
+        ("RI", "conferido"),
+        ("estado", "sem referência"),
+        ("pais", "sem referência"),
+    }
     assert {o.mes for o in aberto if o.indicador == INDICADOR_ACUMULADA} == {1, 2}
     (ano,) = [
         o for o in aberto if (o.indicador, o.territorio_id, o.categoria) == (INDICADOR, "15", "com_registro")
@@ -124,7 +171,7 @@ def test_ano_aberto_so_meses_fechados(tmp_path: Path) -> None:
 def test_brasil_trava_e_para_informa(tmp_path: Path) -> None:
     """RN-VPU-07, RN-CFE-12: divergência acima de 1% tira o Brasil da publicação e só marca o Pará."""
     medias, relatorio = _medias(_lote(tmp_path), brasil="2000.00", para="2000.00")
-    assert {(o.territorio_id, o.conferencia) for o in medias} == {("15", "divergente")}
+    assert {(o.territorio_id, o.conferencia) for o in medias} == {("15", "divergente"), (None, "conferido")}
     fora = relatorio["fora_da_publicacao"]
     assert isinstance(fora, list) and len(fora) == 1 and "Brasil 2020" in fora[0]
 
@@ -150,6 +197,7 @@ def test_api_serve_as_medias(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ma
         .json()
     )
     assert {(o["territorio_nome"], o["valor"], o["municipios_na_media"]) for o in corpo["dados"]} == {
+        (None, "104.17", 12),
         ("Pará", "8.68", 144),
         ("Brasil", "0.23", 5570),
     }

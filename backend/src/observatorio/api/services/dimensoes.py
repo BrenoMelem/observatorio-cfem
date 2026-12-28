@@ -25,6 +25,14 @@ from observatorio.api.repositories.publicacao import (
 )
 from observatorio.modelo.pacote import DescricaoPacote
 
+MEDIAS_CFEM = (
+    "cfem_arrecadada_media",
+    "cfem_arrecadada_media_acumulada",
+    "cfem_cota_municipal_media",
+    "cfem_cota_municipal_media_acumulada",
+    "cfem_cota_municipal_regra_atual_media",
+    "cfem_cota_municipal_regra_atual_media_acumulada",
+)
 DIMENSOES = {
     "social": (
         "populacao_estimada",
@@ -37,6 +45,10 @@ DIMENSOES = {
         "cfem_arrecadada_detalhada",
         "cfem_arrecadada_media",
         "cfem_arrecadada_media_acumulada",
+        "cfem_cota_municipal_media",
+        "cfem_cota_municipal_media_acumulada",
+        "cfem_cota_municipal_regra_atual_media",
+        "cfem_cota_municipal_regra_atual_media_acumulada",
         "cfem_recebida",
         "cfem_estimada",
         "cfem_estimada_regra_atual",
@@ -98,8 +110,7 @@ DIMENSOES = {
 MOTIVOS = {
     "cfem_arrecadada": "Lote da API CFEM sem homologação demonstrada para esta camada (RN-VPU-10).",
     "cfem_arrecadada_detalhada": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-28).",
-    "cfem_arrecadada_media": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-27).",
-    "cfem_arrecadada_media_acumulada": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-27).",
+    **dict.fromkeys(MEDIAS_CFEM, "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-27)."),
     "cfem_recebida": (
         "Distribuição da CFEM da ANM sem publicação homologada nesta camada (RN-CFE-10, RN-CFE-12): falta a "
         "referência capturada da página da ANM ou nenhum lote foi aprovado."
@@ -550,11 +561,13 @@ def consultar(
         )
     if any(o.indicador in MEDIAS_CFEM for o in todas):
         notas.append(
-            "Média da CFEM arrecadada por município do Pará (`territorio_id` 15) e do Brasil (`territorio_id` 1), "
-            "calculada pelo observatório (RN-CFE-27). A `categoria` diz o denominador: `com_registro` (municípios com "
-            "CFEM no período) ou `todos` (144 no Pará, 5.570 no Brasil), e `_sem_foco` tira Parauapebas e Canaã da "
+            "Médias por município da RI (`nivel_territorial` = `RI`), do Pará (`territorio_id` 15) e do Brasil "
+            "(`territorio_id` 1), calculadas pelo observatório (RN-CFE-27): `cfem_arrecadada_media` é a da CFEM "
+            "arrecadada; `cfem_cota_municipal_media`, a da cota do município produtor estimada pela lei do ano; e "
+            "`cfem_cota_municipal_regra_atual_media`, a da simulação com a lei atual em todos os anos (RN-CFE-26). A `categoria` diz o denominador: `com_registro` (municípios com "
+            "CFEM no período) ou `todos` (12 na RI, 144 no Pará, 5.570 no Brasil), e `_sem_foco` tira Parauapebas e Canaã da "
             "conta; `municipios_na_media` traz o número usado. Declare no gráfico qual está em uso. "
-            "`cfem_arrecadada_media` é a do ano; `cfem_arrecadada_media_acumulada`, a da soma de janeiro ao `mes`. No "
+            "Os indicadores com `_acumulada` são a média da soma de janeiro ao `mes`; os demais, a do ano. No "
             "ano em aberto entram só os meses fechados, até `mes_referencia`, como provisória. O filtro de município "
             "esconde as médias."
         )
@@ -621,7 +634,6 @@ def consultar(
 
 CFEM_DETALHADA = "cfem_arrecadada_detalhada"
 CFEM_RECEBIDA = "cfem_recebida"
-MEDIAS_CFEM = frozenset({"cfem_arrecadada_media", "cfem_arrecadada_media_acumulada"})
 ESTIMADAS = frozenset({"cfem_estimada", "cfem_estimada_regra_atual"})
 """A estimativa pela lei e a simulação pela regra atual (RN-CFE-26): mensais por município, anuais no Pará e no Brasil."""
 MENSAIS = frozenset({"cfem_arrecadada", CFEM_DETALHADA, CFEM_RECEBIDA}) | ESTIMADAS

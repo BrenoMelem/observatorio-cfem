@@ -283,7 +283,7 @@ def _gz(pasta: Path, nome: str, conteudo: bytes) -> str:
 def test_coleta_publica_as_duas_series_e_a_api_serve(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
 ) -> None:
-    """RN-CFE-26 de ponta a ponta: coleta da CFEM → pacote parcial com os 6 indicadores → API em JSON e CSV."""
+    """RN-CFE-26 de ponta a ponta: coleta da CFEM → pacote parcial com os 10 indicadores → API em JSON e CSV."""
     from observatorio import coleta
     from observatorio.api.main import app
 
@@ -337,6 +337,10 @@ def test_coleta_publica_as_duas_series_e_a_api_serve(
         "cfem_arrecadada_detalhada",
         "cfem_arrecadada_media",
         "cfem_arrecadada_media_acumulada",
+        "cfem_cota_municipal_media",
+        "cfem_cota_municipal_media_acumulada",
+        "cfem_cota_municipal_regra_atual_media",
+        "cfem_cota_municipal_regra_atual_media_acumulada",
         INDICADOR,
         INDICADOR_REGRA_ATUAL,
     }

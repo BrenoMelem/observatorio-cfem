@@ -9,7 +9,7 @@ from observatorio.modelo.observacao import Observacao
 
 @dataclass(frozen=True)
 class AcumuladoNacional:
-    """Soma da arrecadação de janeiro ao `mes` no Pará (15) ou no Brasil (1) e os municípios com registro nela.
+    """Soma da arrecadação de janeiro ao `mes` na RI (`RI`), no Pará (15) ou no Brasil (1) e os municípios com registro nela.
 
     Base das médias por município (RN-CFE-27). Só conta linha com município identificado.
     """
@@ -35,7 +35,7 @@ class Lote:
     Na arrecadação, `totais_por_uf` é a soma do arquivo nacional por UF e ano (chave `UF:ano`, arredondada ao
     centavo só no fim, RN-CFE-11), base dos totais do Pará da estimativa pela lei (RN-CFE-26, exceção de
     20/12/2026), e `detalhe` abre cada município e mês por substância agrupada e titular (D4 de 23/12/2026).
-    `acumulados` são as bases das médias do Pará e do Brasil (RN-CFE-27), e `sem_municipio`, a soma por ano das
+    `acumulados` são as bases das médias da RI, do Pará e do Brasil (RN-CFE-27), e `sem_municipio`, a soma por ano das
     linhas sem código de município válido, que ficam fora delas.
     """
 

@@ -1098,7 +1098,7 @@ components:
           - type: 'null'
           title: Municipios Na Media
           description: Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026) e nas
-            médias do Pará e do Brasil (RN-CFE-27).
+            médias da RI, do Pará e do Brasil (RN-CFE-27).
           examples:
           - 12
         aviso:
