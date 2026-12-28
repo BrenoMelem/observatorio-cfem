@@ -36,6 +36,8 @@ docker compose up --build
 
 O compose sobe só a API (porta 8000) e o PostgreSQL; o front-end continua rodando com `npm run dev`. O pacote publicado entra por volume, de `output/observatorio/publicado/` ou do caminho em `OBS_PUBLICADO_HOST`.
 
+O que cada tela consulta, como ler as respostas e o que a API ainda não entrega: [consumo-da-api-pelo-frontend.md](../docs/guias/consumo-da-api-pelo-frontend.md).
+
 ### Proxy local vs. `VITE_API_URL` (CORS)
 
 - **Modo padrão (recomendado em desenvolvimento):** deixe `VITE_API_URL` vazio. O `vite.config.ts` redireciona automaticamente `/api` e `/saude` para `http://127.0.0.1:8000`, sem necessidade de configurar CORS.
