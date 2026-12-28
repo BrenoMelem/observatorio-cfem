@@ -19,10 +19,12 @@ coleta = [
 dev = [
     "httpx>=0.28",
     "import-linter>=2.17",
+    "jsonschema>=4.26.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pyyaml>=6.0.4",
     "ruff>=0.17.4",
+    "types-jsonschema>=4.26.0.20261224",
     "types-openpyxl>=3.1.5.20261122",
     "types-pyyaml>=6.0.12.20261122",
 ]

@@ -101,7 +101,9 @@ def indicadores_publicados(pasta: Path, descricao: DescricaoPacote) -> list[Obse
                 raise ValueError("Esquema de observação inválido")
             if tabela.schema["ano"] != pl.Int64 or tabela.schema["mes"] != pl.Int64:
                 raise ValueError("Tipos temporais inválidos")
-            monetario = tabela.height > 0 and bool(tabela["unidade"].str.starts_with("BRL").any())
+            monetario = tabela.height > 0 and (
+                indicador.startswith("cfem_") or bool(tabela["unidade"].str.starts_with("BRL").any())
+            )
             if monetario and tabela.schema["valor"] != pl.Decimal(38, 2):
                 raise ValueError("Dinheiro sem precisão decimal")  # RN-CFE-11
             linhas = [Observacao.model_validate(linha) for linha in tabela.iter_rows(named=True)]
@@ -131,7 +133,8 @@ def indicadores_publicados(pasta: Path, descricao: DescricaoPacote) -> list[Obse
                 raise ValueError("Chaves duplicadas")
             observacoes.extend(linhas)
         return observacoes
-    except (OSError, ValueError, pl.exceptions.PolarsError) as erro:
+    # Bytes trocados podem dar pânico no polars, que não é `Exception`.
+    except (OSError, ValueError, pl.exceptions.PolarsError, pl.exceptions.PanicException) as erro:
         raise PublicacaoInvalida("Observações publicadas inválidas") from erro
 
 
@@ -139,16 +142,23 @@ def pasta_publicada() -> Path:
     return config.carregar().publicado_dir
 
 
+def _ler_json(caminho: Path) -> object:
+    """JSON do pacote cujo texto pode voltar a UTF-8: um surrogate isolado (`"\\ud800"`) só falharia na resposta."""
+    bruto: object = json.loads(caminho.read_text(encoding="utf-8"))
+    json.dumps(bruto, ensure_ascii=False).encode()  # UnicodeEncodeError é ValueError
+    return bruto
+
+
 def manifesto_publicado(pasta: Path | None = None) -> dict[str, dict[str, object]]:
     """Manifesto de indicadores (RN-MOD-25), lido de dentro do pacote publicado (ADR-014)."""
     caminho = (pasta or pasta_publicada()) / MANIFESTO
     try:
-        bruto = json.loads(caminho.read_text(encoding="utf-8"))
+        bruto = _ler_json(caminho)
     except FileNotFoundError as erro:
         raise PublicacaoInvalida("Pacote publicado sem o manifesto de indicadores") from erro
     except OSError as erro:  # permissão, pasta no lugar do arquivo etc.
         raise PublicacaoInvalida("Manifesto de indicadores ilegível") from erro
-    except ValueError as erro:
+    except (ValueError, RecursionError) as erro:  # RecursionError: JSON aninhado demais
         raise PublicacaoInvalida("Manifesto de indicadores inválido") from erro
     if not isinstance(bruto, dict) or not all(
         isinstance(d, dict) and all(isinstance(d.get(c), str) for c in CAMPOS_MANIFESTO)
@@ -161,7 +171,7 @@ def manifesto_publicado(pasta: Path | None = None) -> dict[str, dict[str, object
 def populacao_publicada(pasta: Path | None = None) -> list[Observacao]:
     caminho = (pasta or pasta_publicada()) / "populacao.json"
     try:
-        bruto = json.loads(caminho.read_text(encoding="utf-8"))
+        bruto = _ler_json(caminho)
         if not isinstance(bruto, list):
             raise PublicacaoInvalida("Publicação de população não é uma lista")
         linhas = [Observacao.model_validate(o) for o in bruto]
@@ -175,5 +185,5 @@ def populacao_publicada(pasta: Path | None = None) -> list[Observacao]:
         return []
     except OSError as erro:  # permissão, pasta no lugar do arquivo etc.
         raise PublicacaoInvalida("Publicação de população ilegível") from erro
-    except (ValueError, ValidationError) as erro:
+    except (ValueError, ValidationError, RecursionError) as erro:
         raise PublicacaoInvalida("Publicação de população inválida") from erro

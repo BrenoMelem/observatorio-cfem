@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from collections import defaultdict
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -225,6 +226,32 @@ LACUNAS = {
 }
 
 
+MAX_LINHAS = 25_000
+"""Teto de linhas por resposta (decisão do mantenedor de 26/12/2026): a dimensão econômica inteira dava 1,1 GiB de CSV
+e levava a API a 4,9 GiB de memória. Cada indicador cabe inteiro, e o CSV aberto continua completo (RN-ENT-03)."""
+
+
+class RespostaGrande(Exception):
+    """O recorte passa de `MAX_LINHAS`; a mensagem diz como reduzi-lo."""
+
+
+def conferir_tamanho(
+    linhas: int, como: str = "peça menos `indicador` por vez ou filtre por `categoria`"
+) -> None:
+    """RN-ENT-03: recusa o recorte grande antes de montar a resposta."""
+    if linhas > MAX_LINHAS:
+        raise RespostaGrande(f"O recorte tem {linhas} linhas e o limite é {MAX_LINHAS}: {como}")
+
+
+@dataclass(frozen=True)
+class _Resumo:
+    """O que o status diz da série inteira; não muda enquanto o pacote é o mesmo."""
+
+    ano_referencia: int | None
+    atualizado_em: str | None
+    edicao: str | None
+
+
 @dataclass(frozen=True)
 class Pacote:
     """O pacote publicado lido uma vez por requisição, para não misturar versões se ele for trocado no meio."""
@@ -234,6 +261,8 @@ class Pacote:
     versao: str
     consumo: dict[str, dict[str, object]] | None = None
     por_indicador: dict[str, list[Observacao]] = field(init=False, repr=False, compare=False)
+    resumos: dict[str, "_Resumo"] = field(init=False, repr=False, compare=False, default_factory=dict)
+    """Preenchido no primeiro uso de cada indicador (`_resumo`)."""
 
     def __post_init__(self) -> None:
         indice: dict[str, list[Observacao]] = defaultdict(list)
@@ -296,7 +325,7 @@ def _montar_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
             for v in consumo.values()
         ):
             raise ValueError("Controle inválido")
-    except (OSError, ValueError) as erro:
+    except (OSError, ValueError, RecursionError) as erro:
         raise PublicacaoInvalida("Controle do assistente inválido") from erro
     return Pacote(definicoes, populacao, descricao.versao, consumo)
 
@@ -416,15 +445,41 @@ _DATA_NA_EDICAO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}
 def _chave_edicao(edicao: str) -> tuple[int, float, str]:
     """Edições datadas comparadas pela data mais recente que trazem ("DCA HO 2026-08-18…" > "DCA RE 2025-05-28…",
     e não pelo texto); numéricas, como número ("10" > "9"); as demais, como texto (RN-ENT-04)."""
-    if datas := _DATA_NA_EDICAO.findall(edicao):
-        return (2, max(_chave_data(d).timestamp() for d in datas), edicao)
-    return (1, float(edicao), edicao) if edicao.isdigit() else (0, 0.0, edicao)
+    datas = []
+    for texto in _DATA_NA_EDICAO.findall(edicao):
+        with suppress(
+            ValueError
+        ):  # data impossível (mês 99): a edição é só proveniência e não derruba a consulta
+            datas.append(_chave_data(texto).timestamp())
+    if datas:
+        return (2, max(datas), edicao)
+    return (1, float(edicao), edicao) if edicao.isdecimal() else (0, 0.0, edicao)
 
 
 def _chave_data(texto: str) -> datetime:
     """Datas ISO 8601 comparadas como data, aceitando "Z" ou deslocamento ("+00:00")."""
     data = datetime.fromisoformat(texto)
     return data if data.tzinfo else data.replace(tzinfo=UTC)
+
+
+def _resumo(id_: str, pacote: Pacote) -> _Resumo:
+    """RN-ENT-04: lê a série uma vez por pacote; o status de todos os indicadores levava 1,1 s por pedido."""
+    if (pronto := pacote.resumos.get(id_)) is not None:
+        return pronto
+    observacoes = pacote.por_indicador.get(id_, [])
+    # Em ordem, para o desempate entre datas iguais escritas de formas diferentes não variar.
+    datas = sorted({o.atualizado_em for o in observacoes if o.atualizado_em})
+    try:
+        atualizado_em = max(datas, key=_chave_data, default=None)
+    except ValueError as erro:
+        raise PublicacaoInvalida(f"Data de atualização inválida em {id_}") from erro
+    resumo = _Resumo(
+        ano_referencia=max((o.ano for o in observacoes), default=None),
+        atualizado_em=atualizado_em,
+        edicao=max({o.edicao_fonte for o in observacoes if o.edicao_fonte}, key=_chave_edicao, default=None),
+    )
+    pacote.resumos[id_] = resumo
+    return resumo
 
 
 def _metadados(id_: str, pacote: Pacote) -> Metadados:
@@ -435,22 +490,17 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
             limitacoes="O pacote publicado é anterior à inclusão desta série.",
         )
     definicao = pacote.definicoes[id_]
-    edicoes = [o.edicao_fonte for o in pacote.por_indicador.get(id_, []) if o.edicao_fonte]
     return Metadados(
         fonte=str(definicao["fonte"]),
         metodo=str(definicao["metodo"]),
         limitacoes=str(definicao["limitacoes"]),
-        edicao=max(edicoes, key=_chave_edicao, default=None),
+        edicao=_resumo(id_, pacote).edicao,
     )
 
 
 def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
     originais = pacote.por_indicador.get(id_, [])
-    datas = [o.atualizado_em for o in originais if o.atualizado_em]
-    try:
-        atualizado_em = max(datas, key=_chave_data, default=None)
-    except ValueError as erro:
-        raise PublicacaoInvalida(f"Data de atualização inválida em {id_}") from erro
+    resumo = _resumo(id_, pacote)
     motivo = (
         None
         if originais
@@ -460,8 +510,8 @@ def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None)
         indicador=id_,
         situacao="publicado" if originais else "sem_dado_validado",
         motivo=motivo,
-        ano_referencia=max((o.ano for o in originais), default=None),
-        atualizado_em=atualizado_em,
+        ano_referencia=resumo.ano_referencia,
+        atualizado_em=resumo.atualizado_em,
         metadados=_metadados(id_, pacote),
     )
 
@@ -506,7 +556,8 @@ def consultar(
     """RN-MOD-19: consulta a dimensão e oculta séries globais sob filtro municipal.
 
     RN-ENT-03: `indicadores` restringe a resposta (observações, status e metadados) a indicadores da dimensão,
-    para o consumidor não baixar a dimensão inteira; indicador de fora da dimensão é erro (`ValueError`).
+    para o consumidor não baixar a dimensão inteira; indicador de fora da dimensão é erro (`ValueError`), e recorte
+    acima de `MAX_LINHAS`, `RespostaGrande`.
     `pacote`: o já lido na mesma requisição, para não conferir os hashes duas vezes.
     """
     fora = sorted(set(indicadores or ()) - set(DIMENSOES[dimensao]))
@@ -527,6 +578,12 @@ def consultar(
         and (ano_fim is None or o.ano <= ano_fim)
         and (categoria is None or o.categoria == categoria)
     ]
+    # No anual, as séries mensais ainda encolhem: aqui contam só as linhas que passam como estão.
+    conferir_tamanho(
+        len(linhas)
+        if periodicidade == "mensal"
+        else sum(1 for o in linhas if o.mes is None or o.indicador not in MENSAIS)
+    )
     notas = [
         (
             "Somente observações conferidas com a fonte oficial; no ano ainda aberto saem como provisórias "
@@ -626,6 +683,7 @@ def consultar(
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)
         notas.extend(avisos)
+        conferir_tamanho(len(linhas))
     lacunas = LACUNAS[dimensao].copy()
     if "pib_per_capita" in permitidos and "pib_per_capita" not in pacote.definicoes:
         lacunas.append("PIB per capita: o pacote publicado é anterior à inclusão desta série.")
@@ -671,7 +729,7 @@ def _agregar_detalhe(observacoes: list[Observacao]) -> tuple[list[Observacao], l
     notas: list[str] = []
     for (codigo, ano), itens in anos.items():
         if {o.mes for o in itens} != set(range(1, 13)) or any(
-            o.estado_validacao != "validado" for o in itens
+            o.valor is None or o.estado_validacao != "validado" for o in itens
         ):
             notas.append(f"{CFEM_DETALHADA} {codigo}/{ano}: ano incompleto, sem total anual homologado.")
             continue

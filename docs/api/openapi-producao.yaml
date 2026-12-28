@@ -115,14 +115,16 @@ paths:
           - type: 'null'
           description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
             Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
+            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de
+            25.000 linhas por resposta; acima dele, a consulta responde 422.'
           examples:
           - - cfem_arrecadada
             - pib_municipal
           title: Indicador
         description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
           Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
+          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000
+          linhas por resposta; acima dele, a consulta responde 422.'
       responses:
         '200':
           description: CSV em UTF-8 com BOM, separado por ponto e vírgula. Cada linha traz fonte, edição, método
@@ -140,18 +142,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
+        '422':
+          description: Filtro inválido ou recorte acima do limite de linhas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroFiltro'
         '503':
           description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/dimensoes/{dimensao}:
     get:
       tags:
@@ -164,7 +166,7 @@ paths:
 
         Indicador sem publicação aparece em `status` com o motivo, sem observação inventada; temas ainda sem
         indicador aparecem em `lacunas`. Filtro inválido (`municipio_id` sem 7 dígitos, `ano_inicio` maior que
-        `ano_fim`) responde 422.
+        `ano_fim`) responde 422, e também o recorte com mais de 25.000 linhas: filtre por `indicador`.
 
         A resposta traz `ETag`; com o mesmo valor em `If-None-Match`, a API responde 304, sem corpo.
       operationId: dimensao_api_v1_dimensoes__dimensao__get
@@ -263,14 +265,16 @@ paths:
           - type: 'null'
           description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
             Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
+            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de
+            25.000 linhas por resposta; acima dele, a consulta responde 422.'
           examples:
           - - cfem_arrecadada
             - pib_municipal
           title: Indicador
         description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
           Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
+          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000
+          linhas por resposta; acima dele, a consulta responde 422.'
       responses:
         '200':
           description: Successful Response
@@ -284,18 +288,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
+        '422':
+          description: Filtro inválido ou recorte acima do limite de linhas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroFiltro'
         '503':
           description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/indicadores/status:
     get:
       tags:
@@ -495,18 +499,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
+        '422':
+          description: Filtro inválido ou recorte acima do limite de linhas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroFiltro'
         '503':
           description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/agregacoes/{indicador}:
     get:
       tags:
@@ -688,18 +692,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
+        '422':
+          description: Filtro inválido ou recorte acima do limite de linhas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroFiltro'
         '503':
           description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /saude:
     get:
       tags:
@@ -887,15 +891,52 @@ components:
       - detail
       title: Erro
       description: Corpo dos erros 404 e 503.
-    HTTPValidationError:
+    ErroFiltro:
       properties:
         detail:
-          items:
-            $ref: '#/components/schemas/ValidationError'
-          type: array
+          anyOf:
+          - type: string
+          - items:
+              $ref: '#/components/schemas/ItemInvalido'
+            type: array
           title: Detail
+          description: Texto quando a regra da rota recusa o filtro (município, período, indicador, limite de linhas);
+            lista quando um parâmetro tem tipo ou faixa inválida.
+          examples:
+          - ano_inicio maior que ano_fim
       type: object
-      title: HTTPValidationError
+      required:
+      - detail
+      title: ErroFiltro
+      description: Corpo do erro 422, nas duas formas que a API envia.
+    ItemInvalido:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Loc
+          description: Onde está o erro.
+          examples:
+          - - query
+            - ano_inicio
+        msg:
+          type: string
+          title: Msg
+          description: O que está errado.
+        type:
+          type: string
+          title: Type
+          description: Código do erro.
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ItemInvalido
+      description: Um parâmetro que não passou na conferência de tipo ou de faixa.
     MesesAusentes:
       properties:
         ano:
@@ -1417,32 +1458,6 @@ components:
       - metadados
       title: StatusIndicador
       description: Situação de publicação de um indicador (RN-ENT-04).
-    ValidationError:
-      properties:
-        loc:
-          items:
-            anyOf:
-            - type: string
-            - type: integer
-          type: array
-          title: Location
-        msg:
-          type: string
-          title: Message
-        type:
-          type: string
-          title: Error Type
-        input:
-          title: Input
-        ctx:
-          type: object
-          title: Context
-      type: object
-      required:
-      - loc
-      - msg
-      - type
-      title: ValidationError
 tags:
 - name: dimensoes
   description: Observações por dimensão do observatório, em JSON ou CSV.
