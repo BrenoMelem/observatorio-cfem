@@ -76,6 +76,7 @@ As médias de `grupo` da CFEM declarada não incluem Parauapebas nem Canaã dos 
 | `produtores_pa` / `produtores_br` | os que recebem CFEM como produtores | 2021 a 2026 / 2019 a 2026 |
 | `nao_produtores_pa` / `nao_produtores_br` | os demais | só 2022 / 2019 a 2022 |
 | `municipios_pa` / `municipios_br` | todos os que têm a DCA; só no investimento sobre a despesa, de 2019 a 2025 | não há |
+| `maiores_mineradores` | os 10 municípios do Brasil que mais recebem CFEM, sem as duas cidades; só nos indicadores `*_maiores_mineradores`, e é razão das somas, não média ([nota](#a-linha-dos-maiores-mineradores)) | 2013 a 2025, sem 2014 (na paga, também sem 2020) |
 
 ### Erros e cache
 
@@ -177,7 +178,7 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 | Dinâmica econômica: PIB | `dimensoes/economica?indicador=pib_indice` | **Pronto:** 2010 = 100, até 2023; municípios, RI, Pará e Brasil. O ano-base está em `unidade` |
 | Participação no PIB da RI Carajás | `dimensoes/economica?indicador=participacao_municipio_no_pib_ri` | **Pronto** |
 | Participação da RI no Pará e no Brasil (novo) | `dimensoes/economica?indicador=participacao_pib_para&indicador=participacao_pib_brasil` | **Pronto** |
-| PIB per capita | `dimensoes/economica?indicador=pib_per_capita&indicador=pib_per_capita_ri` | **Pronto** para os municípios (valor do IBGE) e a RI (calculado pelo observatório; 2010 ausente); sem mineradores. Mostre o `aviso` de 2023, cujo denominador é o Censo 2022 |
+| PIB per capita | `dimensoes/economica?indicador=pib_per_capita&indicador=pib_per_capita_ri&indicador=pib_per_capita_maiores_mineradores` | **Pronto** para os municípios (valor do IBGE), a RI e os [maiores mineradores](#a-linha-dos-maiores-mineradores) (calculados pelo observatório; 2010 ausente). Mostre o `aviso` de 2023, cujo denominador é o Censo 2022 |
 | Valor adicionado por setor | `dimensoes/economica?indicador=percentual_setor_no_vab&ano_inicio=2021&ano_fim=2021` | **Parcial:** vai até 2021, municípios e RI, e a indústria extrativa não vem separada |
 | Atividades de maior valor adicionado (novo) | `dimensoes/economica?indicador=atividade_principal_vab` | **Pronto** até 2021: as três maiores. `valor` é a posição; o nome está em `categoria_nome` |
 | Preço do minério de ferro | `dimensoes/economica?indicador=preco_minerio_ferro_spot_media_anual` | **Parcial:** desde 2009, só anos com os 12 meses; o ano aberto está na mensal, `preco_minerio_ferro_spot`. A série de 1985 a 2005, `preco_minerio_ferro_contrato`, tem outra unidade; não emende as duas |
@@ -189,10 +190,10 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 | Impostos próprios | `dimensoes/economica?indicador=percentual_impostos_no_pib&indicador=percentual_impostos_na_receita_corrente&ano_inicio=2023&ano_fim=2023` | **Pronto:** municípios, RI e Pará |
 | Peso da CFEM na receita corrente | `dimensoes/economica?indicador=percentual_na_receita_corrente&categoria=cfem_declarada` | **Parcial:** desde 2019 |
 | Canaã dos Carajás: despesa por função | `dimensoes/economica?indicador=despesa_funcao_liquidada_percentual&municipio_id=1502152` | **Pronto.** Função ÷ total; subfunção ÷ função |
-| Urbanismo: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=15` | **Parcial:** municípios e RI (2017 a 2024); sem mineradores nem Brasil. Ver [a nota](#despesa-por-habitante-e-as-médias-de-comparação) |
-| Agricultura: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=20` | **Parcial:** idem |
+| Urbanismo: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_maiores_mineradores&categoria=15` | **Parcial:** municípios, RI (2017 a 2024) e maiores mineradores (2013 a 2025, sem 2014); sem Brasil. Ver [a nota](#despesa-por-habitante-e-as-médias-de-comparação) |
+| Agricultura: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_maiores_mineradores&categoria=20` | **Parcial:** idem |
 | Investimentos como % da despesa total | `dimensoes/economica?indicador=percentual_investimento_na_despesa` | **Pronto:** municípios, RI (2017 a 2024) e grupos |
-| Investimento per capita | `dimensoes/economica?indicador=investimento_pago_por_habitante&indicador=investimento_pago_por_habitante_ri&ano_inicio=2024&ano_fim=2024` | **Parcial:** municípios e RI (2017 a 2024); sem mineradores nem Brasil |
+| Investimento per capita | `dimensoes/economica?indicador=investimento_pago_por_habitante&indicador=investimento_pago_por_habitante_ri&indicador=investimento_pago_por_habitante_maiores_mineradores&ano_inicio=2024&ano_fim=2024` | **Parcial:** municípios, RI (2017 a 2024) e maiores mineradores (2013 a 2025, sem 2014 e 2020); sem Brasil |
 | Explorador da despesa por função e subfunção | `dimensoes/economica?indicador=despesa_funcao_liquidada&municipio_id=1505536` | **Pronto** para as cidades; troque `liquidada` por `empenhada` ou `paga`, e acrescente `_por_habitante` para a outra medida |
 
 ### Despesa por habitante e as médias de comparação
@@ -201,10 +202,10 @@ Há duas famílias, com populações diferentes:
 
 | Família | Anos | População | Médias |
 | --- | --- | --- | --- |
-| `despesa_funcao_<etapa>_por_habitante` | 2013 a 2025 | IBGE: estimativa, e o Censo em 2022 e 2023; o `aviso` diz qual | só a razão da RI, em `despesa_funcao_<etapa>_por_habitante_ri`, no máximo de 2017 a 2024 |
+| `despesa_funcao_<etapa>_por_habitante` | 2013 a 2025 | IBGE: estimativa, e o Censo em 2022 e 2023; o `aviso` diz qual | a razão da RI, em `despesa_funcao_<etapa>_por_habitante_ri`, no máximo de 2017 a 2024, e a dos maiores mineradores, em `despesa_funcao_<etapa>_por_habitante_maiores_mineradores`, de 2013 a 2025 |
 | `despesa_total_<etapa>_por_habitante` | 2019 em diante | a declarada na DCA | grupos `demais_ri`, `mineradores_pa`, `mineradores_br` e outros |
 
-**Não misture as duas no mesmo gráfico.** Para comparar com as médias de grupo, use a segunda inteira, por exemplo `dimensoes/economica?indicador=despesa_total_liquidada_por_habitante&categoria=20`. Para a série longa das cidades, use a primeira, com a linha da RI. As duas estão só na dimensão econômica, mesmo para saúde ou educação.
+**Não misture as duas no mesmo gráfico.** Para comparar com os grupos `mineradores_*`, `produtores_*` e `demais_ri`, use a segunda inteira, por exemplo `dimensoes/economica?indicador=despesa_total_liquidada_por_habitante&categoria=20`. Para a série longa das cidades, use a primeira, com as linhas da RI e dos maiores mineradores. As duas estão só na dimensão econômica, mesmo para saúde ou educação.
 
 **A linha da RI (`*_por_habitante_ri`, da despesa e do investimento) é uma razão, não uma média de municípios:** a soma do valor dos 12 dividida pela soma da população dos 12 (RN-MOD-18). No gráfico, use o rótulo "RI Carajás (total por habitante)", e não "média da RI".
 
@@ -213,6 +214,16 @@ Há duas famílias, com populações diferentes:
 - Na subfunção, a falta de linha continua sendo falta, e quase todas ficam sem valor da RI.
 - `conferencia` é a pior marca entre os 12; quase sempre vem `divergente`.
 - O filtro `municipio_id` esconde a linha da RI.
+
+#### A linha dos maiores mineradores
+
+`pib_per_capita_maiores_mineradores`, `investimento_pago_por_habitante_maiores_mineradores` e `despesa_funcao_<etapa>_por_habitante_maiores_mineradores` seguem a conta da RI: a soma dos 10 municípios dividida pela soma da população dos 10. Vêm com `nivel_territorial` = `grupo` e `grupo` = `maiores_mineradores`. No gráfico, use o rótulo "Maiores mineradores do Brasil (total por habitante)", e não "média dos mineradores".
+
+- **Quem é:** Conceição do Mato Dentro, Congonhas, Itabirito, Itabira, Nova Lima, Mariana, São Gonçalo do Rio Abaixo, Ouro Preto e Belo Vale, em Minas Gerais, e Marabá, no Pará. São os que mais receberam CFEM em 2024, sem Parauapebas e Canaã dos Carajás, e a lista é a mesma em todos os anos. Leia-a em `metadados.<indicador>.metodo`, não a escreva no código: ela pode mudar.
+- **Não é** `mineradores_br` nem `mineradores_pa`, que são outros municípios, em média simples e com outra população. Não ponha as duas no mesmo gráfico.
+- Marabá está também na RI: as duas linhas não são conjuntos separados.
+- Valem as mesmas leituras da linha da RI: ano sem algum dos 10 vem nulo, função sem linha conta como zero com aviso, e quase todas as subfunções ficam sem valor.
+- O filtro `municipio_id` esconde a linha do grupo.
 
 ### Funções e subfunções
 
@@ -308,8 +319,8 @@ Como ler:
 
 ### Dados que faltam no que já existe
 
-- Médias dos mineradores e do Brasil para o PIB per capita e para o investimento e a despesa por habitante com a população do IBGE.
-- Despesa por habitante da RI na maioria das subfunções, porque algum dos 12 municípios não tem linha nelas.
+- Média do Brasil para o PIB per capita e para o investimento e a despesa por habitante com a população do IBGE.
+- Despesa por habitante da RI e dos maiores mineradores na maioria das subfunções, porque algum dos municípios não tem linha nelas.
 - "Quantas vezes a média" para vários anos somados: existe por ano.
 - Médias da CFEM por substância, por titular ou para um recorte que não comece em janeiro.
 - Filtro de titular pessoa física ou jurídica.

@@ -93,3 +93,5 @@ Os preços de ferro e cobre do Pink Sheet rodam com `uv run --project backend --
 O PIB dos municípios, do Pará e do Brasil, a participação da RI, o VAB e as atividades principais (IBGE, SIDRA 5938 e base TXT) rodam com `uv run --project backend python -m observatorio.coleta pib` (guia: [pipeline-pib.md](../docs/guias/pipeline-pib.md)).
 
 A população do IBGE roda com `uv run --project backend --extra coleta python -m observatorio.coleta populacao` (guia: [pipeline-populacao.md](../docs/guias/pipeline-populacao.md)). Os valores por habitante com essa população são calculados na montagem, por `src/observatorio/publicacao/por_habitante.py` (RN-IND-12).
+
+Os valores por habitante do grupo dos maiores mineradores (RN-TER-09) rodam com `uv run --project backend --extra coleta python -m observatorio.coleta maiores-mineradores --distribuicao-anm distribuicao.csv.gz` (guia: [pipeline-maiores-mineradores.md](../docs/guias/pipeline-maiores-mineradores.md)).
