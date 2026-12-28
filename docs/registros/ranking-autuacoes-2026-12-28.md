@@ -48,6 +48,7 @@ As seis autuações de 2026, provisórias, mudam a ordem. A Vale S.A. responde p
 ## Teste do workflow (branch temporária `teste/ranking-autuacoes`)
 
 - **Primeira execução ([52374326603](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52374326603)):** sucesso. Coletou as autuações e montou um pacote de 61 indicadores, com os três das autuações. A produção ainda não tem parcial de autuações, da CFEM recebida nem de população.
+- **Pacote baixado:** servido pela API local e conferido do mesmo modo, em 176 consultas (1.906 linhas), com o mesmo resultado.
 - **Segunda execução ([52374572222](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52374572222)):** `sem_mudanca`, com `publicar` pulado. A montagem em si não tem esse conceito; a coleta tem.
 - **Limpeza:** apagadas as Releases `teste-pacote-2026-12-28-2001` e `teste-fonte-cfem-autuacoes-2026-12-28-2000`, com as tags, e a branch. Releases, Latest e issues abertas ficaram iguais ao estado anterior.
 
