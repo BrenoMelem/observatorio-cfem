@@ -35,6 +35,8 @@ DIMENSOES = {
     "economica": (
         "cfem_arrecadada",
         "cfem_arrecadada_detalhada",
+        "cfem_arrecadada_media",
+        "cfem_arrecadada_media_acumulada",
         "cfem_recebida",
         "cfem_estimada",
         "cfem_estimada_regra_atual",
@@ -96,6 +98,8 @@ DIMENSOES = {
 MOTIVOS = {
     "cfem_arrecadada": "Lote da API CFEM sem homologação demonstrada para esta camada (RN-VPU-10).",
     "cfem_arrecadada_detalhada": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-28).",
+    "cfem_arrecadada_media": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-27).",
+    "cfem_arrecadada_media_acumulada": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-27).",
     "cfem_recebida": (
         "Distribuição da CFEM da ANM sem publicação homologada nesta camada (RN-CFE-10, RN-CFE-12): falta a "
         "referência capturada da página da ANM ou nenhum lote foi aprovado."
@@ -544,6 +548,16 @@ def consultar(
             "quando o CNPJ aparece lá, o que não quer dizer que o valor pago seja de autuação. O CPF já vem "
             "mascarado pela ANM."
         )
+    if any(o.indicador in MEDIAS_CFEM for o in todas):
+        notas.append(
+            "Média da CFEM arrecadada por município do Pará (`territorio_id` 15) e do Brasil (`territorio_id` 1), "
+            "calculada pelo observatório (RN-CFE-27). A `categoria` diz o denominador: `com_registro` (municípios com "
+            "CFEM no período) ou `todos` (144 no Pará, 5.570 no Brasil), e `_sem_foco` tira Parauapebas e Canaã da "
+            "conta; `municipios_na_media` traz o número usado. Declare no gráfico qual está em uso. "
+            "`cfem_arrecadada_media` é a do ano; `cfem_arrecadada_media_acumulada`, a da soma de janeiro ao `mes`. No "
+            "ano em aberto entram só os meses fechados, até `mes_referencia`, como provisória. O filtro de município "
+            "esconde as médias."
+        )
     if any(o.indicador == CFEM_RECEBIDA for o in todas):
         notas.append(
             "CFEM recebida (distribuição da ANM, RN-CFE-10): o campo `categoria` separa `produtor` (o tipo Produtor, "
@@ -607,6 +621,7 @@ def consultar(
 
 CFEM_DETALHADA = "cfem_arrecadada_detalhada"
 CFEM_RECEBIDA = "cfem_recebida"
+MEDIAS_CFEM = frozenset({"cfem_arrecadada_media", "cfem_arrecadada_media_acumulada"})
 ESTIMADAS = frozenset({"cfem_estimada", "cfem_estimada_regra_atual"})
 """A estimativa pela lei e a simulação pela regra atual (RN-CFE-26): mensais por município, anuais no Pará e no Brasil."""
 MENSAIS = frozenset({"cfem_arrecadada", CFEM_DETALHADA, CFEM_RECEBIDA}) | ESTIMADAS

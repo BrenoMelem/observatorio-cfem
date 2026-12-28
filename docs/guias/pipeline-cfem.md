@@ -209,6 +209,24 @@ agrupada (sem `MINÉRIO DE`) e titular, nos campos `substancia`, `titular_id` e 
 - **Correção na fonte:** se a ANM corrigir o CNPJ ou a substância de um registro antigo, a publicação segue; se um
   município e mês já publicado sumir, ela para (RN-VPU-02).
 
+## Médias por município do Pará e do Brasil (RN-CFE-27)
+
+A mesma coleta publica duas médias, no nível `estado` (Pará) e `pais` (Brasil):
+
+- **`cfem_arrecadada_media`:** a do ano. No ano em aberto, só os meses fechados, até `mes_referencia`, como provisória.
+- **`cfem_arrecadada_media_acumulada`:** a da soma de janeiro até o mês do campo `mes`. Serve para comparar o mesmo período entre os anos. Os meses não se somam.
+
+| `categoria` | Denominador |
+| --- | --- |
+| `com_registro` | municípios com CFEM no período |
+| `todos` | 144 no Pará, 5.570 no Brasil |
+| `com_registro_sem_foco` | com registro, sem Parauapebas e Canaã dos Carajás |
+| `todos_sem_foco` | todos, sem Parauapebas e Canaã dos Carajás |
+
+- **Conferência:** o numerador do ano fechado é comparado com a tabela da ANM por estado, em 1%. No Brasil, o ano que não confere fica fora; no Pará, sai marcado no campo `conferencia`. O ano em aberto sai como "sem referência".
+- **Relatório:** a seção `cfem_medias` traz o numerador e os denominadores de cada ano, o que ficou fora e a soma das linhas sem município identificado.
+- **Consulta:** `/api/v1/dimensoes/economica?indicador=cfem_arrecadada_media&categoria=com_registro`.
+
 ## Estimativa pela lei (RN-CFE-25 e RN-CFE-26)
 
 A mesma coleta publica, no mesmo pacote parcial (`fonte-cfem-*`), dois indicadores derivados da arrecadação

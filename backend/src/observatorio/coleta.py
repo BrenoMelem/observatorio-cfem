@@ -60,7 +60,7 @@ from observatorio.fontes.referencia_anm import extrair_estado, ler_captura
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.publicacao.montagem import montar
 from observatorio.publicacao.pacote import publicar
-from observatorio.validacao import cfem_detalhe, cfem_estimada
+from observatorio.validacao import cfem_detalhe, cfem_estimada, cfem_medias
 from observatorio.validacao import cfem_recebida as validacao_recebida
 from observatorio.validacao import pib_ibge as validacao_pib
 from observatorio.validacao import pink_sheet as validacao_pink_sheet
@@ -148,7 +148,9 @@ def referencias_estaduais(
     return saida
 
 
-INDICADORES_CFEM = frozenset({"cfem_arrecadada", cfem_detalhe.INDICADOR, *cfem_estimada.INDICADORES})
+INDICADORES_CFEM = frozenset(
+    {"cfem_arrecadada", cfem_detalhe.INDICADOR, *cfem_estimada.INDICADORES, *cfem_medias.INDICADORES}
+)
 """Os indicadores do pacote parcial da CFEM: a arrecadação e a estimativa pela lei derivada dela (RN-CFE-26)."""
 
 
@@ -211,6 +213,7 @@ def executar(
         # RN-CFE-26: a estimativa pela lei sai da arrecadação aprovada, no mesmo pacote parcial.
         estaduais = referencias_estaduais(refs_nacionais, evidencias) if evidencias is not None else []
         resultado = cfem_estimada.acrescentar(resultado, lote, refs_nacionais, estaduais)
+        resultado = cfem_medias.acrescentar(resultado, lote, refs_nacionais, estaduais)
         nomes = {} if autuacao is None else anm_autuacao.nomes_por_cnpj(autuacao)
         resultado = cfem_detalhe.acrescentar(resultado, lote, nomes)
         relatorio["sha256_autuacao"] = None if autuacao is None else _sha256_csv(autuacao)
@@ -254,8 +257,16 @@ def executar(
         "duplicatas": relatorio.get("duplicatas"),
         "cfem_estimada": _resumo_estimada(relatorio.get("cfem_estimada")),
         "cfem_detalhada": _resumo_detalhada(relatorio.get("cfem_detalhada")),
+        "cfem_medias": _resumo_medias(relatorio.get("cfem_medias")),
         "versao_pacote": relatorio.get("versao_pacote"),
     }
+
+
+def _resumo_medias(medias: object) -> dict[str, object] | None:
+    """Contagens das médias do Pará e do Brasil para a saída da linha de comando (RN-CFE-27)."""
+    if not isinstance(medias, dict):
+        return None
+    return {c: medias.get(c) for c in ("observacoes", "provisorias", "fora_da_publicacao")}
 
 
 def _resumo_detalhada(detalhada: object) -> dict[str, object] | None:

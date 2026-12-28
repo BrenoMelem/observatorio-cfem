@@ -257,7 +257,7 @@ def estimar(
             }
         )
         brasil = Decimal(lote.totais_nacionais[str(ano)])
-        conferencia_br = _conferir(brasil, nacionais.get(ano))
+        conferencia_br = conferir_base(brasil, nacionais.get(ano))
         totais.append({"ano": ano, "territorio_id": "1", "modo": "trava", **conferencia_br})
         if conferencia_br["conferencia"] != "conferido":
             fora.append(f"Brasil {ano}: {conferencia_br['motivo']} (modo trava, RN-CFE-12)")
@@ -267,7 +267,7 @@ def estimar(
         if para is None:
             fora.append(f"Pará {ano}: sem linha do Pará no arquivo nacional")
             continue
-        conferencia_pa = _conferir(Decimal(para), estaduais.get(ano))
+        conferencia_pa = conferir_base(Decimal(para), estaduais.get(ano))
         totais.append({"ano": ano, "territorio_id": "15", "modo": "informativa", **conferencia_pa})
         observacoes.extend(_total(base_ano, ano, Decimal(para), "15", str(conferencia_pa["conferencia"])))
 
@@ -327,7 +327,7 @@ def _total(
     ]
 
 
-def _conferir(
+def conferir_base(
     calculado: Decimal, referencia: ReferenciaNacional | ReferenciaEstadual | None
 ) -> dict[str, object]:
     """RN-CFE-12: base calculada × tabela da ANM, com limite de 1% do total publicado."""

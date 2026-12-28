@@ -34,3 +34,6 @@ CAMPOS: tuple[str, ...] = (
     "categoria_nome",
     "grupo",
 )
+
+MUNICIPIOS_FOCO = frozenset({"1505536", "1502152"})
+"""Parauapebas e Canaã dos Carajás (RN-TER-13)."""
