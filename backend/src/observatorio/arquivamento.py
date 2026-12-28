@@ -8,8 +8,9 @@ Baixa arrecadação, distribuição e autuação, compara o SHA-256 de cada um c
 e, se algum mudou, grava `diferencas.md` (comparado com a versão em `--anterior`) e uma entrada nova no
 manifesto. Não publica nada: no GitHub Actions, `arquivar-anm.yml` põe os brutos numa Release `anm-*`,
 grava o manifesto na branch `arquivo-anm` e chama a coleta da CFEM arrecadada quando a arrecadação mudou e a da
-CFEM recebida quando a distribuição mudou (RN-CFE-10, exceção de 20/12/2026).
-Com `--github-output`, grava `mudou`, `arrecadacao_mudou`, `distribuicao_mudou` e `tag`. O certificado
+CFEM recebida quando a distribuição mudou (RN-CFE-10, exceção de 20/12/2026); a das autuações, quando a autuação
+mudou (RN-CFE-13).
+Com `--github-output`, grava `mudou`, `arrecadacao_mudou`, `distribuicao_mudou`, `autuacao_mudou` e `tag`. O certificado
 intermediário da ANM vem de `OBS_ANM_CA` (config.py).
 """
 
@@ -50,6 +51,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"mudou={'true' if r.mudou else 'false'}\n"
                 f"arrecadacao_mudou={'true' if 'arrecadacao' in r.arquivos_alterados else 'false'}\n"
                 f"distribuicao_mudou={'true' if 'distribuicao' in r.arquivos_alterados else 'false'}\n"
+                f"autuacao_mudou={'true' if 'autuacao' in r.arquivos_alterados else 'false'}\n"
                 f"tag={r.tag}\n"
             )
     alterados = ", ".join(r.arquivos_alterados) if r.mudou else "nenhum arquivo"

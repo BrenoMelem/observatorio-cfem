@@ -1,0 +1,174 @@
+# Coleta e publica as autuações da CFEM (cfem_autuacao, cfem_autuada e cfem_autuada_media; RN-CFE-13 a 18, D5 do plano
+# das páginas da CFEM, decisões de 25/12/2026), fonte própria. ADR-011; pacote como Release, ADR-015.
+# Lê o autuacao.csv.gz da Release anm-* mais recente, gravada por arquivar-anm.yml. Não há referência externa: tudo
+# sai com "sem referência" (RN-VPU-07). Guia: docs/guias/pipeline-cfem-autuacoes.md.
+#
+# Sem agendamento próprio: arquivar-anm.yml o chama (workflow_call) quando a autuação muda. Roda à mão. Só trabalha
+# quando o arquivo mudou desde o pacote parcial anterior (--somente-se-mudou), salvo com "forcar". Lote aprovado:
+# Release fonte-cfem-autuacoes-* e publicar-pacote.yml (workflow_call). Falha ou reprovação abre a issue "Coleta das
+# autuações da CFEM falhou", ou comenta.
+name: Coletar autuações da CFEM
+
+on:
+  workflow_call:
+    inputs:
+      forcar:
+        description: "Coletar mesmo se o arquivo for o do pacote anterior"
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Coletar mesmo se o arquivo for o do pacote anterior"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # cria a Release do pacote
+  issues: write # abre ou comenta a issue de falha
+
+concurrency:
+  group: coletar-cfem-autuacoes
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      publicar: ${{ steps.release.outputs.publicar }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCAR: ${{ inputs.forcar }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Instalar o backend
+        run: uv sync --project backend --frozen --no-dev
+
+      - name: Escolher a edição da ANM e baixar o pacote anterior
+        id: edicao
+        run: |
+          set -o pipefail
+          ANM=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("anm-"))][0].tagName // empty')
+          if [ -z "$ANM" ]; then echo "::error::Nenhuma Release anm-* encontrada"; exit 1; fi
+          BASE=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | test("^fonte-cfem-autuacoes-[0-9]"))][0].tagName // empty')
+          echo "Edição da ANM: $ANM; pacote parcial de partida: ${BASE:-nenhum}"
+          {
+            echo "anm=$ANM"
+            echo "base=$BASE"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "OBS_DATA_DIR=$RUNNER_TEMP/dados"
+            echo "OBS_PUBLICADO_DIR=$RUNNER_TEMP/dados/publicado"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/anm" "$RUNNER_TEMP/dados/publicado"
+          gh release download "$ANM" --pattern autuacao.csv.gz --dir "$RUNNER_TEMP/anm"
+          # O pacote anterior entra na pasta publicada: a coleta compara o arquivo com o dele (RN-TMP-02).
+          if [ -n "$BASE" ]; then
+            gh release download "$BASE" --pattern publicado.tar.gz --dir "$RUNNER_TEMP"
+            uv run --project backend --no-dev python -m observatorio.publicacao.extrair_pacote \
+              "$RUNNER_TEMP/publicado.tar.gz" "$RUNNER_TEMP/dados/publicado"
+          fi
+
+      - name: Coletar, conferir e publicar
+        id: coleta
+        env:
+          ANM: ${{ steps.edicao.outputs.anm }}
+        run: |
+          set -o pipefail
+          OPCAO="--somente-se-mudou"
+          if [ "$FORCAR" = "true" ]; then OPCAO=""; fi
+          set +e
+          uv run --project backend --no-dev python -m observatorio.coleta cfem-autuacoes $OPCAO \
+            --arquivo "$RUNNER_TEMP/anm/autuacao.csv.gz" \
+            --origem "https://github.com/$GITHUB_REPOSITORY/releases/download/$ANM/autuacao.csv.gz" \
+            > "$RUNNER_TEMP/resumo.json"
+          SAIDA=$?
+          set -e
+          cat "$RUNNER_TEMP/resumo.json"
+          echo "situacao=$(jq -r .situacao "$RUNNER_TEMP/resumo.json")" >> "$GITHUB_OUTPUT"
+          exit $SAIDA
+
+      - name: Guardar o relatório de qualidade
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualidade-cfem-autuacoes
+          path: ${{ runner.temp }}/dados/qualidade/
+          if-no-files-found: ignore
+
+      - name: Publicar o pacote parcial numa Release
+        id: release
+        if: steps.coleta.outputs.situacao == 'aprovado'
+        env:
+          ANM: ${{ steps.edicao.outputs.anm }}
+          BASE: ${{ steps.edicao.outputs.base }}
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP"
+          VERSAO=$(jq -r .versao_pacote resumo.json)
+          RELATORIO=$(jq -r .relatorio resumo.json)
+          TAG="fonte-cfem-autuacoes-$(date -u +%Y-%m-%d-%H%M)"
+          # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
+          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
+          tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
+          cp "$RELATORIO" qualidade-cfem-autuacoes.json
+          {
+            echo "Pacote parcial das autuações da CFEM, aprovado na validação (RN-VPU-01, RN-CFE-13)."
+            echo
+            echo "- Edição da ANM: $ANM"
+            echo "- Pacote parcial de partida: ${BASE:-nenhum}"
+            echo "- Versão do pacote: \`$VERSAO\`"
+            echo "- Linhas lidas: $(jq -r .linhas_lidas resumo.json); autuações na RI: $(jq -r .autuacoes_na_ri resumo.json), R\$ $(jq -r .valor_na_ri resumo.json)"
+            echo "- Observações publicadas: $(jq -c .publicadas resumo.json)"
+            echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "Autuação é cobrança, não receita (RN-CFE-17), e não há referência externa. Só as autuações; a API serve o"
+            echo "pacote montado por publicar-pacote.yml (docs/guias/pipeline-cfem-autuacoes.md)."
+          } > notas.md
+          gh release create "$TAG" publicado.tar.gz qualidade-cfem-autuacoes.json \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Pacote parcial das autuações da CFEM de $TAG" --notes-file notas.md
+          echo "publicar=true" >> "$GITHUB_OUTPUT"
+
+      - name: Abrir ou comentar a issue de falha
+        if: failure()
+        env:
+          ANM: ${{ steps.edicao.outputs.anm }}
+        run: |
+          TITULO="Coleta das autuações da CFEM falhou"
+          {
+            echo "A coleta das autuações da CFEM falhou; a publicação anterior foi preservada (RN-VPU-03)."
+            echo
+            echo "- Edição da ANM: ${ANM:-não identificada}"
+            echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            RELATORIO=$(jq -r '.relatorio // empty' "$RUNNER_TEMP/resumo.json" 2>/dev/null)
+            if [ -n "$RELATORIO" ] && [ -f "$RELATORIO" ]; then
+              echo "- Situação: $(jq -r .situacao "$RELATORIO")"
+              echo
+              echo "Erros do relatório de qualidade (o relatório completo está no artefato qualidade-cfem-autuacoes):"
+              echo
+              jq -r '(.erros // [])[] | "- " + .' "$RELATORIO" | head -n 30
+            else
+              echo
+              echo "A falha ocorreu antes do relatório de qualidade; veja os passos da execução."
+            fi
+          } > "$RUNNER_TEMP/issue.md"
+          ABERTA=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number,title \
+            --jq "[.[] | select(.title == \"$TITULO\")][0].number // empty")
+          if [ -n "$ABERTA" ]; then
+            gh issue comment "$ABERTA" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --title "$TITULO" --body-file "$RUNNER_TEMP/issue.md"
+          fi
+
+  publicar:
+    needs: coletar
+    if: needs.coletar.outputs.publicar == 'true'
+    permissions:
+      contents: write
+      issues: write
+    uses: ./.github/workflows/publicar-pacote.yml

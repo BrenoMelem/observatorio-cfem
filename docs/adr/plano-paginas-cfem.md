@@ -25,7 +25,7 @@ Medido no pacote `pacote-2026-12-13-1215`:
 | Média por município do Pará e do Brasil | Não | RN-CFE-27 |
 | Arrecadação por substância | Não | RN-CFE-28 |
 | Maiores titulares | Não | RN-CFE-18 |
-| Autuações | Não | RN-CFE-13 a 17 |
+| Autuações | Não (desde 25/12/2026, sim) | RN-CFE-13 a 17 |
 | Estimativa da repartição pela lei | Não | RN-CFE-25 e 26 |
 | CFEM recebida (repasse efetivo) | Não: o arquivo de distribuição é lido só para classificar produtor e não produtor (`fontes/anm_distribuicao.py`) | RN-CFE-03 e 10 a 12 |
 
@@ -78,6 +78,8 @@ Nenhuma destas estava tomada em 14/12/2026. As decisões estão registradas em c
   - **Implementada em 24/12/2026:** indicador `cfem_arrecadada_detalhada`; a ordenação e o limite estão na rota de agregação ([agregacoes-cfem.md](../guias/agregacoes-cfem.md)).
 - **D5. Autuações (RN-CFE-13 a 17).** É uma fonte nova no produto, com a pendência da referência independente, a da agenda e a do arquivamento (skill `adicionar-fonte`). Falta decidir também se entra nesta leva.
   - **Decidida em 23/12/2026:** fica para depois desta leva, como fonte própria pela skill `adicionar-fonte`. Até lá, o arquivo de autuações serve só para dar os nomes dos titulares (D4).
+  - **Decidida em 25/12/2026, pela comparação com a `obcefem_api`:** ano do processo de cobrança, como lá; sem conferência externa, como lá; ano ou município sem autuação fica ausente, com aviso, e não zero; médias da RI, do Pará e do Brasil, como lá.
+  - **Implementada em 25/12/2026:** indicadores `cfem_autuacao`, `cfem_autuada` e `cfem_autuada_media` ([pipeline-cfem-autuacoes.md](../guias/pipeline-cfem-autuacoes.md)).
 
 ### Distribuição
 

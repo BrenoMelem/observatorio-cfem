@@ -172,8 +172,9 @@ def test_cli_grava_saidas_do_github(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert any(linha.startswith("tag=anm-") for linha in linhas)
     saida.unlink()
     assert arquivamento.main([*argumentos, "--github-output", str(saida)]) == 0
-    assert saida.read_text(encoding="utf-8").splitlines()[:3] == [
+    assert saida.read_text(encoding="utf-8").splitlines()[:4] == [
         "mudou=false",
         "arrecadacao_mudou=false",
         "distribuicao_mudou=false",
+        "autuacao_mudou=false",
     ]

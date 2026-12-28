@@ -63,3 +63,8 @@ informativa do total do Pará.
 Recortado em 24/12/2026 com `awk` sobre o arquivo descompactado, para o teste do nome dos titulares da arrecadação
 detalhada (RN-CFE-18, RN-CFE-28): uma linha com aspas soltas dentro do nome (`VEND"AGUA`), as duas primeiras do
 CNPJ 33.592.510/0001-54, a primeira do CNPJ 05.212.138/0001-78 (titular do recorte da arrecadação) e a primeira de pessoa física, com o CPF já mascarado.
+
+`autuacoes.csv` tem o cabeçalho e 9 linhas reais do mesmo arquivo e da mesma edição, em latin-1 e sem alteração de
+byte dentro das linhas. Recortado em 25/12/2026 para o teste das autuações (RN-CFE-13): duas cobranças de 2026 da
+Vale (Canaã e Parauapebas), uma de 2016 com ano de publicação e uma de 2007 sem ele, uma de pessoa física em Marabá
+sem número de auto, uma de Barcarena, duas de outros estados e uma com o ano 9999 no processo.

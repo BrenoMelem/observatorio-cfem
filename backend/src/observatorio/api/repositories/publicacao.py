@@ -28,8 +28,13 @@ CAMPOS_OPCIONAIS = {
     "substancia",
     "titular_id",
     "titular_nome",
+    "processo_cobranca",
+    "numero_auto",
+    "processo_minerario",
+    "ano_publicacao",
+    "mes_publicacao",
 }
-CAMPOS_INTEIROS = {"municipios_na_media", "mes_referencia"}
+CAMPOS_INTEIROS = {"municipios_na_media", "mes_referencia", "ano_publicacao", "mes_publicacao"}
 
 
 class PublicacaoInvalida(Exception):
@@ -86,7 +91,8 @@ def indicadores_publicados(pasta: Path, descricao: DescricaoPacote) -> list[Obse
                 # não têm a de grupo e os anteriores a 05/12/2026 não têm conferência, número de municípios,
                 # aviso nem mês de referência (RN-MOD-03, RN-CFE-24), nem a conta contábil (RN-ENT-12); os
                 # anteriores a 19/12/2026 não têm o território dos níveis estado e país (RN-MOD-03);
-                # os anteriores a 24/12/2026 não têm a substância e o titular.
+                # os anteriores a 24/12/2026 não têm a substância e o titular; os anteriores a
+                # 25/12/2026 não têm os campos da autuação (RN-CFE-13).
                 tabela = tabela.with_columns(
                     pl.lit(None, dtype=pl.Int64 if c in CAMPOS_INTEIROS else pl.String).alias(c)
                     for c in sorted(faltam)
@@ -116,6 +122,8 @@ def indicadores_publicados(pasta: Path, descricao: DescricaoPacote) -> list[Obse
                     o.categoria,
                     o.substancia,
                     o.titular_id,
+                    o.processo_cobranca,
+                    o.numero_auto,
                 )
                 for o in linhas
             ]
