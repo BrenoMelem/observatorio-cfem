@@ -84,7 +84,7 @@ Sem item próprio no backlog; sugestão: PB-05 (navegação simples e acessível
 
 **F29, aberto em 26/12/2026: tirar as contas do front-end.** O mantenedor decidiu que toda conta sai pronta da API e que o front-end e o assistente só apresentam (RN-ENT-01, RN-ENT-07). A API já entrega as contas; a lista de onde cada uma está fica em [consumo-da-api-pelo-frontend.md](../guias/consumo-da-api-pelo-frontend.md#nenhuma-conta-fica-no-front-end). Pronto quando `src/Utils/integracaoApi.ts` e `src/Components/Assistente/motor.ts` não somarem, dividirem nem compararem valores da API, salvo arredondar, trocar a escala, ordenar e desenhar.
 
-**Situação de F28 no backend em 25/12/2026.** A API já tem substâncias, titulares, estimativa pela lei, total da RI, participação, ranking, autuações e médias da RI, do Pará e do Brasil; a rota de agregação está em [agregacoes-cfem.md](../guias/agregacoes-cfem.md). As autuações estão em [pipeline-cfem-autuacoes.md](../guias/pipeline-cfem-autuacoes.md).
+**Situação de F28 no backend em 25/12/2026.** A API já tem substâncias, titulares, estimativa pela lei, total da RI, participação, ranking, autuações e médias da RI, do Pará e do Brasil; a rota de agregação está em [agregacoes-cfem.md](../guias/agregacoes-cfem.md). As autuações estão em [pipeline-cfem-autuacoes.md](../guias/pipeline-cfem-autuacoes.md). Desde 28/12/2026, o total, a participação e a posição das autuações por município e titular saem prontos de `agregacoes/cfem_autuada`.
 
 **Implementação de F25 no PR #107.** O cache da dimensão vale por 60 segundos e usa a URL com filtros. Ao descobrir uma nova versão do pacote, o portal invalida as respostas anteriores e compartilha com novos consumidores apenas requisições iniciadas na geração atual.
 
