@@ -19,13 +19,15 @@ Decisões: D1, D2, D4 e D9 do [plano das páginas da CFEM](../adr/plano-paginas-
 | Peso das duas na parcela dos afetados | a mesma, com `categoria=afetados` |
 | As duas cidades somadas de 2015 a 2025, numa linha | `cfem_arrecadada?agrupar=periodo&ano_inicio=2015&ano_fim=2025&municipio_id=1505536&municipio_id=1502152` |
 | Quantas vezes a média da RI, do Pará e do Brasil | `cfem_arrecadada?agrupar=ano&agrupar=municipio&comparar_media=com_registro` |
+| Ranking das autuações por município, de 2015 a 2026 | `cfem_autuada?agrupar=municipio&ano_inicio=2015&ano_fim=2026` |
+| Dez maiores titulares autuados | `cfem_autuada?agrupar=titular&limite=10` |
 | Pará menos a RI, por destino | `cfem_estimada?agrupar=periodo&agrupar=categoria&base=para&ano_inicio=2022&ano_fim=2025`, campo `resto_da_base` |
 
 Todas começam com `/api/v1/agregacoes/`.
 
 ## Parâmetros
 
-- **Indicadores:** `cfem_arrecadada`, `cfem_recebida`, `cfem_estimada` e `cfem_estimada_regra_atual`. Outro indicador responde 404.
+- **Indicadores:** `cfem_arrecadada`, `cfem_recebida`, `cfem_estimada`, `cfem_estimada_regra_atual` e `cfem_autuada` ([autuações](#autuações)). Outro indicador responde 404.
 - **`agrupar`:** `ano` (padrão), `mes`, `municipio`, `categoria`, `substancia` e `titular`. Repita o parâmetro para combinar. `periodo` soma todos os anos numa linha e não combina com `ano` nem `mes`.
 - **Filtros:** `municipio_id`, `substancia` e `titular_id` aceitam repetição. Há também `categoria`, `ano_inicio`, `ano_fim`, `mes_inicio` e `mes_fim`.
 - **`base`:** o denominador de `participacao`, sempre no mesmo período e na mesma categoria.
@@ -34,7 +36,7 @@ Todas começam com `/api/v1/agregacoes/`.
   - `para` e `brasil`: os totais anuais da estimativa pela lei. Só valem para as estimativas, e só há base em ano fechado. Sem agrupar por ano, a base só sai se todos os anos somados forem fechados; uma nota avisa.
 - **`comparar_media`:** acrescenta a média por município e quantas vezes o valor é cada uma (RN-CFE-27). A opção é o denominador: `com_registro`, `todos`, `com_registro_sem_foco` ou `todos_sem_foco`. Exige agrupar por ano, um município por linha, começar em janeiro e, na estimativa, `categoria=municipio`.
 - **`limite`:** só os N maiores de cada período e categoria. A base não muda.
-- **Ordem:** por período e categoria e, dentro deles, do maior para o menor valor.
+- **Ordem:** por período e categoria e, dentro deles, do maior para o menor valor. Valores iguais saem em ordem de código do município, substância e titular.
 
 Respondem 422 os filtros que não combinam, por exemplo somar categorias diferentes ou pedir titular na CFEM recebida.
 
@@ -43,7 +45,9 @@ Respondem 422 os filtros que não combinam, por exemplo somar categorias diferen
 | Campo | O que diz |
 | --- | --- |
 | `participacao` | percentual de `valor` sobre `valor_base`, com 4 casas; nulo quando não há base |
+| `posicao` | a posição pelo valor no mesmo período e categoria; empate tem a mesma posição (1, 1, 3), e `limite` não a muda. Com `base=ri` e agrupado por município, é a posição na RI, mesmo com filtro de município; senão, entre as linhas da consulta. Nula sem agrupar por município, substância ou titular |
 | `resto_da_base` | `valor_base` menos `valor` |
+| `conferencia` | a pior marca entre as observações somadas (RN-VPU-07); nula se não trazem marca |
 | `media_*` e `vezes_media_*` | a média da RI, do Pará e do Brasil e quantas vezes o valor é cada uma; no ano em aberto, a média vai até o mesmo mês |
 | `estado_validacao` | o pior estado entre as observações somadas e as da base |
 | `parcial` | algum mês pedido não tem publicação em nenhum município da RI, como no ano em aberto |
@@ -52,6 +56,20 @@ Respondem 422 os filtros que não combinam, por exemplo somar categorias diferen
 | `meses_ausentes` | na resposta JSON, a lista de meses que faltam, por ano e município |
 
 Um município sem linha num mês não conta como zero (RN-CFE-07). Um titular que não pagou num mês não é tratado como mês ausente.
+
+## Autuações
+
+`cfem_autuada` soma cobranças, não receita (RN-CFE-17), e nunca se junta à arrecadada nem à recebida (RN-CFE-02). As diferenças em relação aos outros indicadores:
+
+- **Ano:** o do processo de cobrança (RN-CFE-14, exceção). Não há mês: pedir mês responde 422, `ultimo_mes` vem nulo e `meses_ausentes`, vazio.
+- **Participação:** sobre a soma dos municípios da RI nos mesmos anos. Com filtro de município, use `base=ri`; sem ela, a base é só o que foi pedido.
+- **Ausência (RN-MOD-10):** ano ou município sem autuação não tem linha. O `aviso` lista o que falta em cada soma, e as `notas`, os anos e municípios que faltam na consulta inteira. Período sem nenhuma autuação responde 200, com `dados` vazio e uma nota. A `obcefem_api` mostra zero.
+- **Valor zero ou nulo:** o zero informado tem linha; se a base for zero, `participacao` é nula. O nulo fica fora da soma, e uma nota diz quantos.
+- **Ano da coleta:** sai `provisório` e com `parcial` verdadeiro, porque ainda pode receber autuações.
+- **Substância e titular:** vêm das linhas de `cfem_autuacao`. Titular é o CPF/CNPJ: matriz e filial são linhas separadas.
+- **Centavos (RN-CFE-11):** o pacote guarda valores já arredondados. A soma dos municípios, a das autuações e a linha da RI em `dimensoes` podem diferir em centavos.
+- **Poucos eventos:** uma autuação pode decidir o ranking. Em 28/12/2026, as seis de 2026 são 77% do total da RI.
+- **`comparar_media`** não vale aqui; as médias estão em `cfem_autuada_media`.
 
 ## Casos especiais
 

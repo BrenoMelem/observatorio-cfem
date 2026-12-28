@@ -337,14 +337,15 @@ paths:
         required: true
         schema:
           type: string
-          description: Indicador mensal da CFEM a somar.
+          description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).'
           enum:
           - cfem_arrecadada
           - cfem_recebida
           - cfem_estimada
           - cfem_estimada_regra_atual
+          - cfem_autuada
           title: Indicador
-        description: Indicador mensal da CFEM a somar.
+        description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).'
       - name: agrupar
         in: query
         required: false
@@ -362,13 +363,13 @@ paths:
             type: string
           description: Um ou mais campos, repetindo o parâmetro. `ano` dá a evolução; `ano` e `municipio`, o ranking
             e a participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`,
-            só na `cfem_arrecadada`, os maiores.
+            só na `cfem_arrecadada` e na `cfem_autuada`, os maiores.
           default:
           - ano
           title: Agrupar
         description: Um ou mais campos, repetindo o parâmetro. `ano` dá a evolução; `ano` e `municipio`, o ranking
           e a participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`, só
-          na `cfem_arrecadada`, os maiores.
+          na `cfem_arrecadada` e na `cfem_autuada`, os maiores.
       - name: base
         in: query
         required: false
@@ -552,14 +553,15 @@ paths:
         required: true
         schema:
           type: string
-          description: Indicador mensal da CFEM a somar.
+          description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).'
           enum:
           - cfem_arrecadada
           - cfem_recebida
           - cfem_estimada
           - cfem_estimada_regra_atual
+          - cfem_autuada
           title: Indicador
-        description: Indicador mensal da CFEM a somar.
+        description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).'
       - name: agrupar
         in: query
         required: false
@@ -577,13 +579,13 @@ paths:
             type: string
           description: Um ou mais campos, repetindo o parâmetro. `ano` dá a evolução; `ano` e `municipio`, o ranking
             e a participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`,
-            só na `cfem_arrecadada`, os maiores.
+            só na `cfem_arrecadada` e na `cfem_autuada`, os maiores.
           default:
           - ano
           title: Agrupar
         description: Um ou mais campos, repetindo o parâmetro. `ano` dá a evolução; `ano` e `municipio`, o ranking
           e a participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`, só
-          na `cfem_arrecadada`, os maiores.
+          na `cfem_arrecadada` e na `cfem_autuada`, os maiores.
       - name: base
         in: query
         required: false
@@ -1150,7 +1152,7 @@ components:
         indicador:
           type: string
           title: Indicador
-          description: Indicador somado; com substância ou titular, `cfem_arrecadada_detalhada`.
+          description: Indicador somado; com substância ou titular, `cfem_arrecadada_detalhada` ou `cfem_autuacao`.
         ano:
           anyOf:
           - type: integer
@@ -1248,23 +1250,27 @@ components:
           type: boolean
           title: Parcial
           description: 'Verdadeiro se algum mês do período pedido não tem publicação em nenhum município da RI:
-            o ano em aberto (RN-CFE-06) ou um mês ausente no arquivo da ANM (RN-CFE-08).'
+            o ano em aberto (RN-CFE-06) ou um mês ausente no arquivo da ANM (RN-CFE-08). Nas autuações, que não
+            têm mês, se a soma inclui o ano da coleta, que ainda pode receber autuações.'
         ultimo_mes:
           anyOf:
           - type: integer
           - type: 'null'
           title: Ultimo Mes
           description: Último mês publicado na RI no ano mais recente somado; no ano parcial, até onde a soma vai.
+            Nulo nas autuações.
         municipios_com_meses_ausentes:
           type: integer
           title: Municipios Com Meses Ausentes
-          description: Municípios do recorte sem linha em algum mês publicado para a RI; ver `meses_ausentes`.
+          description: Municípios do recorte sem linha em algum mês publicado para a RI; ver `meses_ausentes`. Sempre
+            0 nas autuações, que não têm mês.
         aviso:
           anyOf:
           - type: string
           - type: 'null'
           title: Aviso
-          description: O que falta na soma, em texto; nulo se nada falta.
+          description: O que falta na soma, em texto; nulo se nada falta. Nas autuações, vem sempre, com a ressalva
+            de que são cobrança (RN-CFE-17) e os anos e municípios sem autuação.
         fonte:
           type: string
           title: Fonte
@@ -1317,6 +1323,24 @@ components:
           - type: 'null'
           title: Vezes Media Brasil
           description: '`valor` ÷ `media_brasil`, com 2 casas: quantas vezes a média do Brasil.'
+        posicao:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Posicao
+          description: Posição pelo `valor`, do maior para o menor, no mesmo período e categoria; não muda com `limite`.
+            Valores iguais têm a mesma posição (1, 1, 3) e saem em ordem de código. Com `base=ri` e agrupado por
+            `municipio`, é a posição na RI, mesmo com filtro de município; senão, entre as linhas da consulta. Só
+            existe ao agrupar por `municipio`, `substancia` ou `titular`.
+          examples:
+          - 1
+        conferencia:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Conferencia
+          description: A pior marca de conferência entre as observações somadas (RN-VPU-07); nula se não trazem
+            marca. Nas autuações, `sem referência`.
       type: object
       required:
       - indicador

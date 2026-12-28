@@ -140,7 +140,7 @@
     "unidade": "BRL nominal",
     "frequencia": "anual",
     "metodo": "Uma observação por autuação do arquivo da ANM nos 12 municípios, com o valor ao centavo, o processo de cobrança, o titular e a substância sem o prefixo MINÉRIO DE. O município vem do nome, porque o arquivo não traz código IBGE.",
-    "limitacoes": "Autuação é cobrança, não receita: não é valor pago nem devido e nunca se soma à CFEM arrecadada nem à recebida (RN-CFE-17). A ANM pode alterar o valor ou cancelar a autuação, e a série pode diminuir (RN-CFE-15). Sem conferência externa. O arquivo não traz a situação do processo. A soma das autuações pode diferir da série anual em centavos, pelo arredondamento.",
+    "limitacoes": "Autuação é cobrança, não receita: não é valor pago nem devido e nunca se soma à CFEM arrecadada nem à recebida (RN-CFE-17). A ANM pode alterar o valor ou cancelar a autuação, e a série pode diminuir (RN-CFE-15). Sem conferência externa. O arquivo não traz a situação do processo. A soma das autuações pode diferir da série anual em centavos, pelo arredondamento. Ano ou município sem autuação no arquivo fica ausente.",
     "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
     "estrategia": "recalculado",
     "municipios_comparacao": []
