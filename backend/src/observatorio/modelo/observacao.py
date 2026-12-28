@@ -35,14 +35,17 @@ class Observacao(BaseModel):
     )
     indicador: str = Field(description="Identificador do indicador no manifesto (RN-MOD-25).")
     municipio_id: str | None = Field(
-        description="Código IBGE de 7 dígitos; nulo nos níveis RI, global e grupo (RN-TER, RN-MOD-19)."
+        description="Código IBGE de 7 dígitos; nulo nos níveis RI, global, grupo, estado e país (RN-TER, RN-MOD-19)."
     )
-    municipio_nome: str | None = Field(description="Nome do município; nulo nos níveis RI, global e grupo.")
-    nivel_territorial: Literal["município", "RI", "global", "grupo"] = Field(
+    municipio_nome: str | None = Field(
+        description="Nome do município; nulo nos níveis RI, global, grupo, estado e país."
+    )
+    nivel_territorial: Literal["município", "RI", "global", "grupo", "estado", "pais"] = Field(
         description=(
             "Município, a Região de Integração, `global` (série internacional sem recorte territorial, como o "
-            "preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19) ou `grupo` (média de um grupo "
-            "de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026)."
+            "preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19), `grupo` (média de um grupo "
+            "de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026) ou `estado` e "
+            "`pais` (o território do campo `territorio_id`; exceções de 15/12/2026 e de 19/12/2026)."
         )
     )
     ano: int = Field(description="Ano de referência do valor.")
@@ -74,7 +77,11 @@ class Observacao(BaseModel):
         description=(
             "Código da categoria dentro do indicador, quando houver (RN-MOD-03, exceção de 25/11/2026): na "
             "despesa por função, `12` (função), `12.361` (subfunção), `12.demais` (Demais Subfunções) ou "
-            "`total`. Nulo nos indicadores sem categoria."
+            "`total`; na CFEM recebida, `produtor` ou `afetado`, que nunca se somam (RN-CFE-10, exceção de "
+            "20/12/2026); na estimativa pela lei, o destino (`municipio`, `estado`, `afetados`, `uniao`) ou a "
+            "parcela da União (`uniao.anm`, `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`; RN-CFE-26); em "
+            "`atividade_principal_vab`, a atividade econômica, com a posição (1 a 3) em `valor` (RN-FNT-02). "
+            "Nulo nos indicadores sem categoria."
         ),
         examples=["12.361"],
     )
@@ -98,14 +105,20 @@ class Observacao(BaseModel):
         description=(
             "Conferência com uma segunda declaração, quando ela só informa (RN-CFE-24, decisão de 05/12/2026): na "
             "CFEM declarada pelo município, `conferido` (MSC igual à DCA na tolerância), `divergente` ou "
-            "`sem referência`; nas médias, quantos membros não conferiam. Nulo nos indicadores em que a "
-            "conferência é trava de publicação (RN-VPU-07)."
+            "`sem referência`; na despesa por função, desde 26/12/2026, os mesmos três, contra o RREO ou a MSC, ao "
+            "centavo (RN-FNT-04); nas receitas e nos impostos da DCA, em até R$ 1 ou 0,5% (RN-ENT-12, RN-IND-14); nas médias, quantos membros não conferiam; na CFEM recebida, `sem referência` na "
+            "categoria `afetado`, publicada sem referência externa (RN-VPU-07, 20/12/2026); na estimativa pela "
+            "lei, a base do total do Pará contra a tabela da ANM por estado, em 1% (RN-CFE-26). Nulo nos indicadores "
+            "e categorias em que a conferência é trava de publicação (RN-VPU-07)."
         ),
         examples=["conferido"],
     )
     municipios_na_media: int | None = Field(
         default=None,
-        description="Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026).",
+        description=(
+            "Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026) e nas médias da RI, "
+            "do Pará e do Brasil (RN-CFE-27)."
+        ),
         examples=[12],
     )
     aviso: str | None = Field(
@@ -113,7 +126,9 @@ class Observacao(BaseModel):
         description=(
             "Aviso de leitura do valor: média com menos de 5 municípios, pouco representativa (RN-CFE-24, "
             "30/11/2026), o motivo de uma média ausente ou, no ano em que o código da conta muda, a mudança na "
-            "classificação contábil do Tesouro (RN-ENT-12)."
+            "classificação contábil do Tesouro (RN-ENT-12). Na CFEM recebida, o mês do lançamento em 2022 e 2023 "
+            "e o total anual incompleto de 2025 (RN-CFE-08). Na estimativa pela lei, a ressalva sobre o "
+            "destino da parcela dos afetados (RN-CFE-25, exceção 2) e a parcela arredondada a zero (RN-CFE-26)."
         ),
     )
     mes_referencia: int | None = Field(
@@ -134,6 +149,66 @@ class Observacao(BaseModel):
         examples=["1.7.2.1.50.0.0"],
     )
 
+    territorio_id: str | None = Field(
+        default=None,
+        description=(
+            "Código IBGE do território nos níveis `estado` e `pais` (RN-MOD-03, exceção de 15/12/2026): `15` "
+            "para o Pará, `1` para o Brasil. Nulo nos outros níveis."
+        ),
+        examples=["15"],
+    )
+    territorio_nome: str | None = Field(
+        default=None,
+        description="Nome do território nos níveis `estado` e `pais`, por exemplo `Pará`. Nulo nos outros níveis.",
+        examples=["Pará"],
+    )
+    substancia: str | None = Field(
+        default=None,
+        description=(
+            "Substância agrupada, sem o prefixo `MINÉRIO DE` (RN-CFE-28), na CFEM arrecadada detalhada (RN-MOD-03, "
+            "exceção de 23/12/2026) e nas autuações (25/12/2026). Nulo nos outros indicadores."
+        ),
+        examples=["FERRO"],
+    )
+    titular_id: str | None = Field(
+        default=None,
+        description=(
+            "CNPJ do titular (14 dígitos), CPF já mascarado pela ANM ou `não informado`, na CFEM arrecadada "
+            "detalhada e nas autuações. Nulo nos outros indicadores."
+        ),
+        examples=["33592510000154"],
+    )
+    titular_nome: str | None = Field(
+        default=None,
+        description=(
+            "Titular para exibição: o nome, quando o CNPJ aparece nas autuações da ANM, com o CNPJ formatado; só o "
+            "CNPJ; ou `Pessoa física` com o CPF mascarado. Nas autuações, o nome e o CPF/CNPJ como a ANM os publica."
+        ),
+    )
+
+    processo_cobranca: str | None = Field(
+        default=None,
+        description=(
+            "Processo de cobrança da autuação, `NNNNNN/AAAA`; o ano dele é o `ano` da observação (RN-CFE-14, "
+            "exceção de 25/12/2026). Só em `cfem_autuacao`, como os quatro campos seguintes (RN-MOD-03)."
+        ),
+        examples=["950245/2016"],
+    )
+    numero_auto: str | None = Field(
+        default=None, description="Número do auto, quando o arquivo da ANM o traz. Só em `cfem_autuacao`."
+    )
+    processo_minerario: str | None = Field(
+        default=None, description="Processo minerário fiscalizado, `NNNNNN/AAAA`. Só em `cfem_autuacao`."
+    )
+    ano_publicacao: int | None = Field(
+        default=None,
+        description="Ano da publicação da autuação no Diário Oficial, quando informado. Só em `cfem_autuacao`.",
+    )
+    mes_publicacao: int | None = Field(
+        default=None,
+        description="Mês da publicação no Diário Oficial, quando informado. Só em `cfem_autuacao`.",
+    )
+
     @model_validator(mode="after")
     def conferir_valor(self) -> "Observacao":
         if self.unidade.startswith("BRL") and self.valor is not None:
@@ -150,14 +225,32 @@ class Observacao(BaseModel):
             raise ValueError("Mês inválido")
         if self.mes_referencia is not None and not 1 <= self.mes_referencia <= 12:
             raise ValueError("Mês de referência inválido")
-        if self.municipios_na_media is not None and self.nivel_territorial != "grupo":
-            raise ValueError("Número de municípios só vale para média de grupo")
+        if self.municipios_na_media is not None and self.nivel_territorial not in {
+            "grupo",
+            "RI",
+            "estado",
+            "pais",
+        }:
+            raise ValueError("Número de municípios só vale para média de grupo, da RI, do estado ou do país")
         if self.nivel_territorial == "global" and (self.municipio_id or self.municipio_nome):
             raise ValueError("Série global não leva município (RN-MOD-19)")
         if (self.nivel_territorial == "grupo") != (self.grupo is not None):
             raise ValueError("O nível grupo e o campo grupo vêm juntos (RN-MOD-03)")
         if self.nivel_territorial == "grupo" and (self.municipio_id or self.municipio_nome):
             raise ValueError("Média de grupo não leva município (RN-MOD-03)")
+        if (self.nivel_territorial in {"estado", "pais"}) != (self.territorio_id is not None):
+            raise ValueError("Os níveis estado e país e o campo territorio_id vêm juntos (RN-MOD-03)")
+        if (self.territorio_id is None) != (self.territorio_nome is None):
+            raise ValueError("Território e nome do território vêm juntos")
+        if self.nivel_territorial in {"estado", "pais"} and (self.municipio_id or self.municipio_nome):
+            raise ValueError("Estado e país não levam município (RN-MOD-03)")
         if (self.categoria is None) != (self.categoria_nome is None):
             raise ValueError("Categoria e nome da categoria vêm juntos")
+        if len({self.substancia is None, self.titular_id is None, self.titular_nome is None}) != 1:
+            raise ValueError("Substância, titular e nome do titular vêm juntos (RN-MOD-03)")
+        if self.processo_cobranca is None and any(
+            v is not None
+            for v in (self.numero_auto, self.processo_minerario, self.ano_publicacao, self.mes_publicacao)
+        ):
+            raise ValueError("Os campos da autuação exigem o processo de cobrança (RN-CFE-13)")
         return self

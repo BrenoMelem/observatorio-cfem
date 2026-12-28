@@ -5,6 +5,9 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+RENOMEADOS = {"pib_municipal": "pib"}
+"""Nome antigo → atual de um indicador (RN-FNT-02, decisão de 15/12/2026): um parcial anterior à troca é lido com o atual."""
+
 
 class ArquivoIndicador(BaseModel):
     model_config = ConfigDict(extra="forbid")

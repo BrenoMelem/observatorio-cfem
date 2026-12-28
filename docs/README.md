@@ -16,13 +16,20 @@ A documentação, em especial as regras de negócio, é a parte central do repos
 | Saber o que uma execução encontrou em certa data | [registros/](registros/) |
 | Conferir uma decisão técnica ou ver as que faltam | [adr/README.md](adr/README.md) |
 | Ler a análise da Fase 0 (rotas existentes, dimensões do site, propostas para a camada publicada e o assistente) | [adr/analise-fase-0-camada-publicada-e-assistente.md](adr/analise-fase-0-camada-publicada-e-assistente.md) |
+| Saber, tela por tela, o que o front-end consome da API e o que ainda falta | [guias/consumo-da-api-pelo-frontend.md](guias/consumo-da-api-pelo-frontend.md) |
+| Consultar somas, participação e ranking da CFEM na RI | [guias/agregacoes-cfem.md](guias/agregacoes-cfem.md) |
 | Rodar o pipeline da CFEM da coleta à API, com o Swagger | [guias/pipeline-cfem.md](guias/pipeline-cfem.md) |
+| Rodar o pipeline da CFEM recebida (distribuição da ANM) | [guias/pipeline-cfem-recebida.md](guias/pipeline-cfem-recebida.md) |
+| Rodar o pipeline das autuações da CFEM | [guias/pipeline-cfem-autuacoes.md](guias/pipeline-cfem-autuacoes.md) |
 | Rodar o pipeline da despesa por função do SICONFI | [guias/pipeline-siconfi.md](guias/pipeline-siconfi.md) |
 | Rodar o pipeline dos preços de ferro e cobre (Pink Sheet) | [guias/pipeline-pinksheet.md](guias/pipeline-pinksheet.md) |
 | Rodar o pipeline do PIB municipal (IBGE SIDRA) | [guias/pipeline-pib.md](guias/pipeline-pib.md) |
+| Rodar o pipeline da população do IBGE e dos valores por habitante | [guias/pipeline-populacao.md](guias/pipeline-populacao.md) |
 | Ver o contrato da API do produto (para o front) | [api/openapi-producao.yaml](api/openapi-producao.yaml) |
 | Rodar o front-end e ver o que falta nele | [../frontend/README.md](../frontend/README.md) e [adr/pendencias-implementacao-adr-019.md](adr/pendencias-implementacao-adr-019.md) |
 | Ver o plano para a lentidão da API e o diagnóstico de 09/12/2026 | [adr/plano-desempenho-api.md](adr/plano-desempenho-api.md) e [registros/desempenho-api-2026-12-09.md](registros/desempenho-api-2026-12-09.md) |
+| Ver os limites de tamanho e latência da API e as medições de 26/12/2026 | [registros/contrato-api-2026-12-26.md](registros/contrato-api-2026-12-26.md) |
+| Ver o plano das páginas de análise da arrecadação e da distribuição da CFEM (decisões em aberto) | [adr/plano-paginas-cfem.md](adr/plano-paginas-cfem.md) |
 | Ver as rotas do protótipo do laboratório | [api/openapi.yaml](api/openapi.yaml) |
 
 ## Pastas

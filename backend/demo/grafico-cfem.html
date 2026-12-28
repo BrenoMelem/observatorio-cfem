@@ -34,7 +34,7 @@ function base(){const url=new URL(el('api').value);if(!['http:','https:'].includ
 function periodo(o){return o.mes?String(o.mes).padStart(2,'0')+'/'+o.ano:String(o.ano);}
 async function consultar(event){if(event)event.preventDefault();el('carregar').disabled=true;el('estado').textContent='Consultando o pacote publicado…';
  try {if(Number(el('inicio').value)>Number(el('fim').value))throw Error('O ano inicial deve ser menor ou igual ao final.');
- const params=new URLSearchParams({ano_inicio:el('inicio').value,ano_fim:el('fim').value,periodicidade:el('periodicidade').value});
+ const params=new URLSearchParams({indicador:'cfem_arrecadada',ano_inicio:el('inicio').value,ano_fim:el('fim').value,periodicidade:el('periodicidade').value});
  const r=await fetch(base()+'/api/v1/dimensoes/economica?'+params,{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Consulta indisponível (HTTP '+r.status+'). Confira o pacote e a API.');
  const p=await r.json(), dados=p.dados.filter(o=>o.indicador==='cfem_arrecadada'&&['validado','provisório'].includes(o.estado_validacao)&&nomes[o.municipio_id]);
  el('csv').href=base()+'/api/v1/dimensoes/economica.csv?'+params;

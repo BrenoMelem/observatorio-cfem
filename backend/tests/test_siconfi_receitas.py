@@ -1,7 +1,7 @@
 """Receita corrente, cota-parte do ICMS e investimento pela DCA (RN-ENT-12, decisões de 15/11, 20/11 e 05/12/2026).
 
 Usa o recorte real de Piçarra 2024 (`fixtures/siconfi/README.md`): a DCA, Anexos I-C e I-D, o RREO do 6º
-bimestre, Anexos 1 e 3, e a MSC de dezembro, que em 05/12/2026 coincidiram ao centavo nos quatro indicadores.
+bimestre, Anexos 1 e 3, e a MSC de dezembro, que em 05/12/2026 coincidiram ao centavo nos quatro indicadores. Os impostos (RN-IND-14) usam também `dca-ic-periodos.json`.
 """
 
 import json
@@ -23,11 +23,19 @@ ESPERADOS = {
     receitas.INDICADOR_LIQUIDA: (Decimal("101020724.69"), "1.0.0.0.00.0.0", "RREO Anexo 1"),
     receitas.INDICADOR_ICMS: (Decimal("15657160.27"), "1.7.2.1.50.0.0", "RREO Anexo 3"),
     receitas.INDICADOR_INVESTIMENTO: (Decimal("19713458.43"), "4.4.00.00.00.00", "RREO Anexo 1"),
+    receitas.INDICADOR_IMPOSTOS: (Decimal("3207814.07"), "1.1.1.0.00.0.0", "RREO Anexo 1"),
+    receitas.INDICADOR_IPTU: (Decimal("93696.16"), "1.1.1.2.50.0.0", "RREO Anexo 3"),
+    receitas.INDICADOR_ISSQN: (Decimal("1356921.71"), "1.1.1.4.51.1.0", "RREO Anexo 3"),
+    receitas.INDICADOR_FPM: (Decimal("19095798.58"), "1.7.1.1.51.0.0", "RREO Anexo 3"),
 }
 
 
 def _publicadas(resultado_observacoes: tuple[Any, ...]) -> dict[str, Any]:
-    return {o.indicador: o for o in resultado_observacoes if o.indicador in receitas.INDICADORES}
+    return {
+        o.indicador: o
+        for o in resultado_observacoes
+        if o.indicador in receitas.INDICADORES and o.municipio_id
+    }
 
 
 def test_colunas_esperadas_das_amostras_novas() -> None:
@@ -42,7 +50,7 @@ def test_colunas_esperadas_das_amostras_novas() -> None:
 
 
 def test_amostra_real_conferida_com_o_rreo(tmp_path: Path) -> None:
-    """RN-ENT-12 (05/12/2026): os quatro valores de Piçarra 2024 saem com o código do ano e conferidos."""
+    """RN-ENT-12 (05/12/2026): os valores de Piçarra 2024 saem com o código do ano e conferidos."""
     lote = coletar(tmp_path)
     resultado = validacao.validar(lote)
     assert resultado.aprovado

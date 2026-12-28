@@ -11,7 +11,8 @@ from pathlib import Path
 import polars as pl
 
 from observatorio.modelo.lote import Resultado
-from observatorio.modelo.pacote import ArquivoIndicador, DescricaoPacote, calcular_versao
+from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.pacote import RENOMEADOS, ArquivoIndicador, DescricaoPacote, calcular_versao
 
 
 def publicar(
@@ -23,6 +24,8 @@ def publicar(
     qualidade: str = "qualidade-cfem.json",
     retificados: frozenset[tuple[str, int]] = frozenset(),
     indicadores_da_fonte: frozenset[str] = frozenset(),
+    podem_encolher: frozenset[str] = frozenset(),
+    categoria_revisavel: frozenset[str] = frozenset(),
 ) -> str:
     """RN-VPU-03: monta tudo antes de trocar pacote.json; falha conserva a versão anterior.
 
@@ -30,7 +33,10 @@ def publicar(
     mantidos. `indicadores_da_fonte` são os que a fonte substitui por inteiro: um deles sem observação no
     resultado conta como série vazia. `retificados` são os pares (município, ano) cuja entrega mudou na
     fonte (RN-TMP-04): neles uma linha já publicada pode sair; fora deles, a série homologada não pode
-    encolher (RN-VPU-02).
+    encolher (RN-VPU-02). `podem_encolher` são os indicadores isentos dessa checagem: as autuações, que saem do
+    arquivo quando a ANM as cancela (RN-CFE-15). `categoria_revisavel` são aqueles em que a fonte pode trocar a
+    categoria de um ponto numa edição nova (as atividades de maior valor adicionado, RN-FNT-02): neles o município e
+    ano não pode sumir, mas a categoria pode mudar.
     """
     if not resultado.aprovado or not resultado.observacoes or resultado.erros:
         raise ValueError("Lote reprovado ou vazio: publicação preservada")
@@ -42,29 +48,69 @@ def publicar(
             raise ValueError(
                 f"{indicador}: observações provisórias fora do último ano (ano aberto, RN-CFE-06)"
             )
-    if not re.fullmatch(r"qualidade-[a-z]+\.json", qualidade):
+    if not re.fullmatch(r"qualidade-[a-z]+(?:-[a-z]+)*\.json", qualidade):
         raise ValueError("Nome do relatório de qualidade inválido")
     pasta.mkdir(parents=True, exist_ok=True)
     trava = pasta / ".publicando"
     trava.open("x").close()
     try:
         substituidos = indicadores_da_fonte | {o.indicador for o in resultado.observacoes}
-        return _montar(resultado, pasta, manifesto, consumo, qualidade, retificados, substituidos)
+        return _montar(
+            resultado,
+            pasta,
+            manifesto,
+            consumo,
+            qualidade,
+            retificados,
+            substituidos,
+            podem_encolher,
+            categoria_revisavel,
+        )
     finally:
         trava.unlink(missing_ok=True)
 
 
-def _chaves(tabela: pl.DataFrame) -> set[tuple[object, ...]]:
-    """Chave de cada linha municipal publicada: município, grupo, ano, mês e categoria.
+def atualizar_nomes(arquivos: dict[str, bytes], indicadores: dict[str, ArquivoIndicador]) -> None:
+    """RN-FNT-02 (15/12/2026): passa ao nome atual os indicadores de um pacote parcial anterior à troca de nome.
 
-    As colunas de categoria e de grupo são nulas nos pacotes anteriores a elas. As médias de grupo (RN-CFE-24,
-    nível `grupo`) ficam fora: são recalculadas a cada coleta e mudam quando muda quem entra no grupo.
+    Assim os dois nomes nunca convivem, a série antiga continua protegida contra encolher (RN-VPU-02) e a montagem
+    segue servindo o dado enquanto a fonte não publica um parcial novo. Altera os dois dicionários recebidos.
     """
-    for coluna in ("categoria", "grupo"):
+    for antigo, atual in RENOMEADOS.items():
+        item = indicadores.pop(antigo, None)
+        if item is None:
+            continue
+        if atual in indicadores:
+            raise ValueError(f"Pacote com {antigo} e {atual}, o mesmo indicador com dois nomes")
+        tabela = pl.read_parquet(io.BytesIO(arquivos.pop(item.arquivo)))
+        buffer = io.BytesIO()
+        tabela.with_columns(pl.lit(atual).alias("indicador")).write_parquet(buffer, compression="zstd")
+        arquivo = f"{atual}.parquet"
+        arquivos[arquivo] = buffer.getvalue()
+        resumo = hashlib.sha256(arquivos[arquivo]).hexdigest()
+        indicadores[atual] = item.model_copy(update={"arquivo": arquivo, "sha256": resumo})
+        controle = json.loads(arquivos["consumo_assistente.json"])
+        if isinstance(controle, dict) and antigo in controle:
+            controle[atual] = controle.pop(antigo)
+            arquivos["consumo_assistente.json"] = json.dumps(controle, ensure_ascii=False).encode()
+
+
+def _chaves(tabela: pl.DataFrame) -> set[tuple[object, ...]]:
+    """Chave de cada linha publicada: município, grupo, território, ano, mês e categoria.
+
+    As colunas de categoria, de grupo e de território são nulas nos pacotes anteriores a elas. O território
+    separa o Pará do Brasil nos níveis `estado` e `pais` (RN-MOD-03), como na leitura da API. As médias de
+    grupo (RN-CFE-24, nível `grupo`) ficam fora: são recalculadas a cada coleta e mudam quando muda quem entra
+    no grupo.
+
+    A substância e o titular da arrecadação detalhada também ficam fora: a ANM pode corrigir o CNPJ ou a substância
+    de um registro antigo sem mudar o total, e isso não é a série encolher. O município e mês não pode sumir.
+    """
+    for coluna in ("categoria", "grupo", "territorio_id"):
         if coluna not in tabela.columns:
             tabela = tabela.with_columns(pl.lit(None, dtype=pl.String).alias(coluna))
     tabela = tabela.filter(pl.col("nivel_territorial") != "grupo")
-    return set(tabela.select("municipio_id", "grupo", "ano", "mes", "categoria").iter_rows())
+    return set(tabela.select("municipio_id", "grupo", "territorio_id", "ano", "mes", "categoria").iter_rows())
 
 
 def _chaves_medias(tabela: pl.DataFrame) -> set[tuple[object, ...]]:
@@ -111,6 +157,8 @@ def _montar(
     qualidade: str,
     retificados: frozenset[tuple[str, int]],
     substituidos: frozenset[str],
+    podem_encolher: frozenset[str],
+    categoria_revisavel: frozenset[str],
 ) -> str:
     arquivos: dict[str, bytes] = {}
     indicadores: dict[str, ArquivoIndicador] = {}
@@ -124,6 +172,7 @@ def _montar(
             if hashlib.sha256(conteudo).hexdigest() != resumo:
                 raise ValueError("Pacote anterior corrompido; publicação interrompida")
             arquivos[nome] = conteudo
+        atualizar_nomes(arquivos, indicadores)
         # Não remover uma chave homologada já publicada ao restringir a referência (RN-VPU-02).
         for indicador in sorted(substituidos):
             if f"{indicador}.parquet" not in arquivos:
@@ -150,12 +199,16 @@ def _montar(
             # Um mês provisório pode sair se a fonte o revisar; só o que já foi validado não pode sumir,
             # salvo no município e ano cuja entrega foi retificada (RN-TMP-04).
             novas = {
-                (o.municipio_id, o.grupo, o.ano, o.mes, o.categoria)
+                (o.municipio_id, o.grupo, o.territorio_id, o.ano, o.mes, o.categoria)
                 for o in resultado.observacoes
                 if o.indicador == indicador
             }
-            sumidas = {c for c in _chaves(antigas) if c not in novas and (c[0], c[2]) not in retificados}
-            if sumidas:
+            publicadas = _chaves(antigas)
+            if indicador in categoria_revisavel:  # a categoria é o último campo da chave
+                novas_sem_categoria = {c[:-1] for c in novas}
+                publicadas = {c for c in publicadas if c[:-1] not in novas_sem_categoria}
+            sumidas = {c for c in publicadas if c not in novas and (c[0], c[3]) not in retificados}
+            if sumidas and indicador not in podem_encolher:
                 raise ValueError(
                     f"Série homologada de {indicador} encolheu; publicação preservada (RN-VPU-02)"
                 )
@@ -179,6 +232,8 @@ def _montar(
                     )
     elif (pasta / "populacao.json").exists():
         arquivos["populacao.json"] = (pasta / "populacao.json").read_bytes()
+    if "populacao_estimada" in substituidos:
+        arquivos.pop("populacao.json", None)  # o formato da Fase 1 dá lugar ao parquet (RN-FNT-01)
     arquivos["indicadores.json"] = manifesto.read_bytes()
     definicoes = json.loads(arquivos["indicadores.json"])
     publicados = sorted({o.indicador for o in resultado.observacoes})
@@ -207,22 +262,9 @@ def _montar(
     ):
         raise ValueError("Controle de consumo do assistente inválido")
     for indicador in publicados:
-        linhas = [o.model_dump() for o in resultado.observacoes if o.indicador == indicador]
-        esquema = {nome: pl.String for nome in linhas[0]}
-        tabela = pl.DataFrame(
-            linhas,
-            schema_overrides={
-                **esquema,
-                "ano": pl.Int64,
-                "mes": pl.Int64,
-                "valor": pl.Decimal(38, 2),
-                "municipios_na_media": pl.Int64,
-                "mes_referencia": pl.Int64,
-            },
+        arquivos[f"{indicador}.parquet"] = escrever_parquet(
+            [o for o in resultado.observacoes if o.indicador == indicador]
         )
-        buffer = io.BytesIO()
-        tabela.write_parquet(buffer, compression="zstd")
-        arquivos[f"{indicador}.parquet"] = buffer.getvalue()
     relatorio = dict(resultado.relatorio)
     if alertas_grupos:
         relatorio["alertas_grupos"] = alertas_grupos
@@ -237,6 +279,28 @@ def _montar(
             atualizado_em=max(o.atualizado_em or "" for o in linhas_indicador),
         )
     return gravar_versao(pasta, arquivos, hashes, indicadores)
+
+
+def escrever_parquet(observacoes: list[Observacao]) -> bytes:
+    """ADR-014: as observações de um indicador no parquet do pacote, com valor em `Decimal(38, 2)` (RN-CFE-11)."""
+    linhas = [o.model_dump() for o in observacoes]
+    esquema = {nome: pl.String for nome in linhas[0]}
+    tabela = pl.DataFrame(
+        linhas,
+        schema_overrides={
+            **esquema,
+            "ano": pl.Int64,
+            "mes": pl.Int64,
+            "valor": pl.Decimal(38, 2),
+            "municipios_na_media": pl.Int64,
+            "mes_referencia": pl.Int64,
+            "ano_publicacao": pl.Int64,
+            "mes_publicacao": pl.Int64,
+        },
+    )
+    buffer = io.BytesIO()
+    tabela.write_parquet(buffer, compression="zstd")
+    return buffer.getvalue()
 
 
 def gravar_versao(

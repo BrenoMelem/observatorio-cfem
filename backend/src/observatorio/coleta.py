@@ -2,14 +2,16 @@
 
 Uso: python -m observatorio.coleta cfem --arquivo CSV --referencias referencias.json
 O arquivo pode ser o `.csv.gz` de uma Release `anm-*`; nesse caso, `--origem` registra a URL dele.
-Sem referência independente, gera relatório de reprovação e preserva publicação.
+Sem referência independente, gera relatório de reprovação e preserva publicação. Com o lote aprovado, publica
+também a estimativa pela lei (`cfem_estimada` e `cfem_estimada_regra_atual`, RN-CFE-25 e RN-CFE-26), derivada da
+arrecadação aprovada, no mesmo pacote parcial.
 
 Uso: python -m observatorio.coleta siconfi [--somente-se-mudou] [--distribuicao-anm distribuicao.csv.gz]
          [--cache-brasil pasta-do-ciclo]
      python -m observatorio.coleta siconfi-brasil --cache-brasil pasta-do-ciclo [--prazo segundos]
-Baixa a despesa por função da DCA e as referências (RREO, MSC) da API do SICONFI e publica só o que
-coincide (RN-FNT-04), e a CFEM declarada pelo município (receita e despesa com e sem fonte CFEM, RN-CFE-24)
-conferida com a DCA. Com `--somente-se-mudou`, para antes da coleta se o extrato de entregas for igual
+Baixa a despesa por função da DCA e as referências (RREO, MSC) da API do SICONFI e publica tudo o que a DCA
+traz, com a marca da conferência (RN-FNT-04), as receitas e os impostos próprios (RN-ENT-12, RN-IND-14) e a CFEM
+declarada pelo município (receita e despesa com e sem fonte CFEM, RN-CFE-24), conferida com a DCA. Com `--somente-se-mudou`, para antes da coleta se o extrato de entregas for igual
 ao do relatório publicado (RN-TMP-02, exceção de 25/11/2026).
 
 Uso: python -m observatorio.coleta pinksheet [--somente-se-mudou]
@@ -18,9 +20,25 @@ e publica o que passa (RN-FNT-05). Com `--somente-se-mudou`, termina sem publica
 mesmo SHA-256 do relatório publicado (RN-TMP-02).
 
 Uso: python -m observatorio.coleta pib [--somente-se-mudou]
-Baixa o PIB, os impostos e o VAB dos 12 municípios do SIDRA (agregado 5938) e o PIB per capita oficial da base
-2010–2023. Confere as identidades contábeis do SIDRA (RN-FNT-02; exceção de RN-VPU-07 de 27/11/2026). Com
-`--somente-se-mudou`, só publica se as datas de modificação do SIDRA ou os hashes dos brutos mudaram (RN-TMP-02).
+Baixa o PIB, os impostos e o VAB dos 12 municípios e o PIB do Pará e do Brasil do SIDRA (agregado 5938), e o PIB per
+capita oficial e as três atividades de maior valor adicionado da base 2010–2023; calcula a participação da RI no PIB
+(RN-IND-09). Confere as identidades contábeis do SIDRA (RN-FNT-02; exceção de RN-VPU-07 de 27/11/2026). Com
+`--somente-se-mudou`, só publica se as datas de modificação do SIDRA, os hashes dos brutos ou a versão do tratamento
+mudaram (RN-TMP-02).
+
+Uso: python -m observatorio.coleta populacao [--referencias REF.json] [--somente-se-mudou]
+Baixa a população estimada (SIDRA 6579) e os denominadores de 2022 e 2023 (Censo 2022 e relação enviada ao TCU) e
+publica só os anos iguais à tabela oficial do IBGE (RN-FNT-01, RN-VPU-07), capturada por
+`observatorio.referencias_populacao`.
+
+Uso: python -m observatorio.coleta cfem-autuacoes --arquivo autuacao.csv.gz [--origem URL] [--somente-se-mudou]
+Lê as autuações da CFEM (RN-CFE-13), sem referência externa, e publica os eventos, a série anual e as médias.
+
+Uso: python -m observatorio.coleta cfem-recebida --arquivo distribuicao.csv.gz --referencias REF.json
+         --referencias-nacionais REF.json --evidencias PASTA [--origem URL] [--somente-se-mudou]
+Lê o arquivo de distribuição da ANM (da Release `anm-*`) e publica a CFEM recebida (`cfem_recebida`, RN-CFE-10):
+a categoria `produtor` só onde confere ao centavo com a página da ANM, e a `afetado` sem referência (RN-VPU-07).
+Com `--somente-se-mudou`, termina sem publicar se o arquivo e as referências são os do pacote publicado.
 
 Uso: python -m observatorio.coleta montar --parcial PASTA [--parcial PASTA ...]
 Junta os pacotes parciais aprovados de cada fonte no pacote publicado (RN-VPU-03), sem coletar nada.
@@ -37,13 +55,28 @@ from pathlib import Path
 from uuid import uuid4
 
 from observatorio import config
-from observatorio.fontes import pib_ibge, pink_sheet, siconfi, siconfi_brasil, siconfi_cfem, siconfi_receitas
+from observatorio.fontes import (
+    anm_autuacao,
+    cfem_recebida,
+    pib_ibge,
+    pink_sheet,
+    populacao_ibge,
+    siconfi,
+    siconfi_brasil,
+    siconfi_cfem,
+    siconfi_receitas,
+)
 from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo
+from observatorio.fontes.referencia_anm import extrair_estado, ler_captura
 from observatorio.modelo.pacote import DescricaoPacote
+from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
 from observatorio.publicacao.montagem import montar
 from observatorio.publicacao.pacote import publicar
+from observatorio.validacao import cfem_autuacoes, cfem_detalhe, cfem_estimada, cfem_medias
+from observatorio.validacao import cfem_recebida as validacao_recebida
 from observatorio.validacao import pib_ibge as validacao_pib
 from observatorio.validacao import pink_sheet as validacao_pink_sheet
+from observatorio.validacao import populacao_ibge as validacao_populacao
 from observatorio.validacao import siconfi as validacao_siconfi
 from observatorio.validacao.cfem import Referencia, ReferenciaNacional, validar
 
@@ -53,6 +86,8 @@ INDICADORES_SICONFI = (
     | siconfi_cfem.INDICADORES
     | frozenset(siconfi_receitas.INDICADORES)
     | {siconfi_receitas.INDICADOR_PERCENTUAL_INVESTIMENTO}
+    | frozenset(validacao_siconfi.INDICADORES_ICMS)
+    | {validacao_siconfi.INDICADOR_PERCENTUAL_IMPOSTOS}
 )
 
 
@@ -69,12 +104,21 @@ def _hash_captura(pasta: Path, base: str) -> str | None:
 
 
 def conferir_evidencias(
-    referencias: list[Referencia], nacionais: list[ReferenciaNacional], pasta: Path
+    referencias: list[Referencia],
+    nacionais: list[ReferenciaNacional],
+    pasta: Path,
+    *,
+    distribuicao: bool = False,
 ) -> None:
-    """RN-VPU-07 e RN-CFE-12: confere a captura arquivada de cada referência antes de homologar."""
+    """RN-VPU-07 e RN-CFE-12: confere a captura arquivada de cada referência antes de homologar.
+
+    `distribuicao`: referências da CFEM recebida (decisão de 19/12/2026), em `anm-distribuicao-pa-AAAA` e numa
+    única captura nacional, `anm-distribuicao-brasil`, com todos os anos.
+    """
     esperados: dict[str, str] = {}
-    for base, sha256 in [(f"anm-pa-{r.ano}", r.sha256) for r in referencias] + [
-        (f"anm-brasil-{r.ano}", r.sha256) for r in nacionais
+    municipal = "anm-distribuicao-pa-{}" if distribuicao else "anm-pa-{}"
+    for base, sha256 in [(municipal.format(r.ano), r.sha256) for r in referencias] + [
+        ("anm-distribuicao-brasil" if distribuicao else f"anm-brasil-{r.ano}", r.sha256) for r in nacionais
     ]:
         if base in esperados and esperados[base] != sha256:
             raise ValueError(f"SHA-256 conflitante para {base}")
@@ -84,6 +128,46 @@ def conferir_evidencias(
             raise ValueError(f"Captura ausente ou SHA-256 divergente: {base}")
 
 
+def referencias_estaduais(
+    nacionais: list[ReferenciaNacional], pasta: Path, uf: str = "PA"
+) -> list[cfem_estimada.ReferenciaEstadual]:
+    """RN-CFE-26 (exceção de 20/12/2026), RN-VPU-07: a linha da UF na tabela da ANM por estado de cada ano.
+
+    Lê a mesma captura `anm-brasil-AAAA` de onde veio o total nacional (o SHA-256 dela já foi conferido por
+    `conferir_evidencias`), com a mesma data de consulta. Ano sem captura ou sem a linha da UF fica sem
+    referência: a conferência do Pará é informativa.
+    """
+    saida: list[cfem_estimada.ReferenciaEstadual] = []
+    for nacional in nacionais:
+        captura = pasta / f"anm-brasil-{nacional.ano}.html.gz"
+        if not captura.is_file():
+            continue
+        pagina = ler_captura(captura)
+        if pagina.sha256 != nacional.sha256:
+            raise ValueError(f"Captura com SHA-256 divergente: {captura.name}")
+        valor = extrair_estado(pagina.html, nacional.ano, uf)
+        if valor is None:
+            continue
+        saida.append(
+            cfem_estimada.ReferenciaEstadual(
+                uf=uf,
+                ano=nacional.ano,
+                valor=valor,
+                documento=f"ANM Extra: Arrecadação CFEM por Ano/Estado, linha {uf}, {nacional.ano}",
+                url=nacional.url,
+                consultado_em=nacional.consultado_em,
+                sha256=nacional.sha256,
+            )
+        )
+    return saida
+
+
+INDICADORES_CFEM = frozenset(
+    {"cfem_arrecadada", cfem_detalhe.INDICADOR, *cfem_estimada.INDICADORES, *cfem_medias.INDICADORES}
+)
+"""Os indicadores do pacote parcial da CFEM: a arrecadação e a estimativa pela lei derivada dela (RN-CFE-26)."""
+
+
 def executar(
     arquivo: Path | None,
     referencias: Path | None,
@@ -91,8 +175,13 @@ def executar(
     referencias_nacionais: Path | None = None,
     evidencias: Path | None = None,
     origem: str | None = None,
+    autuacao: Path | None = None,
 ) -> dict[str, object]:
-    """RN-VPU-06: relatório e pendência local em toda execução, inclusive falha de layout."""
+    """RN-VPU-06: relatório e pendência local em toda execução, inclusive falha de layout.
+
+    `autuacao`: o arquivo de autuações da ANM, só para o nome dos titulares da arrecadação detalhada (D4 de
+    23/12/2026); omitido, os titulares saem só com o CNPJ.
+    """
     configuracao = config.carregar()
     qualidade = configuracao.dados_dir / "qualidade"
     qualidade.mkdir(parents=True, exist_ok=True)
@@ -135,9 +224,22 @@ def executar(
             if caminho.exists():
                 anterior = json.loads(caminho.read_bytes())
         resultado = validar(lote, refs, anterior, refs_nacionais)
+        # RN-CFE-26: a estimativa pela lei sai da arrecadação aprovada, no mesmo pacote parcial.
+        estaduais = referencias_estaduais(refs_nacionais, evidencias) if evidencias is not None else []
+        resultado = cfem_estimada.acrescentar(resultado, lote, refs_nacionais, estaduais)
+        resultado = cfem_medias.acrescentar(resultado, lote, refs_nacionais, estaduais)
+        nomes = {} if autuacao is None else anm_autuacao.nomes_por_cnpj(autuacao)
+        resultado = cfem_detalhe.acrescentar(resultado, lote, nomes)
+        relatorio["sha256_autuacao"] = None if autuacao is None else _sha256_csv(autuacao)
         relatorio.update(resultado.relatorio)
         if resultado.aprovado:
-            versao = publicar(resultado, configuracao.publicado_dir, configuracao.manifesto, consumo)
+            versao = publicar(
+                replace(resultado, relatorio={**relatorio, **resultado.relatorio}),
+                configuracao.publicado_dir,
+                configuracao.manifesto,
+                consumo,
+                indicadores_da_fonte=INDICADORES_CFEM,
+            )
             relatorio["versao_pacote"] = versao
         else:
             relatorio["pendencia"] = "Revisar erros; publicação anterior preservada (RN-VPU-03)"
@@ -167,8 +269,218 @@ def executar(
         "relatorio": str(caminho_relatorio),
         "linhas": relatorio.get("linhas_lidas"),
         "duplicatas": relatorio.get("duplicatas"),
+        "cfem_estimada": _resumo_estimada(relatorio.get("cfem_estimada")),
+        "cfem_detalhada": _resumo_detalhada(relatorio.get("cfem_detalhada")),
+        "cfem_medias": _resumo_medias(relatorio.get("cfem_medias")),
         "versao_pacote": relatorio.get("versao_pacote"),
     }
+
+
+def _resumo_medias(medias: object) -> dict[str, object] | None:
+    """Contagens das médias do Pará e do Brasil para a saída da linha de comando (RN-CFE-27)."""
+    if not isinstance(medias, dict):
+        return None
+    return {c: medias.get(c) for c in ("observacoes", "provisorias", "fora_da_publicacao")}
+
+
+def _resumo_detalhada(detalhada: object) -> dict[str, object] | None:
+    """Contagens da arrecadação por substância e titular para a saída da linha de comando."""
+    if not isinstance(detalhada, dict):
+        return None
+    campos = ("observacoes", "municipios_mes_conferidos", "titulares", "cnpjs", "cnpjs_com_nome")
+    fora = detalhada.get("fora_da_publicacao")
+    return {c: detalhada.get(c) for c in campos} | {
+        "fora_da_publicacao": len(fora) if isinstance(fora, list) else None
+    }
+
+
+def _resumo_estimada(estimada: object) -> dict[str, object] | None:
+    """Contagens da estimativa pela lei para a saída da linha de comando (o detalhe fica no relatório)."""
+    if not isinstance(estimada, dict):
+        return None
+    return {
+        "observacoes": estimada.get("observacoes"),
+        "provisorias": estimada.get("provisorias"),
+        "conferencia_para": estimada.get("conferencia_para"),
+        "fora_da_publicacao": len(v) if isinstance(v := estimada.get("fora_da_publicacao"), list) else None,
+    }
+
+
+def _ler_referencias(
+    referencias: Path | None, referencias_nacionais: Path | None
+) -> tuple[list[Referencia], list[ReferenciaNacional]]:
+    """As referências municipais e nacionais em JSON (RN-VPU-07, RN-CFE-12); arquivo omitido é lista vazia."""
+    refs = (
+        []
+        if referencias is None
+        else [Referencia.model_validate(r) for r in json.loads(referencias.read_text(encoding="utf-8"))]
+    )
+    nacionais = (
+        []
+        if referencias_nacionais is None
+        else [
+            ReferenciaNacional.model_validate(r)
+            for r in json.loads(referencias_nacionais.read_text(encoding="utf-8"))
+        ]
+    )
+    return refs, nacionais
+
+
+def _sha256_referencias(*arquivos: Path | None) -> str:
+    """SHA-256 do conteúdo das referências usadas, para saber se mudaram desde o pacote publicado (RN-TMP-02)."""
+    resumo = hashlib.sha256()
+    for arquivo in arquivos:
+        resumo.update(arquivo.read_bytes() if arquivo is not None else b"")
+        resumo.update(b"\0")
+    return resumo.hexdigest()
+
+
+def _sha256_csv(arquivo: Path) -> str:
+    """RN-FON-13: SHA-256 do CSV, descompactando o `.csv.gz` da Release, igual ao registrado pela fonte."""
+    if arquivo.suffix != ".gz":
+        return hash_arquivo(arquivo)
+    resumo = hashlib.sha256()
+    try:
+        with gzip.open(arquivo, "rb") as entrada:
+            while bloco := entrada.read(1 << 20):
+                resumo.update(bloco)
+    except (OSError, EOFError) as erro:
+        raise ValueError("ANM: arquivo compactado ilegível") from erro
+    return resumo.hexdigest()
+
+
+def executar_cfem_recebida(
+    arquivo: Path,
+    referencias: Path | None,
+    referencias_nacionais: Path | None,
+    evidencias: Path | None,
+    origem: str | None = None,
+    somente_se_mudou: bool = False,
+) -> dict[str, object]:
+    """RN-CFE-10 (exceção de 20/12/2026), RN-VPU-06: coleta, confere e publica a CFEM recebida.
+
+    Fonte própria, separada da arrecadação, para que um arquivo de distribuição bloqueado não segure a publicação
+    da arrecadação. Parte do pacote parcial anterior da própria fonte, cujo relatório alimenta a checagem "a série
+    não encolheu" (RN-VPU-02, exceção 3). Com `somente_se_mudou`, termina em `sem_mudanca` se o SHA-256 do CSV e o
+    das referências são os do relatório publicado (RN-TMP-02).
+    """
+    configuracao = config.carregar()
+    qualidade = configuracao.dados_dir / "qualidade"
+    qualidade.mkdir(parents=True, exist_ok=True)
+    execucao = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex[:8]
+    relatorio: dict[str, object] = {"execucao": execucao, "situacao": "reprovado"}
+    try:
+        anterior = _relatorio_publicado(configuracao.publicado_dir, "qualidade-cfem-recebida.json")
+        sha_referencias = _sha256_referencias(referencias, referencias_nacionais)
+        if (
+            somente_se_mudou
+            and anterior is not None
+            and anterior.get("sha256_bruto") == _sha256_csv(arquivo)
+            and anterior.get("sha256_referencias") == sha_referencias
+        ):
+            relatorio.update(
+                situacao="sem_mudanca",
+                motivo="Arquivo de distribuição e referências iguais aos do pacote publicado (RN-TMP-02)",
+            )
+        else:
+            refs, refs_nacionais = _ler_referencias(referencias, referencias_nacionais)
+            if refs and referencias_nacionais is None:
+                raise ValueError(
+                    "Referências nacionais obrigatórias para lote com referências municipais (RN-CFE-12)"
+                )
+            if refs and evidencias is None:
+                raise ValueError("Pasta de capturas obrigatória para referências municipais (RN-VPU-07)")
+            if evidencias is not None:
+                conferir_evidencias(refs, refs_nacionais, evidencias, distribuicao=True)
+            pasta_bruta = configuracao.dados_dir / "bruto" / "cfem-recebida"
+            lote = (
+                cfem_recebida.converter(arquivo, pasta_bruta, origem)
+                if origem
+                else cfem_recebida.converter(arquivo, pasta_bruta)
+            )
+            resultado = validacao_recebida.validar(lote, refs, anterior, refs_nacionais)
+            relatorio.update(resultado.relatorio)
+            relatorio["sha256_referencias"] = sha_referencias
+            if resultado.aprovado:
+                resultado = replace(resultado, relatorio=relatorio)
+                versao = publicar(
+                    resultado,
+                    configuracao.publicado_dir,
+                    configuracao.manifesto,
+                    qualidade="qualidade-cfem-recebida.json",
+                    indicadores_da_fonte=frozenset({cfem_recebida.INDICADOR}),
+                )
+                relatorio["versao_pacote"] = versao
+            else:
+                relatorio["pendencia"] = "Revisar erros; publicação anterior preservada (RN-VPU-03)"
+    except (OSError, ValueError) as erro:
+        relatorio.update(
+            situacao="reprovado",
+            erros=[str(erro)],
+            pendencia="Coleta falhou; publicação anterior preservada (RN-VPU-03)",
+        )
+    finally:
+        caminho_relatorio = qualidade / f"cfem-recebida-{execucao}.json"
+        caminho_relatorio.write_text(json.dumps(relatorio, ensure_ascii=False, indent=2), encoding="utf-8")
+    publicadas = relatorio.get("publicadas")
+    return {
+        "situacao": relatorio["situacao"],
+        "relatorio": str(caminho_relatorio),
+        "linhas": relatorio.get("linhas_lidas"),
+        "duplicatas": relatorio.get("duplicatas"),
+        "publicadas": publicadas,
+        "fora_por_motivo": relatorio.get("fora_por_motivo"),
+        "aguardando_volume": len(v) if isinstance(v := relatorio.get("aguardando_volume"), list) else None,
+        "versao_pacote": relatorio.get("versao_pacote"),
+    }
+
+
+def executar_cfem_autuacoes(
+    arquivo: Path, origem: str | None = None, somente_se_mudou: bool = False
+) -> dict[str, object]:
+    """RN-CFE-13, RN-VPU-06: lê, confere e publica as autuações da CFEM, fonte própria (D5 de 25/12/2026).
+
+    Com `somente_se_mudou`, termina em `sem_mudanca` se o SHA-256 do CSV é o do relatório publicado (RN-TMP-02).
+    """
+    configuracao = config.carregar()
+    qualidade = configuracao.dados_dir / "qualidade"
+    qualidade.mkdir(parents=True, exist_ok=True)
+    execucao = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex[:8]
+    relatorio: dict[str, object] = {"execucao": execucao, "situacao": "reprovado"}
+    try:
+        anterior = _relatorio_publicado(configuracao.publicado_dir, "qualidade-cfem-autuacoes.json")
+        if somente_se_mudou and anterior is not None and anterior.get("sha256_bruto") == _sha256_csv(arquivo):
+            relatorio.update(
+                situacao="sem_mudanca",
+                motivo="Arquivo de autuações igual ao do pacote publicado (RN-TMP-02)",
+            )
+        else:
+            lote = anm_autuacao.converter(arquivo, origem or anm_autuacao.URL)
+            resultado = cfem_autuacoes.validar(lote)
+            relatorio.update(resultado.relatorio)
+            if resultado.aprovado:
+                indicadores = frozenset(cfem_autuacoes.INDICADORES)
+                relatorio["versao_pacote"] = publicar(
+                    replace(resultado, relatorio=dict(relatorio)),
+                    configuracao.publicado_dir,
+                    configuracao.manifesto,
+                    qualidade="qualidade-cfem-autuacoes.json",
+                    indicadores_da_fonte=indicadores,
+                    podem_encolher=indicadores,
+                )
+            else:
+                relatorio["pendencia"] = "Revisar erros; publicação anterior preservada (RN-VPU-03)"
+    except (OSError, ValueError) as erro:
+        relatorio.update(
+            situacao="reprovado",
+            erros=[str(erro)],
+            pendencia="Coleta falhou; publicação anterior preservada (RN-VPU-03)",
+        )
+    finally:
+        caminho_relatorio = qualidade / f"cfem-autuacoes-{execucao}.json"
+        caminho_relatorio.write_text(json.dumps(relatorio, ensure_ascii=False, indent=2), encoding="utf-8")
+    campos = ("situacao", "linhas_lidas", "autuacoes_na_ri", "valor_na_ri", "publicadas", "versao_pacote")
+    return {c: relatorio.get(c) for c in campos} | {"relatorio": str(caminho_relatorio)}
 
 
 def _relatorio_publicado(publicado: Path, nome: str) -> dict[str, object] | None:
@@ -221,8 +533,9 @@ def executar_siconfi(
             somente_se_mudou
             and anterior is not None
             and anterior.get("entregas") == validacao_siconfi.resumo_entregas(entregas)
-            # Indicador novo da fonte (a CFEM declarada, 28/11/2026; as receitas da DCA, 05/12/2026) obriga a
-            # coletar mesmo sem entrega nova.
+            # Indicador novo da fonte (a CFEM declarada, 28/11/2026; as receitas da DCA, 05/12/2026; os impostos
+            # próprios, 26/12/2026, com a despesa por função no modo informativo) obriga a coletar mesmo sem
+            # entrega nova.
             and set(_lista(anterior.get("indicadores"))) >= INDICADORES_SICONFI
             and _mesma_distribuicao(anterior, distribuicao_anm)
             and _filtro(anterior, "cache_brasil") in (filtro_brasil, None if resumo_brasil else filtro_brasil)
@@ -405,7 +718,7 @@ def executar_pinksheet(
 def executar_pib(
     somente_se_mudou: bool = False, buscar: pib_ibge.Buscar = pib_ibge.buscar_http
 ) -> dict[str, object]:
-    """RN-FNT-02 e RN-VPU-06: coleta, confere e publica o PIB municipal; relatório sempre gravado."""
+    """RN-FNT-02, RN-IND-09 e RN-VPU-06: coleta, confere e publica o PIB e os derivados; relatório sempre gravado."""
     configuracao = config.carregar()
     qualidade = configuracao.dados_dir / "qualidade"
     qualidade.mkdir(parents=True, exist_ok=True)
@@ -419,7 +732,7 @@ def executar_pib(
         if somente_se_mudou and anterior is not None and all(anterior.get(k) == v for k, v in edicao.items()):
             relatorio.update(
                 situacao="sem_mudanca",
-                motivo="Datas de modificação do SIDRA e hashes dos dois brutos iguais aos publicados (RN-TMP-02)",
+                motivo="Datas do SIDRA, hashes dos dois brutos e versão do tratamento iguais aos publicados (RN-TMP-02)",
                 **edicao,
             )
         else:
@@ -433,6 +746,7 @@ def executar_pib(
                     configuracao.manifesto,
                     qualidade="qualidade-pib.json",
                     indicadores_da_fonte=frozenset(pib_ibge.INDICADORES),
+                    categoria_revisavel=frozenset({pib_ibge.INDICADOR_ATIVIDADE}),
                 )
                 relatorio["versao_pacote"] = versao
             else:
@@ -456,10 +770,88 @@ def executar_pib(
     }
 
 
+REFERENCIA_POPULACAO = Path("data/referencia-populacao-ibge.json")
+
+
+def executar_populacao(
+    referencias: Path = REFERENCIA_POPULACAO,
+    somente_se_mudou: bool = False,
+    buscar: pib_ibge.Buscar = pib_ibge.buscar_http,
+) -> dict[str, object]:
+    """RN-FNT-01, RN-VPU-06/07: coleta, confere com a tabela oficial e publica a população; relatório sempre gravado."""
+    configuracao = config.carregar()
+    qualidade = configuracao.dados_dir / "qualidade"
+    qualidade.mkdir(parents=True, exist_ok=True)
+    execucao = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex[:8]
+    relatorio: dict[str, object] = {"execucao": execucao, "situacao": "reprovado"}
+    pasta_bruta = configuracao.dados_dir / "bruto" / "populacao" / execucao
+    try:
+        corpo = referencias.read_bytes()
+        oficiais = ReferenciaPopulacao.model_validate_json(corpo)
+        anterior = _relatorio_publicado(configuracao.publicado_dir, "qualidade-populacao.json")
+        lote = populacao_ibge.coletar(pasta_bruta, buscar)
+        edicao = validacao_populacao.resumo_edicao(lote, hashlib.sha256(corpo).hexdigest())
+        if somente_se_mudou and anterior is not None and all(anterior.get(k) == v for k, v in edicao.items()):
+            relatorio.update(
+                situacao="sem_mudanca",
+                motivo="Datas do SIDRA, brutos e referências iguais aos publicados (RN-TMP-02)",
+                **edicao,
+            )
+        else:
+            resultado = validacao_populacao.validar(lote, oficiais)
+            relatorio.update(resultado.relatorio)
+            relatorio.update(edicao)
+            relatorio["bruto"] = str(pasta_bruta)
+            if resultado.aprovado:
+                relatorio["versao_pacote"] = publicar(
+                    replace(resultado, relatorio=resultado.relatorio | edicao),
+                    configuracao.publicado_dir,
+                    configuracao.manifesto,
+                    qualidade="qualidade-populacao.json",
+                    indicadores_da_fonte=frozenset(populacao_ibge.INDICADORES),
+                )
+            else:
+                relatorio["pendencia"] = "Revisar erros; publicação anterior preservada (RN-VPU-03)"
+    except (OSError, ValueError) as erro:
+        relatorio.update(
+            situacao="reprovado",
+            erros=[str(erro)],
+            pendencia="Coleta falhou; publicação anterior preservada (RN-VPU-03)",
+        )
+    finally:
+        caminho_relatorio = qualidade / f"populacao-{execucao}.json"
+        caminho_relatorio.write_text(json.dumps(relatorio, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "situacao": relatorio["situacao"],
+        "relatorio": str(caminho_relatorio),
+        "bruto": str(pasta_bruta),
+        "linhas": relatorio.get("linhas_lidas"),
+        "conferencia": relatorio.get("conferencia"),
+        "versao_pacote": relatorio.get("versao_pacote"),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("fonte", choices=["cfem", "siconfi", "siconfi-brasil", "pinksheet", "pib", "montar"])
-    parser.add_argument("--arquivo", type=Path, help="CFEM: CSV ou .csv.gz local; omitido: GET na ANM")
+    parser.add_argument(
+        "fonte",
+        choices=[
+            "cfem",
+            "cfem-recebida",
+            "cfem-autuacoes",
+            "siconfi",
+            "siconfi-brasil",
+            "pinksheet",
+            "pib",
+            "populacao",
+            "montar",
+        ],
+    )
+    parser.add_argument(
+        "--arquivo",
+        type=Path,
+        help="CFEM: CSV ou .csv.gz local; omitido: GET na ANM. cfem-recebida: o distribuicao.csv.gz (obrigatório)",
+    )
     parser.add_argument(
         "--origem", help="CFEM: de onde veio o --arquivo, por exemplo a URL na Release anm-* (RN-FON-13)"
     )
@@ -474,7 +866,8 @@ def main() -> int:
         action="store_true",
         help="SICONFI: não coleta se o extrato de entregas for igual ao do pacote publicado; "
         "Pink Sheet: não publica se as planilhas forem iguais às do pacote publicado; "
-        "PIB: não publica se as datas de modificação do SIDRA e os dois brutos forem iguais",
+        "PIB e população: não publica se as datas de modificação do SIDRA e os brutos forem iguais; "
+        "cfem-recebida: não publica se o arquivo e as referências forem os do pacote publicado",
     )
     parser.add_argument(
         "--parcial", type=Path, action="append", default=[], help="montar: pasta publicada de uma fonte"
@@ -493,6 +886,11 @@ def main() -> int:
         type=Path,
         help="SICONFI: distribuicao.csv.gz da Release anm-*, para as médias de produtores (RN-CFE-24)",
     )
+    parser.add_argument(
+        "--autuacao",
+        type=Path,
+        help="CFEM: autuacao.csv.gz da Release anm-*, só para o nome dos titulares (D4 de 23/12/2026)",
+    )
     args = parser.parse_args()
     if args.fonte == "montar":
         configuracao = config.carregar()
@@ -507,6 +905,8 @@ def main() -> int:
         parser.error("--parcial vale só para montar")
     if args.distribuicao_anm is not None and args.fonte != "siconfi":
         parser.error("--distribuicao-anm vale só para o SICONFI")
+    if args.autuacao is not None and args.fonte != "cfem":
+        parser.error("--autuacao vale só para a CFEM arrecadada")
     if args.cache_brasil is not None and args.fonte not in ("siconfi", "siconfi-brasil"):
         parser.error("--cache-brasil vale só para o SICONFI")
     if args.fonte == "siconfi-brasil":
@@ -515,7 +915,36 @@ def main() -> int:
         resumo_brasil = executar_siconfi_brasil(args.cache_brasil, args.prazo)
         print(json.dumps(resumo_brasil, ensure_ascii=False))
         return 0 if resumo_brasil["situacao"] in ("completo", "em_andamento", "sem_mudanca") else 1
-    if args.fonte in ("siconfi", "pinksheet", "pib"):
+    if args.fonte == "populacao":
+        if any(
+            v is not None
+            for v in (args.arquivo, args.origem, args.referencias_nacionais, args.evidencias)
+            + (args.consumo_assistente,)
+        ):
+            parser.error("a população só aceita --referencias e --somente-se-mudou")
+        resumo = executar_populacao(args.referencias or REFERENCIA_POPULACAO, args.somente_se_mudou)
+        print(json.dumps(resumo, ensure_ascii=False))
+        return 0 if resumo["situacao"] in {"aprovado", "sem_mudanca"} else 1
+    if args.fonte == "cfem-autuacoes":
+        if args.arquivo is None:
+            parser.error("cfem-autuacoes exige --arquivo (o autuacao.csv.gz da Release anm-*)")
+        resumo = executar_cfem_autuacoes(args.arquivo, args.origem, args.somente_se_mudou)
+        print(json.dumps(resumo, ensure_ascii=False))
+        return 0 if resumo["situacao"] in {"aprovado", "sem_mudanca"} else 1
+    if args.fonte == "cfem-recebida":
+        if args.arquivo is None:
+            parser.error("cfem-recebida exige --arquivo (o distribuicao.csv.gz da Release anm-*)")
+        if args.consumo_assistente is not None:
+            parser.error("--consumo-assistente vale só para a CFEM arrecadada")
+        resumo = executar_cfem_recebida(
+            args.arquivo,
+            args.referencias,
+            args.referencias_nacionais,
+            args.evidencias,
+            args.origem,
+            args.somente_se_mudou,
+        )
+    elif args.fonte in ("siconfi", "pinksheet", "pib"):
         if any(
             v is not None
             for v in (
@@ -537,7 +966,7 @@ def main() -> int:
             resumo = executores[args.fonte](args.somente_se_mudou)
     else:
         if args.somente_se_mudou:
-            parser.error("--somente-se-mudou vale só para o SICONFI, o Pink Sheet e o PIB")
+            parser.error("--somente-se-mudou vale só para a CFEM recebida, o SICONFI, o Pink Sheet e o PIB")
         resumo = executar(
             args.arquivo,
             args.referencias,
@@ -545,6 +974,7 @@ def main() -> int:
             args.referencias_nacionais,
             args.evidencias,
             args.origem,
+            args.autuacao,
         )
     print(json.dumps(resumo, ensure_ascii=False))
     return 0 if resumo["situacao"] in ("aprovado", "sem_mudanca") else 1

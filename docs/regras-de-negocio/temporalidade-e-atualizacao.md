@@ -123,6 +123,7 @@ Quando PLANO (30/09/2026) e BLOCOS (04/10/2026, última edição 20/10/2026) div
 - **Status:** DECIDIDA
 - **Regra:** Nas séries que não são da CFEM, um ano só deve ser considerado fechado quando tiver todos os períodos esperados; os períodos já disponíveis podem ser publicados com o estado de validação "provisório", e qualquer valor anual (média ou soma) deve ficar bloqueado até o ano fechar.
 - **Motivo:** Mantém uma regra única para o projeto, a mesma da CFEM (RN-CFE-06): mostra o que a fonte já tem sem apresentar como completo um ano que não é.
+- **Confirmação de 26/12/2026 (DECISÃO-MANTENEDOR):** vale também para a média anual dos preços do minério de ferro e do cobre: ela sai só com os 12 meses, e o ano em aberto aparece na série mensal, provisório.
 - **Exemplo:** O cobre e o ferro mensais do FRED tinham valores até set/2026 (reproduzido em 25/10/2026); em 10/11/2026 o Pink Sheet já trazia out/2026; os nove meses de 2026 podem ser exibidos como provisórios, e uma média anual de 2026 fica bloqueada até dez/2026.
 - **Exceções:** O que conta como "período esperado" depende da frequência da série (mensal, anual) e deve constar no manifesto de cada indicador (RN-MOD-25).
 - **Fonte:** DECISÃO-MANTENEDOR de 26/10/2026; VAL-15/10 §Matriz operacional (Commodities); RN-CFE-06 (regra equivalente da CFEM).

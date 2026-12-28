@@ -1,0 +1,240 @@
+"""População dos 12 municípios da RI: estimativas do SIDRA 6579 e denominadores de 2022 e 2023 (RN-FNT-01, RN-IND-12).
+
+Dois indicadores, que nunca se misturam (RN-MOD-13):
+
+- `populacao_estimada`: a variável 9324 do agregado 6579, em todos os anos que o SIDRA tiver, descobertos na
+  execução. Ano que o SIDRA não traz fica ausente.
+- `populacao_censitaria`: o que o IBGE usa no PIB per capita nos dois anos sem estimativa. Em 2022, a primeira
+  apuração do Censo 2022; em 2023, a relação da população dos municípios enviada ao TCU. A natureza de cada ponto
+  vai no `aviso`.
+
+Guarda os brutos com URL e SHA-256 (RN-FON-13, RN-FON-14), confere nome, unidade e municípios (RN-VPU-04,
+RN-FNT-19, RN-TER-07) e não confere, não aprova nem publica: isso é da validação.
+"""
+
+import hashlib
+import json
+import re
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from urllib.parse import quote
+
+from observatorio.fontes.pib_ibge import SINAIS, Buscar, Natureza, buscar_http
+from observatorio.fontes.tabela_populacao import ler_censo, ler_municipios, sem_acento
+from observatorio.modelo.lote import LotePopulacao
+from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.territorios import MUNICIPIOS
+
+SIDRA = "https://servicodados.ibge.gov.br/api/v3/agregados/6579"
+VARIAVEL = "9324"
+NOME_VARIAVEL = "População residente estimada"
+UNIDADE_SIDRA = "Pessoas"
+URL_PERIODOS = f"{SIDRA}/periodos"
+URL_DADOS = (
+    f"{SIDRA}/periodos/all/variaveis/{VARIAVEL}"
+    f"?localidades={quote('N6[' + ','.join(MUNICIPIOS) + ']', safe='')}"
+)
+FTP = "https://ftp.ibge.gov.br"
+URL_CENSO = (
+    f"{FTP}/Censos/Censo_Demografico_2022/Populacao_e_domicilios_Primeiros_resultados/"
+    "Historico_dos_resultados_da_1a_apuracao_20230628/xlsx/"
+    "2_1_Populacao_residente_Area_territorial_Densidade_demografica_xlsx.zip"
+)
+URL_RELACAO = (
+    f"{FTP}/Informacoes_Gerais_e_Referencia/Relacao_da_Populacao_dos_Municipios_para_publicacao_no_DOU_em_2023/"
+    "POP_TCU_2023_Municipios_POP2022_Malha2023.xls"
+)
+TITULO_RELACAO = "Censo Demográfico 2022 e malha territorial 2023"
+
+INDICADOR_ESTIMADA = "populacao_estimada"
+INDICADOR_CENSITARIA = "populacao_censitaria"
+INDICADORES = (INDICADOR_ESTIMADA, INDICADOR_CENSITARIA)
+UNIDADE = "pessoas"
+VERSAO_TRATAMENTO = "1.0.0"
+
+AVISOS_CENSITARIA = {
+    2022: (
+        "Quebra metodológica: população da primeira apuração do Censo Demográfico 2022 (28/06/2023), o denominador "
+        "do PIB per capita do IBGE em 2022; não é estimativa anual"
+    ),
+    2023: (
+        "Quebra metodológica: Relação da População dos Municípios enviada ao TCU em 2023, com a população do Censo "
+        "Demográfico 2022 na malha territorial de 2023; a referência é de 2022 e não é estimativa de 2023"
+    ),
+}
+"""RN-MOD-13, RN-IND-12 (15/12/2026): a natureza de cada ponto."""
+FONTES_CENSITARIA = {
+    2022: "IBGE, Censo Demográfico 2022, primeira apuração",
+    2023: "IBGE, Relação da População dos Municípios enviada ao TCU em 2023",
+}
+
+
+def _json(corpo: bytes, onde: str) -> object:
+    try:
+        return json.loads(corpo)
+    except ValueError as erro:
+        raise ValueError(f"População: resposta do SIDRA ilegível em {onde} (RN-VPU-04)") from erro
+
+
+def ler_periodos(corpo: bytes) -> dict[str, str]:
+    """Ano → data de modificação no SIDRA; falha em layout novo (RN-VPU-04)."""
+    dados = _json(corpo, "periodos")
+    if (
+        not isinstance(dados, list)
+        or not dados
+        or any(not isinstance(i, dict) or not re.fullmatch(r"\d{4}", str(i.get("id"))) for i in dados)
+    ):
+        raise ValueError("População: lista de períodos inesperada (RN-VPU-04)")
+    return {str(i["id"]): str(i.get("modificacao", "")) for i in dados}
+
+
+def _valor(bruto: object, onde: str) -> tuple[Decimal | None, Natureza]:
+    """RN-MOD-10/12: os sinais do SIDRA são ausências; população zero não existe e é erro de layout."""
+    texto = str(bruto).strip()
+    if texto in SINAIS and texto != "-":
+        return None, SINAIS[texto]
+    if not re.fullmatch(r"\d+", texto) or int(texto) == 0:
+        raise ValueError(f"População: valor inesperado {texto!r} em {onde} (RN-VPU-04)")
+    return Decimal(texto), "informado"
+
+
+def _observacao(
+    indicador: str,
+    codigo: str,
+    ano: int,
+    valor: tuple[Decimal | None, Natureza],
+    fonte: str,
+    edicao: str,
+    instante: str,
+    aviso: str | None = None,
+) -> Observacao:
+    return Observacao(
+        indicador=indicador,
+        municipio_id=codigo,
+        municipio_nome=MUNICIPIOS[codigo],
+        nivel_territorial="município",
+        ano=ano,
+        mes=None,
+        valor=valor[0],
+        unidade=UNIDADE,
+        natureza_valor=valor[1],
+        estado_validacao="provisório",
+        fonte=fonte,
+        edicao_fonte=edicao,
+        atualizado_em=instante,
+        versao_tratamento=VERSAO_TRATAMENTO,
+        aviso=aviso,
+    )
+
+
+def converter(corpo: bytes, anos: list[int], instante: str, edicao: str) -> tuple[Observacao, ...]:
+    """RN-VPU-04, RN-FNT-19: uma observação por município e ano; confere variável, unidade e municípios."""
+    dados = _json(corpo, "dados")
+    if not isinstance(dados, list) or len(dados) != 1 or not isinstance(dados[0], dict):
+        raise ValueError("População: a resposta deve trazer uma variável (RN-VPU-04)")
+    variavel = dados[0]
+    descricao = (str(variavel.get("id")), variavel.get("variavel"), variavel.get("unidade"))
+    if descricao != (VARIAVEL, NOME_VARIAVEL, UNIDADE_SIDRA):
+        raise ValueError(f"População: variável ou unidade inesperada {descricao} (RN-VPU-04)")
+    resultados = variavel.get("resultados")
+    if (
+        not isinstance(resultados, list)
+        or len(resultados) != 1
+        or not isinstance(resultados[0], dict)
+        or resultados[0].get("classificacoes")
+        or not isinstance(resultados[0].get("series"), list)
+    ):
+        raise ValueError("População: resultados inesperados (RN-VPU-04)")
+    esperados = {str(a) for a in anos}
+    saida: list[Observacao] = []
+    vistos: set[str] = set()
+    for serie in resultados[0]["series"]:
+        localidade = serie.get("localidade", {})
+        codigo = str(localidade.get("id"))
+        if codigo not in MUNICIPIOS or codigo in vistos:
+            raise ValueError(f"População: município {codigo} não pedido ou repetido (RN-FNT-19)")
+        vistos.add(codigo)
+        nome = re.sub(r"\s*\(PA\)$", "", str(localidade.get("nome", "")))
+        if sem_acento(nome) != sem_acento(MUNICIPIOS[codigo]):
+            raise ValueError(f"População: {codigo} devolvido como {nome!r} (RN-FNT-19, RN-TER-07)")
+        valores = serie.get("serie")
+        if not isinstance(valores, dict) or set(valores) != esperados:
+            raise ValueError(f"População: {codigo}: anos diferentes dos da lista de períodos (RN-VPU-04)")
+        saida.extend(
+            _observacao(
+                INDICADOR_ESTIMADA,
+                codigo,
+                ano,
+                _valor(valores[str(ano)], f"{codigo} {ano}"),
+                f"IBGE SIDRA, agregado 6579, variável {VARIAVEL}",
+                edicao,
+                instante,
+            )
+            for ano in anos
+        )
+    if faltam := sorted(set(MUNICIPIOS) - vistos):
+        raise ValueError(f"População: resposta sem os municípios {faltam} (RN-FNT-19)")
+    return tuple(saida)
+
+
+def coletar(pasta: Path, buscar: Buscar = buscar_http, agora: datetime | None = None) -> LotePopulacao:
+    """RN-FON-13/14: guarda os quatro brutos com a proveniência e devolve os dois indicadores separados."""
+    instante = (agora or datetime.now(UTC)).isoformat()
+    origens = {
+        "periodos.json": URL_PERIODOS,
+        "sidra-6579.json": URL_DADOS,
+        URL_CENSO.rsplit("/", 1)[1]: URL_CENSO,
+        URL_RELACAO.rsplit("/", 1)[1]: URL_RELACAO,
+    }
+    pasta.mkdir(parents=True, exist_ok=True)
+    corpos: dict[str, bytes] = {}
+    for nome, url in origens.items():
+        corpos[url] = buscar(url)
+        (pasta / nome).write_bytes(corpos[url])
+    hashes = {nome: hashlib.sha256(corpos[url]).hexdigest() for nome, url in origens.items()}
+    periodos = ler_periodos(corpos[URL_PERIODOS])
+    anos = sorted(int(a) for a in periodos)
+    filtros: dict[str, object] = {
+        "agregado": "6579",
+        "variavel": VARIAVEL,
+        "municipios": list(MUNICIPIOS),
+        "anos": anos,
+    }
+    indice = {
+        "coletado_em": instante,
+        "arquivos": {nome: {"url": url, "sha256": hashes[nome]} for nome, url in origens.items()},
+        "filtros": filtros,
+    }
+    (pasta / "indice.json").write_text(json.dumps(indice, ensure_ascii=False, indent=2), encoding="utf-8")
+    denominadores = {
+        2022: (ler_censo(corpos[URL_CENSO], "Censo 2022"), URL_CENSO),
+        2023: (
+            ler_municipios(corpos[URL_RELACAO], TITULO_RELACAO, "relação de 2023"),
+            URL_RELACAO,
+        ),
+    }
+    dados = {nome: h for nome, h in hashes.items() if nome != "periodos.json"}
+    return LotePopulacao(
+        estimadas=converter(corpos[URL_DADOS], anos, instante, hashes["sidra-6579.json"]),
+        censitarias=tuple(
+            _observacao(
+                INDICADOR_CENSITARIA,
+                codigo,
+                ano,
+                (Decimal(valor), "informado"),
+                FONTES_CENSITARIA[ano],
+                hashes[url.rsplit("/", 1)[1]],
+                instante,
+                AVISOS_CENSITARIA[ano],
+            )
+            for ano, (valores, url) in denominadores.items()
+            for codigo, valor in valores.items()
+        ),
+        periodos=periodos,
+        arquivos=dados,
+        bruto=pasta,
+        coletado_em=instante,
+        origem=URL_DADOS,
+        filtros=filtros,
+    )

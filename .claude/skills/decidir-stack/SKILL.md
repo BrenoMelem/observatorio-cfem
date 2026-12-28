@@ -5,13 +5,11 @@ description: Analisa o Observatório CFEM (regras de negócio, protótipo em scr
 
 # Decidir a stack e organizar o desenvolvimento
 
-O projeto tem as regras de negócio quase fechadas, um protótipo de laboratório e, desde 21/11/2026, o início do produto em `backend/`, com as decisões nos ADR-007 a ADR-018. Esta skill faz a ponte para as decisões técnicas que ainda faltam: transforma o que as regras exigem em decisões técnicas registradas e, a partir delas, na estrutura inicial do código.
+O projeto tem as regras de negócio quase fechadas, um protótipo de laboratório e, desde 21/11/2026, o início do produto em `backend/`, com as decisões do ADR-007 em diante (lista em `docs/adr/README.md`). Esta skill faz a ponte para as decisões técnicas que ainda faltam: transforma o que as regras exigem em decisões técnicas registradas e, a partir delas, na estrutura inicial do código.
 
 Quem decide é o mantenedor. A skill prepara cada decisão (levanta as restrições, compara opções, sugere) e registra o resultado. Ela não escolhe por ele: uma stack escolhida sem o mantenedor entender o motivo vira dívida, porque é ele quem vai manter o sistema.
 
 O escopo são três áreas: **API e backend**, **dados e coleta**, **infraestrutura e processo**. O front-end fica de fora, salvo quando uma decisão dessas áreas depender dele (por exemplo, o formato de resposta que o site consome).
-
-As regras do `AGENTS.md` valem integralmente: português do Brasil, datas absolutas (DD/MM/AAAA), branch nova a partir da `develop` com PR ao final, nenhuma credencial no repositório.
 
 ## Onde cada coisa mora
 

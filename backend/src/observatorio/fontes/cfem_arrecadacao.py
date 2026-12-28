@@ -1,5 +1,10 @@
 """Fonte ANM: arquiva bruto e produz observações provisórias (RN-CFE-01/04/11).
 
+Também soma o arquivo nacional por UF e ano, base dos totais do Pará da estimativa pela lei (RN-CFE-26).
+
+Abre cada município e mês da RI por substância agrupada (RN-CFE-28) e titular (D4 de 23/12/2026) e
+acumula o arquivo nacional por ano e mês, base das médias por município do Pará e do Brasil (RN-CFE-27).
+
 Não homologa nem publica. A conversão latin-1 → UTF-8 antecede o Polars;
 layout e conversões inválidas falham explicitamente (RN-VPU-04).
 """
@@ -19,9 +24,9 @@ from urllib.request import Request, urlopen
 
 import polars as pl
 
-from observatorio.modelo.lote import Lote
+from observatorio.modelo.lote import AcumuladoNacional, Lote
 from observatorio.modelo.observacao import Observacao
-from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.modelo.territorios import MUNICIPIOS, MUNICIPIOS_FOCO
 
 URL = "https://dadosabertos.anm.gov.br/CFEM/CFEM_Arrecadacao.csv"
 CABECALHO = (
@@ -92,6 +97,96 @@ def descompactar(arquivo: Path, pasta: Path) -> Path:
     return temporario
 
 
+def _detalhar(recorte: pl.DataFrame, sha256: str, agora: str) -> tuple[Observacao, ...]:
+    """RN-CFE-28, RN-CFE-11: soma por município, mês, substância sem "MINÉRIO DE" e CPF/CNPJ, como a ANM os publica.
+
+    O nome do titular entra na validação, que tem o arquivo de autuações.
+    """
+    grupos = (
+        recorte.with_columns(
+            pl.col("Substância")
+            .fill_null("")
+            .str.strip_chars()
+            .str.replace(r"^MINÉRIO DE\s+", "")
+            .replace("", "NÃO INFORMADA")
+            .alias("substancia"),
+            pl.col("CPF_CNPJ").fill_null("").str.strip_chars().replace("", "não informado").alias("titular"),
+        )
+        .group_by("CodigoMunicipio", "Ano", "Mês", "substancia", "titular")
+        .agg(pl.col("dinheiro").sum().alias("valor"))
+        .sort("CodigoMunicipio", "Ano", "Mês", "substancia", "titular")
+    )
+    saida: list[Observacao] = []
+    for codigo, ano, mes, substancia, titular, soma in grupos.iter_rows():
+        valor = soma.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+        saida.append(
+            Observacao(
+                indicador="cfem_arrecadada_detalhada",
+                municipio_id=codigo,
+                municipio_nome=MUNICIPIOS[codigo],
+                nivel_territorial="município",
+                ano=int(ano),
+                mes=int(mes),
+                valor=valor,
+                unidade="BRL nominal",
+                natureza_valor="zero real" if valor == 0 else "informado",
+                estado_validacao="provisório",
+                fonte="ANM, CFEM_Arrecadacao.csv",
+                edicao_fonte=sha256,
+                atualizado_em=agora,
+                versao_tratamento="1.0.0",
+                substancia=substancia,
+                titular_id=titular,
+                titular_nome=titular,
+            )
+        )
+    return tuple(saida)
+
+
+def _acumular(por_municipio: pl.DataFrame) -> tuple[tuple[AcumuladoNacional, ...], dict[str, str]]:
+    """RN-CFE-27: soma de janeiro a cada mês e municípios com valor no período, na RI, no Pará e no Brasil.
+
+    Com e sem Parauapebas e Canaã. A linha sem código IBGE de 7 dígitos não entra numa média por município; a soma
+    dela, por ano, volta à parte para o relatório.
+    """
+    identificado = pl.col("CodigoMunicipio").fill_null("").str.contains(r"^\d{7}$")
+    fora = por_municipio.filter(~identificado).group_by("Ano").agg(pl.col("total").sum()).sort("Ano")
+    sem_municipio = {
+        str(ano): str(total.quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
+        for ano, total in fora.iter_rows()
+    }
+    com_valor = por_municipio.filter(identificado & (pl.col("total") != 0)).with_columns(
+        # O município conta uma vez no ano: no primeiro mês em que tem registro.
+        (pl.col("Mês") == pl.col("Mês").min().over("CodigoMunicipio", "Ano")).alias("novo")
+    )
+    saida: list[AcumuladoNacional] = []
+    territorios = {
+        "RI": com_valor.filter(pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS))),
+        "15": com_valor.filter(pl.col("UF") == "PA"),
+        "1": com_valor,
+    }
+    for territorio, do_territorio in territorios.items():
+        for sem_foco in (False, True):
+            recorte = (
+                do_territorio.filter(~pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS_FOCO)))
+                if sem_foco
+                else do_territorio
+            )
+            mensal = {
+                (int(ano), int(mes)): (total, int(novos))
+                for ano, mes, total, novos in recorte.group_by("Ano", "Mês")
+                .agg(pl.col("total").sum(), pl.col("novo").sum())
+                .iter_rows()
+            }
+            for ano in sorted({ano for ano, _ in mensal}):
+                soma, municipios = Decimal(0), 0
+                for mes in range(1, 13):
+                    total, novos = mensal.get((ano, mes), (Decimal(0), 0))
+                    soma, municipios = soma + total, municipios + novos
+                    saida.append(AcumuladoNacional(territorio, ano, mes, sem_foco, soma, municipios))
+    return tuple(saida), sem_municipio
+
+
 def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
     """RN-CFE-11, RN-VPU-04/11: soma decimal sem deduplicar; só arredonda o grupo.
 
@@ -152,11 +247,14 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
             .cast(pl.Decimal(38, 4))
             .alias("dinheiro"),
         )
-        nacional = (
-            tabela.group_by("Ano", "Mês")
+        # Uma só passada pelo arquivo: por município, ano e mês; o nacional, o por UF e as médias saem dessa soma.
+        por_municipio = (
+            tabela.group_by("UF", "CodigoMunicipio", "Ano", "Mês")
             .agg(pl.len().alias("registros"), pl.col("dinheiro").sum().alias("total"))
             .collect()
         )
+        nacional = por_municipio.group_by("UF", "Ano", "Mês").agg(pl.col("registros", "total").sum())
+        acumulados, sem_municipio = _acumular(por_municipio)
         recorte = tabela.filter(
             pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS)) & (pl.col("Ano") >= 2003)
         ).collect()
@@ -193,12 +291,16 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
                 )
             )
         totais: dict[str, Decimal] = {}
+        totais_uf: dict[str, Decimal] = {}
         registros_mensais: dict[str, int] = {}
-        for ano, mes, quantidade, total in nacional.iter_rows():
+        for uf, ano, mes, quantidade, total in nacional.iter_rows():
             if not isinstance(total, Decimal):
                 raise TypeError("Total nacional sem tipo decimal")
             totais[str(ano)] = totais.get(str(ano), Decimal(0)) + total
-            registros_mensais[f"{ano}:{mes}"] = int(quantidade)
+            registros_mensais[f"{ano}:{mes}"] = registros_mensais.get(f"{ano}:{mes}", 0) + int(quantidade)
+            if isinstance(uf, str) and uf.strip():
+                chave_uf = f"{uf.strip()}:{ano}"
+                totais_uf[chave_uf] = totais_uf.get(chave_uf, Decimal(0)) + total
         registros_municipais = {
             f"{codigo}:{ano}": int(quantidade)
             for codigo, ano, quantidade in recorte.group_by("CodigoMunicipio", "Ano").len().iter_rows()
@@ -216,6 +318,13 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
             registros_mensais,
             {a: str(v.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)) for a, v in totais.items()},
             {"municipios": list(MUNICIPIOS), "ano_inicio": 2003, "UF": "PA"},
+            totais_por_uf={
+                chave: str(valor.quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
+                for chave, valor in sorted(totais_uf.items())
+            },
+            detalhe=_detalhar(recorte, sha256, agora),
+            acumulados=acumulados,
+            sem_municipio=sem_municipio,
         )
     except pl.exceptions.PolarsError as erro:
         raise ValueError("ANM: falha explícita de leitura/conversão tabular") from erro

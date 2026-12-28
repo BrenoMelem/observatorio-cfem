@@ -6,7 +6,8 @@
 # Sem agendamento próprio desde 05/12/2026: arquivar-anm.yml o chama (workflow_call) logo depois de arquivar uma
 # edição em que a arrecadação mudou, porque a Release criada com o GITHUB_TOKEN não dispararia este workflow.
 # Também roda à mão. Termina sem fazer nada se a edição mais recente da ANM já tem pacote, salvo com "forcar".
-# Parte do pacote parcial anterior da própria CFEM (fonte-cfem-*; na falta dele, o antigo pacote-cfem-*); a
+# Parte do pacote parcial anterior da própria CFEM (fonte-cfem-AAAA-*, sem confundir com fonte-cfem-recebida-*;
+# na falta dele, o antigo pacote-cfem-*); a
 # montagem com as outras fontes é do publicar-pacote.yml, chamado ao fim (workflow_call) só se o pacote da CFEM
 # foi aprovado.
 name: Coletar CFEM
@@ -55,7 +56,7 @@ jobs:
         run: |
           ANM=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("anm-"))][0].tagName // empty')
           if [ -z "$ANM" ]; then echo "::error::Nenhuma Release anm-* encontrada"; exit 1; fi
-          ANTERIOR=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-cfem-"))][0].tagName // empty')
+          ANTERIOR=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | test("^fonte-cfem-[0-9]"))][0].tagName // empty')
           if [ -z "$ANTERIOR" ]; then
             ANTERIOR=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("pacote-cfem-"))][0].tagName // empty')
           fi
@@ -82,7 +83,8 @@ jobs:
           ANTERIOR: ${{ steps.edicao.outputs.anterior }}
         run: |
           mkdir -p "$RUNNER_TEMP/anm" "$OBS_PUBLICADO_DIR"
-          gh release download "$ANM" --pattern arrecadacao.csv.gz --dir "$RUNNER_TEMP/anm"
+          # As autuações dão só o nome dos titulares da arrecadação detalhada (D4 de 23/12/2026).
+          gh release download "$ANM" --pattern arrecadacao.csv.gz --pattern autuacao.csv.gz --dir "$RUNNER_TEMP/anm"
           # O pacote anterior entra na pasta publicada: a publicação confere que a série não encolheu (RN-VPU-02).
           if [ -n "$ANTERIOR" ]; then
             gh release download "$ANTERIOR" --pattern publicado.tar.gz --dir "$RUNNER_TEMP"
@@ -100,6 +102,7 @@ jobs:
           uv run --project backend --no-dev python -m observatorio.coleta cfem \
             --arquivo "$RUNNER_TEMP/anm/arrecadacao.csv.gz" \
             --origem "https://github.com/$GITHUB_REPOSITORY/releases/download/$ANM/arrecadacao.csv.gz" \
+            --autuacao "$RUNNER_TEMP/anm/autuacao.csv.gz" \
             --referencias data/referencia-cfem-mensal-anm.json \
             --referencias-nacionais data/referencia-cfem-nacional-anm.json \
             --evidencias data/evidencias-anm > "$RUNNER_TEMP/resumo.json"

@@ -7,6 +7,7 @@ info:
     A API lê **só o pacote publicado** (RN-ENT-01): um lote entra no pacote apenas depois de validado contra
     publicação oficial independente, e um lote reprovado não substitui o anterior (RN-VPU-01, RN-VPU-03).
 
+    - **As contas vêm prontas.** Soma, média, percentual, índice e variação saem daqui; o consumidor só apresenta.
     - **Ausência não é zero.** Município ou mês sem observação é lacuna (RN-CFE-07).
     - **Dinheiro é texto decimal** (`"120784171.37"`), para não perder centavos (RN-CFE-11).
     - **`versao_dados`** identifica o pacote publicado; serve para invalidar cache no front.
@@ -94,12 +95,16 @@ paths:
           - type: string
           - type: 'null'
           description: 'Código da categoria dentro do indicador (RN-MOD-03): na despesa por função, `12` (função),
-            `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`. Omitido: todas as categorias.'
+            `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`; na CFEM recebida, `produtor` ou `afetado`;
+            na estimativa pela lei, `municipio`, `estado`, `afetados`, `uniao` ou uma parcela da União (`uniao.anm`,
+            `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`). Omitido: todas as categorias.'
           examples:
           - '12'
           title: Categoria
         description: 'Código da categoria dentro do indicador (RN-MOD-03): na despesa por função, `12` (função),
-          `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`. Omitido: todas as categorias.'
+          `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`; na CFEM recebida, `produtor` ou `afetado`;
+          na estimativa pela lei, `municipio`, `estado`, `afetados`, `uniao` ou uma parcela da União (`uniao.anm`,
+          `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`). Omitido: todas as categorias.'
       - name: indicador
         in: query
         required: false
@@ -109,16 +114,18 @@ paths:
             items:
               type: string
           - type: 'null'
-          description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+          description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
             Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
+            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de
+            25.000 linhas por resposta; acima dele, a consulta responde 422.'
           examples:
           - - cfem_arrecadada
-            - pib_municipal
+            - pib
           title: Indicador
-        description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+        description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
           Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
+          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000
+          linhas por resposta; acima dele, a consulta responde 422.'
       responses:
         '200':
           description: CSV em UTF-8 com BOM, separado por ponto e vírgula. Cada linha traz fonte, edição, método
@@ -128,26 +135,26 @@ paths:
               schema:
                 type: string
               example: |
-                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;metodo;limitacoes
-                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;…;…
+                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;territorio_id;territorio_nome;substancia;titular_id;titular_nome;processo_cobranca;numero_auto;processo_minerario;ano_publicacao;mes_publicacao;metodo;limitacoes
+                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;;;;;;;;;;;…;…
         '404':
           description: Dimensão desconhecida.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
+        '422':
+          description: Filtro inválido ou recorte acima do limite de linhas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroFiltro'
         '503':
           description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/dimensoes/{dimensao}:
     get:
       tags:
@@ -160,7 +167,7 @@ paths:
 
         Indicador sem publicação aparece em `status` com o motivo, sem observação inventada; temas ainda sem
         indicador aparecem em `lacunas`. Filtro inválido (`municipio_id` sem 7 dígitos, `ano_inicio` maior que
-        `ano_fim`) responde 422.
+        `ano_fim`) responde 422, e também o recorte com mais de 25.000 linhas: filtre por `indicador`.
 
         A resposta traz `ETag`; com o mesmo valor em `If-None-Match`, a API responde 304, sem corpo.
       operationId: dimensao_api_v1_dimensoes__dimensao__get
@@ -238,12 +245,16 @@ paths:
           - type: string
           - type: 'null'
           description: 'Código da categoria dentro do indicador (RN-MOD-03): na despesa por função, `12` (função),
-            `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`. Omitido: todas as categorias.'
+            `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`; na CFEM recebida, `produtor` ou `afetado`;
+            na estimativa pela lei, `municipio`, `estado`, `afetados`, `uniao` ou uma parcela da União (`uniao.anm`,
+            `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`). Omitido: todas as categorias.'
           examples:
           - '12'
           title: Categoria
         description: 'Código da categoria dentro do indicador (RN-MOD-03): na despesa por função, `12` (função),
-          `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`. Omitido: todas as categorias.'
+          `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`; na CFEM recebida, `produtor` ou `afetado`;
+          na estimativa pela lei, `municipio`, `estado`, `afetados`, `uniao` ou uma parcela da União (`uniao.anm`,
+          `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`). Omitido: todas as categorias.'
       - name: indicador
         in: query
         required: false
@@ -253,16 +264,18 @@ paths:
             items:
               type: string
           - type: 'null'
-          description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+          description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
             Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
+            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de
+            25.000 linhas por resposta; acima dele, a consulta responde 422.'
           examples:
           - - cfem_arrecadada
-            - pib_municipal
+            - pib
           title: Indicador
-        description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib_municipal`).
+        description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
           Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão.'
+          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000
+          linhas por resposta; acima dele, a consulta responde 422.'
       responses:
         '200':
           description: Successful Response
@@ -276,18 +289,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
+        '422':
+          description: Filtro inválido ou recorte acima do limite de linhas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroFiltro'
         '503':
           description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/indicadores/status:
     get:
       tags:
@@ -311,6 +324,807 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
+  /api/v1/agregacoes/{indicador}.csv:
+    get:
+      tags:
+      - agregacoes
+      summary: Somas da CFEM na RI em CSV
+      description: Os mesmos filtros da rota JSON, para download (RN-ENT-03, RN-ENT-05).
+      operationId: agregacao_csv_api_v1_agregacoes__indicador__csv_get
+      parameters:
+      - name: indicador
+        in: path
+        required: true
+        schema:
+          type: string
+          description: Indicador mensal da CFEM a somar.
+          enum:
+          - cfem_arrecadada
+          - cfem_recebida
+          - cfem_estimada
+          - cfem_estimada_regra_atual
+          title: Indicador
+        description: Indicador mensal da CFEM a somar.
+      - name: agrupar
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            enum:
+            - periodo
+            - ano
+            - mes
+            - municipio
+            - categoria
+            - substancia
+            - titular
+            type: string
+          description: Um ou mais campos, repetindo o parâmetro. `ano` dá a evolução; `ano` e `municipio`, o ranking
+            e a participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`,
+            só na `cfem_arrecadada`, os maiores.
+          default:
+          - ano
+          title: Agrupar
+        description: Um ou mais campos, repetindo o parâmetro. `ano` dá a evolução; `ano` e `municipio`, o ranking
+          e a participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`, só
+          na `cfem_arrecadada`, os maiores.
+      - name: base
+        in: query
+        required: false
+        schema:
+          enum:
+          - recorte
+          - ri
+          - para
+          - brasil
+          type: string
+          description: 'Denominador de `participacao`, no mesmo período e categoria. `recorte`: tudo o que a consulta
+            selecionou. `ri`: o total da RI com os mesmos filtros, menos o de município (peso de Parauapebas e Canaã
+            na RI). `para` e `brasil`: os totais anuais da estimativa pela lei (peso na cota do estado).'
+          default: recorte
+          title: Base
+        description: 'Denominador de `participacao`, no mesmo período e categoria. `recorte`: tudo o que a consulta
+          selecionou. `ri`: o total da RI com os mesmos filtros, menos o de município (peso de Parauapebas e Canaã
+          na RI). `para` e `brasil`: os totais anuais da estimativa pela lei (peso na cota do estado).'
+      - name: municipio_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: 'Um ou mais municípios da RI (código IBGE), somados se não agrupados. Omitido: todos.'
+          title: Municipio Id
+        description: 'Um ou mais municípios da RI (código IBGE), somados se não agrupados. Omitido: todos.'
+      - name: categoria
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Categoria da CFEM recebida (`produtor`, `afetado`) ou da estimativa (`municipio`, `estado`,
+            `afetados`, `uniao`, `uniao.*`). Nesses indicadores, filtre ou agrupe por ela.
+          title: Categoria
+        description: Categoria da CFEM recebida (`produtor`, `afetado`) ou da estimativa (`municipio`, `estado`,
+          `afetados`, `uniao`, `uniao.*`). Nesses indicadores, filtre ou agrupe por ela.
+      - name: substancia
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: Uma ou mais substâncias agrupadas, por exemplo `FERRO` (RN-CFE-28).
+          title: Substancia
+        description: Uma ou mais substâncias agrupadas, por exemplo `FERRO` (RN-CFE-28).
+      - name: titular_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: Um ou mais titulares, pelo `titular_id` da resposta.
+          title: Titular Id
+        description: Um ou mais titulares, pelo `titular_id` da resposta.
+      - name: ano_inicio
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1900
+          - type: 'null'
+          description: Primeiro ano, inclusive.
+          title: Ano Inicio
+        description: Primeiro ano, inclusive.
+      - name: ano_fim
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1900
+          - type: 'null'
+          description: Último ano, inclusive.
+          title: Ano Fim
+        description: Último ano, inclusive.
+      - name: mes_inicio
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 12
+          minimum: 1
+          description: Primeiro mês somado em cada ano. Com `mes_fim`, compara o mesmo período.
+          default: 1
+          title: Mes Inicio
+        description: Primeiro mês somado em cada ano. Com `mes_fim`, compara o mesmo período.
+      - name: mes_fim
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 12
+          minimum: 1
+          description: Último mês somado em cada ano.
+          default: 12
+          title: Mes Fim
+        description: Último mês somado em cada ano.
+      - name: limite
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+          description: 'Só os N maiores de cada período e categoria; a base não muda. Omitido: todos.'
+          title: Limite
+        description: 'Só os N maiores de cada período e categoria; a base não muda. Omitido: todos.'
+      - name: comparar_media
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - com_registro
+            - todos
+            - com_registro_sem_foco
+            - todos_sem_foco
+            type: string
+          - type: 'null'
+          description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
+            uma (RN-CFE-27). A opção diz o denominador da média. Exige `agrupar=ano`, um município por linha e,
+            na estimativa, `categoria=municipio`.
+          title: Comparar Media
+        description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
+          uma (RN-CFE-27). A opção diz o denominador da média. Exige `agrupar=ano`, um município por linha e, na
+          estimativa, `categoria=municipio`.
+      responses:
+        '200':
+          description: As mesmas somas do JSON, em UTF-8 com BOM e ponto e vírgula, com fonte, método e limitações.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '404':
+          description: Indicador sem agregação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+        '422':
+          description: Filtro inválido ou recorte acima do limite de linhas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroFiltro'
+        '503':
+          description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+  /api/v1/agregacoes/{indicador}:
+    get:
+      tags:
+      - agregacoes
+      summary: Somas, participações e rankings da CFEM na RI
+      description: |-
+        Soma, na hora, observações já publicadas dos municípios da RI Carajás (RN-ENT-01, RN-TER-02).
+
+        O município sem linha em algum mês entra na soma com o que tem, e o ano em aberto é somado até o último mês
+        publicado, com `parcial` verdadeiro e estado `provisório` (RN-CFE-05, exceção de 24/12/2026). O que falta está
+        em `aviso` e em `meses_ausentes`. Filtros incompatíveis respondem 422.
+      operationId: agregacao_api_v1_agregacoes__indicador__get
+      parameters:
+      - name: indicador
+        in: path
+        required: true
+        schema:
+          type: string
+          description: Indicador mensal da CFEM a somar.
+          enum:
+          - cfem_arrecadada
+          - cfem_recebida
+          - cfem_estimada
+          - cfem_estimada_regra_atual
+          title: Indicador
+        description: Indicador mensal da CFEM a somar.
+      - name: agrupar
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            enum:
+            - periodo
+            - ano
+            - mes
+            - municipio
+            - categoria
+            - substancia
+            - titular
+            type: string
+          description: Um ou mais campos, repetindo o parâmetro. `ano` dá a evolução; `ano` e `municipio`, o ranking
+            e a participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`,
+            só na `cfem_arrecadada`, os maiores.
+          default:
+          - ano
+          title: Agrupar
+        description: Um ou mais campos, repetindo o parâmetro. `ano` dá a evolução; `ano` e `municipio`, o ranking
+          e a participação de cada ano; `periodo`, uma linha só com todos os anos; `substancia` ou `titular`, só
+          na `cfem_arrecadada`, os maiores.
+      - name: base
+        in: query
+        required: false
+        schema:
+          enum:
+          - recorte
+          - ri
+          - para
+          - brasil
+          type: string
+          description: 'Denominador de `participacao`, no mesmo período e categoria. `recorte`: tudo o que a consulta
+            selecionou. `ri`: o total da RI com os mesmos filtros, menos o de município (peso de Parauapebas e Canaã
+            na RI). `para` e `brasil`: os totais anuais da estimativa pela lei (peso na cota do estado).'
+          default: recorte
+          title: Base
+        description: 'Denominador de `participacao`, no mesmo período e categoria. `recorte`: tudo o que a consulta
+          selecionou. `ri`: o total da RI com os mesmos filtros, menos o de município (peso de Parauapebas e Canaã
+          na RI). `para` e `brasil`: os totais anuais da estimativa pela lei (peso na cota do estado).'
+      - name: municipio_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: 'Um ou mais municípios da RI (código IBGE), somados se não agrupados. Omitido: todos.'
+          title: Municipio Id
+        description: 'Um ou mais municípios da RI (código IBGE), somados se não agrupados. Omitido: todos.'
+      - name: categoria
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Categoria da CFEM recebida (`produtor`, `afetado`) ou da estimativa (`municipio`, `estado`,
+            `afetados`, `uniao`, `uniao.*`). Nesses indicadores, filtre ou agrupe por ela.
+          title: Categoria
+        description: Categoria da CFEM recebida (`produtor`, `afetado`) ou da estimativa (`municipio`, `estado`,
+          `afetados`, `uniao`, `uniao.*`). Nesses indicadores, filtre ou agrupe por ela.
+      - name: substancia
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: Uma ou mais substâncias agrupadas, por exemplo `FERRO` (RN-CFE-28).
+          title: Substancia
+        description: Uma ou mais substâncias agrupadas, por exemplo `FERRO` (RN-CFE-28).
+      - name: titular_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: Um ou mais titulares, pelo `titular_id` da resposta.
+          title: Titular Id
+        description: Um ou mais titulares, pelo `titular_id` da resposta.
+      - name: ano_inicio
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1900
+          - type: 'null'
+          description: Primeiro ano, inclusive.
+          title: Ano Inicio
+        description: Primeiro ano, inclusive.
+      - name: ano_fim
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1900
+          - type: 'null'
+          description: Último ano, inclusive.
+          title: Ano Fim
+        description: Último ano, inclusive.
+      - name: mes_inicio
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 12
+          minimum: 1
+          description: Primeiro mês somado em cada ano. Com `mes_fim`, compara o mesmo período.
+          default: 1
+          title: Mes Inicio
+        description: Primeiro mês somado em cada ano. Com `mes_fim`, compara o mesmo período.
+      - name: mes_fim
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 12
+          minimum: 1
+          description: Último mês somado em cada ano.
+          default: 12
+          title: Mes Fim
+        description: Último mês somado em cada ano.
+      - name: limite
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+          description: 'Só os N maiores de cada período e categoria; a base não muda. Omitido: todos.'
+          title: Limite
+        description: 'Só os N maiores de cada período e categoria; a base não muda. Omitido: todos.'
+      - name: comparar_media
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - com_registro
+            - todos
+            - com_registro_sem_foco
+            - todos_sem_foco
+            type: string
+          - type: 'null'
+          description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
+            uma (RN-CFE-27). A opção diz o denominador da média. Exige `agrupar=ano`, um município por linha e,
+            na estimativa, `categoria=municipio`.
+          title: Comparar Media
+        description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
+          uma (RN-CFE-27). A opção diz o denominador da média. Exige `agrupar=ano`, um município por linha e, na
+          estimativa, `categoria=municipio`.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespostaAgregacao'
+        '404':
+          description: Indicador sem agregação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+        '422':
+          description: Filtro inválido ou recorte acima do limite de linhas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroFiltro'
+        '503':
+          description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+  /api/v1/resumos/{indicador}.csv:
+    get:
+      tags:
+      - resumos
+      summary: Variação, soma, maior e menor valor em CSV
+      description: Os mesmos filtros da rota JSON, para download (RN-ENT-03, RN-ENT-05).
+      operationId: resumo_csv_api_v1_resumos__indicador__csv_get
+      parameters:
+      - name: indicador
+        in: path
+        required: true
+        schema:
+          type: string
+          description: Indicador com série anual.
+          enum:
+          - cfem_arrecadada
+          - cfem_arrecadada_detalhada
+          - cfem_arrecadada_media
+          - cfem_arrecadada_por_habitante
+          - cfem_autuada
+          - cfem_autuada_media
+          - cfem_cota_municipal_media
+          - cfem_cota_municipal_regra_atual_media
+          - cfem_estimada
+          - cfem_estimada_regra_atual
+          - cfem_recebida
+          - cfem_recebida_por_habitante
+          - cota_parte_fpm
+          - cota_parte_icms
+          - despesa_cfem_empenhada
+          - despesa_cfem_empenhada_por_habitante
+          - despesa_cfem_liquidada
+          - despesa_cfem_liquidada_por_habitante
+          - despesa_cfem_paga
+          - despesa_cfem_paga_por_habitante
+          - despesa_funcao_empenhada
+          - despesa_funcao_empenhada_percentual
+          - despesa_funcao_empenhada_por_habitante
+          - despesa_funcao_liquidada
+          - despesa_funcao_liquidada_percentual
+          - despesa_funcao_liquidada_por_habitante
+          - despesa_funcao_paga
+          - despesa_funcao_paga_percentual
+          - despesa_funcao_paga_por_habitante
+          - despesa_nao_cfem_empenhada
+          - despesa_nao_cfem_empenhada_por_habitante
+          - despesa_nao_cfem_liquidada
+          - despesa_nao_cfem_liquidada_por_habitante
+          - despesa_nao_cfem_paga
+          - despesa_nao_cfem_paga_por_habitante
+          - despesa_total_empenhada
+          - despesa_total_empenhada_por_habitante
+          - despesa_total_liquidada
+          - despesa_total_liquidada_por_habitante
+          - despesa_total_paga
+          - despesa_total_paga_por_habitante
+          - impostos_proprios
+          - investimento_pago
+          - investimento_pago_media_ri
+          - investimento_pago_por_habitante
+          - iptu
+          - issqn
+          - participacao_icms_na_ri
+          - participacao_municipio_no_pib_ri
+          - participacao_pib_brasil
+          - participacao_pib_para
+          - participacao_ri_no_icms_pa
+          - percentual_cfem_executada_empenhada
+          - percentual_cfem_executada_liquidada
+          - percentual_cfem_executada_paga
+          - percentual_cfem_na_area_empenhada
+          - percentual_cfem_na_area_liquidada
+          - percentual_cfem_na_area_paga
+          - percentual_despesa_com_cfem_empenhada
+          - percentual_despesa_com_cfem_liquidada
+          - percentual_despesa_com_cfem_paga
+          - percentual_impostos_na_receita_corrente
+          - percentual_impostos_no_pib
+          - percentual_investimento_na_despesa
+          - percentual_na_receita_corrente
+          - percentual_setor_no_vab
+          - pib
+          - pib_impostos_liquidos
+          - pib_indice
+          - pib_per_capita
+          - pib_per_capita_ri
+          - populacao_censitaria
+          - populacao_estimada
+          - populacao_estimada_media_ri
+          - preco_cobre_media_anual
+          - preco_minerio_ferro_contrato
+          - preco_minerio_ferro_spot_media_anual
+          - receita_cfem_declarada
+          - receita_cfem_declarada_por_habitante
+          - receita_corrente_bruta
+          - receita_corrente_liquida_fundeb
+          - receita_total_declarada
+          - vab_administracao_publica
+          - vab_agropecuaria
+          - vab_industria
+          - vab_servicos
+          - vab_total
+          title: Indicador
+        description: Indicador com série anual.
+      - name: municipio_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: 'Um ou mais municípios da RI (código IBGE). Omitido: todos, e também a RI, o Pará, o Brasil
+            e os grupos, quando o indicador os tem.'
+          title: Municipio Id
+        description: 'Um ou mais municípios da RI (código IBGE). Omitido: todos, e também a RI, o Pará, o Brasil
+          e os grupos, quando o indicador os tem.'
+      - name: categoria
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Uma categoria do indicador, por exemplo `total` ou `12`.
+          title: Categoria
+        description: Uma categoria do indicador, por exemplo `total` ou `12`.
+      - name: ano_inicio
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1900
+          - type: 'null'
+          description: Primeiro ano, inclusive.
+          title: Ano Inicio
+        description: Primeiro ano, inclusive.
+      - name: ano_fim
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1900
+          - type: 'null'
+          description: Último ano, inclusive.
+          title: Ano Fim
+        description: Último ano, inclusive.
+      - name: somar_municipios
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: Junta os municípios pedidos (ou os 12) numa série só, com os anos em que todos têm valor.
+            Só em reais e em pessoas.
+          default: false
+          title: Somar Municipios
+        description: Junta os municípios pedidos (ou os 12) numa série só, com os anos em que todos têm valor. Só
+          em reais e em pessoas.
+      responses:
+        '200':
+          description: Os mesmos resumos do JSON, em UTF-8 com BOM e ponto e vírgula, com fonte, método e limitações.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '404':
+          description: Indicador sem resumo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+        '422':
+          description: Filtro inválido, soma sem sentido ou recorte grande demais.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroFiltro'
+        '503':
+          description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+  /api/v1/resumos/{indicador}:
+    get:
+      tags:
+      - resumos
+      summary: Variação, soma, maior e menor valor de cada série
+      description: |-
+        As contas entre anos, prontas para o portal e para o assistente (RN-ENT-01).
+
+        Uma linha por série (território e categoria), só com anos fechados e completos. `ano_inicial` e `ano_final` dizem
+        que anos foram comparados, que podem não ser os pedidos.
+      operationId: resumo_api_v1_resumos__indicador__get
+      parameters:
+      - name: indicador
+        in: path
+        required: true
+        schema:
+          type: string
+          description: Indicador com série anual.
+          enum:
+          - cfem_arrecadada
+          - cfem_arrecadada_detalhada
+          - cfem_arrecadada_media
+          - cfem_arrecadada_por_habitante
+          - cfem_autuada
+          - cfem_autuada_media
+          - cfem_cota_municipal_media
+          - cfem_cota_municipal_regra_atual_media
+          - cfem_estimada
+          - cfem_estimada_regra_atual
+          - cfem_recebida
+          - cfem_recebida_por_habitante
+          - cota_parte_fpm
+          - cota_parte_icms
+          - despesa_cfem_empenhada
+          - despesa_cfem_empenhada_por_habitante
+          - despesa_cfem_liquidada
+          - despesa_cfem_liquidada_por_habitante
+          - despesa_cfem_paga
+          - despesa_cfem_paga_por_habitante
+          - despesa_funcao_empenhada
+          - despesa_funcao_empenhada_percentual
+          - despesa_funcao_empenhada_por_habitante
+          - despesa_funcao_liquidada
+          - despesa_funcao_liquidada_percentual
+          - despesa_funcao_liquidada_por_habitante
+          - despesa_funcao_paga
+          - despesa_funcao_paga_percentual
+          - despesa_funcao_paga_por_habitante
+          - despesa_nao_cfem_empenhada
+          - despesa_nao_cfem_empenhada_por_habitante
+          - despesa_nao_cfem_liquidada
+          - despesa_nao_cfem_liquidada_por_habitante
+          - despesa_nao_cfem_paga
+          - despesa_nao_cfem_paga_por_habitante
+          - despesa_total_empenhada
+          - despesa_total_empenhada_por_habitante
+          - despesa_total_liquidada
+          - despesa_total_liquidada_por_habitante
+          - despesa_total_paga
+          - despesa_total_paga_por_habitante
+          - impostos_proprios
+          - investimento_pago
+          - investimento_pago_media_ri
+          - investimento_pago_por_habitante
+          - iptu
+          - issqn
+          - participacao_icms_na_ri
+          - participacao_municipio_no_pib_ri
+          - participacao_pib_brasil
+          - participacao_pib_para
+          - participacao_ri_no_icms_pa
+          - percentual_cfem_executada_empenhada
+          - percentual_cfem_executada_liquidada
+          - percentual_cfem_executada_paga
+          - percentual_cfem_na_area_empenhada
+          - percentual_cfem_na_area_liquidada
+          - percentual_cfem_na_area_paga
+          - percentual_despesa_com_cfem_empenhada
+          - percentual_despesa_com_cfem_liquidada
+          - percentual_despesa_com_cfem_paga
+          - percentual_impostos_na_receita_corrente
+          - percentual_impostos_no_pib
+          - percentual_investimento_na_despesa
+          - percentual_na_receita_corrente
+          - percentual_setor_no_vab
+          - pib
+          - pib_impostos_liquidos
+          - pib_indice
+          - pib_per_capita
+          - pib_per_capita_ri
+          - populacao_censitaria
+          - populacao_estimada
+          - populacao_estimada_media_ri
+          - preco_cobre_media_anual
+          - preco_minerio_ferro_contrato
+          - preco_minerio_ferro_spot_media_anual
+          - receita_cfem_declarada
+          - receita_cfem_declarada_por_habitante
+          - receita_corrente_bruta
+          - receita_corrente_liquida_fundeb
+          - receita_total_declarada
+          - vab_administracao_publica
+          - vab_agropecuaria
+          - vab_industria
+          - vab_servicos
+          - vab_total
+          title: Indicador
+        description: Indicador com série anual.
+      - name: municipio_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              type: string
+          - type: 'null'
+          description: 'Um ou mais municípios da RI (código IBGE). Omitido: todos, e também a RI, o Pará, o Brasil
+            e os grupos, quando o indicador os tem.'
+          title: Municipio Id
+        description: 'Um ou mais municípios da RI (código IBGE). Omitido: todos, e também a RI, o Pará, o Brasil
+          e os grupos, quando o indicador os tem.'
+      - name: categoria
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Uma categoria do indicador, por exemplo `total` ou `12`.
+          title: Categoria
+        description: Uma categoria do indicador, por exemplo `total` ou `12`.
+      - name: ano_inicio
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1900
+          - type: 'null'
+          description: Primeiro ano, inclusive.
+          title: Ano Inicio
+        description: Primeiro ano, inclusive.
+      - name: ano_fim
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1900
+          - type: 'null'
+          description: Último ano, inclusive.
+          title: Ano Fim
+        description: Último ano, inclusive.
+      - name: somar_municipios
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: Junta os municípios pedidos (ou os 12) numa série só, com os anos em que todos têm valor.
+            Só em reais e em pessoas.
+          default: false
+          title: Somar Municipios
+        description: Junta os municípios pedidos (ou os 12) numa série só, com os anos em que todos têm valor. Só
+          em reais e em pessoas.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespostaResumo'
+        '404':
+          description: Indicador sem resumo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+        '422':
+          description: Filtro inválido, soma sem sentido ou recorte grande demais.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErroFiltro'
+        '503':
+          description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
   /saude:
     get:
       tags:
@@ -327,6 +1141,207 @@ paths:
                 $ref: '#/components/schemas/Saude'
 components:
   schemas:
+    Agregado:
+      properties:
+        indicador:
+          type: string
+          title: Indicador
+          description: Indicador somado; com substância ou titular, `cfem_arrecadada_detalhada`.
+        ano:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Ano
+          description: Ano, se agrupado por `ano`.
+        mes:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Mes
+          description: Mês, se agrupado por `mes`.
+        municipio_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Municipio Id
+          description: Código IBGE, se agrupado por `municipio`.
+        municipio_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Municipio Nome
+        categoria:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Categoria
+          description: Categoria somada (RN-MOD-03); categorias diferentes nunca se somam.
+        categoria_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Categoria Nome
+        substancia:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Substancia
+          description: Substância agrupada (RN-CFE-28), se agrupado por `substancia`.
+        titular_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Titular Id
+          description: CNPJ ou CPF mascarado, se agrupado por `titular`.
+        titular_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Titular Nome
+        valor:
+          type: string
+          title: Valor
+          description: Soma decimal, em texto (RN-CFE-11).
+          examples:
+          - '2883400000.00'
+        unidade:
+          type: string
+          title: Unidade
+        natureza_valor:
+          type: string
+          enum:
+          - informado
+          - zero real
+          title: Natureza Valor
+        valor_base:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Valor Base
+          description: Denominador da participação, no mesmo período e categoria (RN-MOD-17); nulo se não houver.
+        participacao:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Participacao
+          description: '`valor` ÷ `valor_base`, em %, com 4 casas; soma sobre soma (RN-MOD-18).'
+          examples:
+          - '44.6800'
+        resto_da_base:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Resto Da Base
+          description: '`valor_base` − `valor`. Com `base=para`, o Pará menos a RI; nulo se não houver base.'
+        estado_validacao:
+          type: string
+          enum:
+          - validado
+          - provisório
+          title: Estado Validacao
+          description: O pior estado entre as observações somadas e as da base.
+        parcial:
+          type: boolean
+          title: Parcial
+          description: 'Verdadeiro se algum mês do período pedido não tem publicação em nenhum município da RI:
+            o ano em aberto (RN-CFE-06) ou um mês ausente no arquivo da ANM (RN-CFE-08).'
+        ultimo_mes:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Ultimo Mes
+          description: Último mês publicado na RI no ano mais recente somado; no ano parcial, até onde a soma vai.
+        municipios_com_meses_ausentes:
+          type: integer
+          title: Municipios Com Meses Ausentes
+          description: Municípios do recorte sem linha em algum mês publicado para a RI; ver `meses_ausentes`.
+        aviso:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Aviso
+          description: O que falta na soma, em texto; nulo se nada falta.
+        fonte:
+          type: string
+          title: Fonte
+        edicao_fonte:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Edicao Fonte
+        atualizado_em:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Atualizado Em
+        versao_tratamento:
+          type: string
+          title: Versao Tratamento
+        media_ri:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Media Ri
+          description: Média por município da RI no mesmo período, só com `comparar_media` (RN-CFE-27).
+        vezes_media_ri:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Vezes Media Ri
+          description: '`valor` ÷ `media_ri`, com 2 casas: quantas vezes a média da RI.'
+        media_para:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Media Para
+          description: Média por município do Pará no mesmo período, só com `comparar_media` (RN-CFE-27).
+        vezes_media_para:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Vezes Media Para
+          description: '`valor` ÷ `media_para`, com 2 casas: quantas vezes a média do Pará.'
+        media_brasil:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Media Brasil
+          description: Média por município do Brasil no mesmo período, só com `comparar_media` (RN-CFE-27).
+        vezes_media_brasil:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Vezes Media Brasil
+          description: '`valor` ÷ `media_brasil`, com 2 casas: quantas vezes a média do Brasil.'
+      type: object
+      required:
+      - indicador
+      - ano
+      - mes
+      - municipio_id
+      - municipio_nome
+      - categoria
+      - categoria_nome
+      - substancia
+      - titular_id
+      - titular_nome
+      - valor
+      - unidade
+      - natureza_valor
+      - valor_base
+      - participacao
+      - resto_da_base
+      - estado_validacao
+      - parcial
+      - ultimo_mes
+      - municipios_com_meses_ausentes
+      - aviso
+      - fonte
+      - edicao_fonte
+      - atualizado_em
+      - versao_tratamento
+      title: Agregado
+      description: Uma soma de observações publicadas. Os campos do grupo que não foi pedido em `agrupar` vêm nulos.
     Erro:
       properties:
         detail:
@@ -340,15 +1355,82 @@ components:
       - detail
       title: Erro
       description: Corpo dos erros 404 e 503.
-    HTTPValidationError:
+    ErroFiltro:
       properties:
         detail:
-          items:
-            $ref: '#/components/schemas/ValidationError'
-          type: array
+          anyOf:
+          - type: string
+          - items:
+              $ref: '#/components/schemas/ItemInvalido'
+            type: array
           title: Detail
+          description: Texto quando a regra da rota recusa o filtro (município, período, indicador, limite de linhas);
+            lista quando um parâmetro tem tipo ou faixa inválida.
+          examples:
+          - ano_inicio maior que ano_fim
       type: object
-      title: HTTPValidationError
+      required:
+      - detail
+      title: ErroFiltro
+      description: Corpo do erro 422, nas duas formas que a API envia.
+    ItemInvalido:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Loc
+          description: Onde está o erro.
+          examples:
+          - - query
+            - ano_inicio
+        msg:
+          type: string
+          title: Msg
+          description: O que está errado.
+        type:
+          type: string
+          title: Type
+          description: Código do erro.
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ItemInvalido
+      description: Um parâmetro que não passou na conferência de tipo ou de faixa.
+    MesesAusentes:
+      properties:
+        ano:
+          type: integer
+          title: Ano
+        categoria:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Categoria
+        municipio_id:
+          type: string
+          title: Municipio Id
+        municipio_nome:
+          type: string
+          title: Municipio Nome
+        meses:
+          items:
+            type: integer
+          type: array
+          title: Meses
+      type: object
+      required:
+      - ano
+      - categoria
+      - municipio_id
+      - municipio_nome
+      - meses
+      title: MesesAusentes
+      description: 'RN-CFE-07: meses em que o município não tem linha, com causa não confirmada. Não são zero.'
     Metadados:
       properties:
         fonte:
@@ -390,13 +1472,13 @@ components:
           - type: string
           - type: 'null'
           title: Municipio Id
-          description: Código IBGE de 7 dígitos; nulo nos níveis RI, global e grupo (RN-TER, RN-MOD-19).
+          description: Código IBGE de 7 dígitos; nulo nos níveis RI, global, grupo, estado e país (RN-TER, RN-MOD-19).
         municipio_nome:
           anyOf:
           - type: string
           - type: 'null'
           title: Municipio Nome
-          description: Nome do município; nulo nos níveis RI, global e grupo.
+          description: Nome do município; nulo nos níveis RI, global, grupo, estado e país.
         nivel_territorial:
           type: string
           enum:
@@ -404,10 +1486,13 @@ components:
           - RI
           - global
           - grupo
+          - estado
+          - pais
           title: Nivel Territorial
           description: Município, a Região de Integração, `global` (série internacional sem recorte territorial,
-            como o preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19) ou `grupo` (média de um grupo
-            de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026).
+            como o preço de commodity; RN-MOD-03, exceção de 21/11/2026; RN-MOD-19), `grupo` (média de um grupo
+            de municípios que não é a RI, identificado no campo `grupo`; exceção de 28/11/2026) ou `estado` e `pais`
+            (o território do campo `territorio_id`; exceções de 15/12/2026 e de 19/12/2026).
         ano:
           type: integer
           title: Ano
@@ -474,8 +1559,11 @@ components:
           - type: 'null'
           title: Categoria
           description: 'Código da categoria dentro do indicador, quando houver (RN-MOD-03, exceção de 25/11/2026):
-            na despesa por função, `12` (função), `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`.
-            Nulo nos indicadores sem categoria.'
+            na despesa por função, `12` (função), `12.361` (subfunção), `12.demais` (Demais Subfunções) ou `total`;
+            na CFEM recebida, `produtor` ou `afetado`, que nunca se somam (RN-CFE-10, exceção de 20/12/2026); na
+            estimativa pela lei, o destino (`municipio`, `estado`, `afetados`, `uniao`) ou a parcela da União (`uniao.anm`,
+            `uniao.dnpm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama`; RN-CFE-26); em `atividade_principal_vab`,
+            a atividade econômica, com a posição (1 a 3) em `valor` (RN-FNT-02). Nulo nos indicadores sem categoria.'
           examples:
           - '12.361'
         categoria_nome:
@@ -504,8 +1592,12 @@ components:
           title: Conferencia
           description: 'Conferência com uma segunda declaração, quando ela só informa (RN-CFE-24, decisão de 05/12/2026):
             na CFEM declarada pelo município, `conferido` (MSC igual à DCA na tolerância), `divergente` ou `sem
-            referência`; nas médias, quantos membros não conferiam. Nulo nos indicadores em que a conferência é
-            trava de publicação (RN-VPU-07).'
+            referência`; na despesa por função, desde 26/12/2026, os mesmos três, contra o RREO ou a MSC, ao centavo
+            (RN-FNT-04); nas receitas e nos impostos da DCA, em até R$ 1 ou 0,5% (RN-ENT-12, RN-IND-14); nas médias,
+            quantos membros não conferiam; na CFEM recebida, `sem referência` na categoria `afetado`, publicada
+            sem referência externa (RN-VPU-07, 20/12/2026); na estimativa pela lei, a base do total do Pará contra
+            a tabela da ANM por estado, em 1% (RN-CFE-26). Nulo nos indicadores e categorias em que a conferência
+            é trava de publicação (RN-VPU-07).'
           examples:
           - conferido
         municipios_na_media:
@@ -513,7 +1605,8 @@ components:
           - type: integer
           - type: 'null'
           title: Municipios Na Media
-          description: Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026).
+          description: Número de municípios da média, no nível `grupo` (RN-CFE-24, decisão de 30/11/2026) e nas
+            médias da RI, do Pará e do Brasil (RN-CFE-27).
           examples:
           - 12
         aviso:
@@ -523,7 +1616,9 @@ components:
           title: Aviso
           description: 'Aviso de leitura do valor: média com menos de 5 municípios, pouco representativa (RN-CFE-24,
             30/11/2026), o motivo de uma média ausente ou, no ano em que o código da conta muda, a mudança na classificação
-            contábil do Tesouro (RN-ENT-12).'
+            contábil do Tesouro (RN-ENT-12). Na CFEM recebida, o mês do lançamento em 2022 e 2023 e o total anual
+            incompleto de 2025 (RN-CFE-08). Na estimativa pela lei, a ressalva sobre o destino da parcela dos afetados
+            (RN-CFE-25, exceção 2) e a parcela arredondada a zero (RN-CFE-26).'
         mes_referencia:
           anyOf:
           - type: integer
@@ -543,6 +1638,82 @@ components:
             por exemplo `1.7.2.1.50.0.0`. O ano da troca leva o `aviso` da mudança na classificação contábil.'
           examples:
           - 1.7.2.1.50.0.0
+        territorio_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Territorio Id
+          description: 'Código IBGE do território nos níveis `estado` e `pais` (RN-MOD-03, exceção de 15/12/2026):
+            `15` para o Pará, `1` para o Brasil. Nulo nos outros níveis.'
+          examples:
+          - '15'
+        territorio_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Territorio Nome
+          description: Nome do território nos níveis `estado` e `pais`, por exemplo `Pará`. Nulo nos outros níveis.
+          examples:
+          - Pará
+        substancia:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Substancia
+          description: Substância agrupada, sem o prefixo `MINÉRIO DE` (RN-CFE-28), na CFEM arrecadada detalhada
+            (RN-MOD-03, exceção de 23/12/2026) e nas autuações (25/12/2026). Nulo nos outros indicadores.
+          examples:
+          - FERRO
+        titular_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Titular Id
+          description: CNPJ do titular (14 dígitos), CPF já mascarado pela ANM ou `não informado`, na CFEM arrecadada
+            detalhada e nas autuações. Nulo nos outros indicadores.
+          examples:
+          - '33592510000154'
+        titular_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Titular Nome
+          description: 'Titular para exibição: o nome, quando o CNPJ aparece nas autuações da ANM, com o CNPJ formatado;
+            só o CNPJ; ou `Pessoa física` com o CPF mascarado. Nas autuações, o nome e o CPF/CNPJ como a ANM os
+            publica.'
+        processo_cobranca:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Processo Cobranca
+          description: Processo de cobrança da autuação, `NNNNNN/AAAA`; o ano dele é o `ano` da observação (RN-CFE-14,
+            exceção de 25/12/2026). Só em `cfem_autuacao`, como os quatro campos seguintes (RN-MOD-03).
+          examples:
+          - 950245/2016
+        numero_auto:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Numero Auto
+          description: Número do auto, quando o arquivo da ANM o traz. Só em `cfem_autuacao`.
+        processo_minerario:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Processo Minerario
+          description: Processo minerário fiscalizado, `NNNNNN/AAAA`. Só em `cfem_autuacao`.
+        ano_publicacao:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Ano Publicacao
+          description: Ano da publicação da autuação no Diário Oficial, quando informado. Só em `cfem_autuacao`.
+        mes_publicacao:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Mes Publicacao
+          description: Mês da publicação no Diário Oficial, quando informado. Só em `cfem_autuacao`.
       additionalProperties: false
       type: object
       required:
@@ -577,6 +1748,56 @@ components:
         unidade: BRL nominal
         valor: '120784171.37'
         versao_tratamento: 1.0.0
+    RespostaAgregacao:
+      properties:
+        filtros:
+          additionalProperties:
+            anyOf:
+            - type: string
+            - type: integer
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          type: object
+          title: Filtros
+          description: Os filtros aplicados.
+        versao_dados:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Versao Dados
+          description: Versão do pacote publicado lido (hash).
+        notas:
+          items:
+            type: string
+          type: array
+          title: Notas
+          description: Avisos de leitura.
+        dados:
+          items:
+            $ref: '#/components/schemas/Agregado'
+          type: array
+          title: Dados
+          description: Em ordem de período e categoria e, dentro deles, do maior valor.
+        meses_ausentes:
+          items:
+            $ref: '#/components/schemas/MesesAusentes'
+          type: array
+          title: Meses Ausentes
+          description: Os meses que faltam nas somas (RN-CFE-07).
+        status:
+          $ref: '#/components/schemas/StatusIndicador'
+      type: object
+      required:
+      - filtros
+      - versao_dados
+      - notas
+      - dados
+      - meses_ausentes
+      - status
+      title: RespostaAgregacao
+      description: 'Envelope da agregação: filtros, somas, o que falta nelas e a situação do indicador.'
     RespostaDimensao:
       properties:
         filtros:
@@ -636,6 +1857,219 @@ components:
       - lacunas
       title: RespostaDimensao
       description: 'Envelope híbrido da Fase 1: filtros, observações, status, metadados e lacunas (ADR-010, RN-MOD-03).'
+    RespostaResumo:
+      properties:
+        filtros:
+          additionalProperties:
+            anyOf:
+            - type: string
+            - type: integer
+            - type: boolean
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          type: object
+          title: Filtros
+          description: Os filtros aplicados.
+        versao_dados:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Versao Dados
+          description: Versão do pacote publicado lido (hash).
+        notas:
+          items:
+            type: string
+          type: array
+          title: Notas
+          description: Avisos de leitura.
+        dados:
+          items:
+            $ref: '#/components/schemas/Resumo'
+          type: array
+          title: Dados
+        status:
+          $ref: '#/components/schemas/StatusIndicador'
+      type: object
+      required:
+      - filtros
+      - versao_dados
+      - notas
+      - dados
+      - status
+      title: RespostaResumo
+      description: 'Envelope dos resumos: filtros, séries e a situação do indicador.'
+    Resumo:
+      properties:
+        indicador:
+          type: string
+          title: Indicador
+        nivel_territorial:
+          type: string
+          title: Nivel Territorial
+        municipio_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Municipio Id
+          description: Nulo nas somas de municípios e nos outros níveis.
+        municipio_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Municipio Nome
+        territorio_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Territorio Id
+          description: '`15` para o Pará e `1` para o Brasil.'
+        territorio_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Territorio Nome
+        grupo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Grupo
+          description: Grupo da média, no nível `grupo`.
+        categoria:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Categoria
+        categoria_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Categoria Nome
+        substancia:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Substancia
+        titular_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Titular Id
+        titular_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Titular Nome
+        unidade:
+          type: string
+          title: Unidade
+        ano_inicial:
+          type: integer
+          title: Ano Inicial
+          description: 'Primeiro ano com valor no recorte: pode ser depois do pedido.'
+        valor_inicial:
+          type: string
+          title: Valor Inicial
+        ano_final:
+          type: integer
+          title: Ano Final
+          description: 'Último ano com valor no recorte: pode ser antes do pedido.'
+        valor_final:
+          type: string
+          title: Valor Final
+        diferenca:
+          type: string
+          title: Diferenca
+          description: '`valor_final` − `valor_inicial`, na unidade da série; em pontos percentuais quando ela é
+            `%`.'
+        variacao_percentual:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Variacao Percentual
+          description: '`diferenca` ÷ `valor_inicial`, em %, com 2 casas. Nula quando a série já é `%` (use `diferenca`),
+            quando o valor inicial não é positivo ou quando só há um ano.'
+          examples:
+          - '37.42'
+        ano_maior:
+          type: integer
+          title: Ano Maior
+          description: Ano do maior valor; no empate, o primeiro.
+        valor_maior:
+          type: string
+          title: Valor Maior
+        ano_menor:
+          type: integer
+          title: Ano Menor
+          description: Ano do menor valor; no empate, o primeiro.
+        valor_menor:
+          type: string
+          title: Valor Menor
+        soma:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Soma
+          description: Soma dos `anos_com_valor` anos. Só em valores em reais que se somam; nula nos demais.
+        anos_com_valor:
+          type: integer
+          title: Anos Com Valor
+        anos_sem_valor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Anos Sem Valor
+          description: Anos entre o inicial e o final que ficaram fora, separados por vírgula.
+          examples:
+          - '2022'
+        aviso:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Aviso
+          description: Os avisos do ano inicial e do final, como a mudança de método.
+        fonte:
+          type: string
+          title: Fonte
+        atualizado_em:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Atualizado Em
+      type: object
+      required:
+      - indicador
+      - nivel_territorial
+      - municipio_id
+      - municipio_nome
+      - territorio_id
+      - territorio_nome
+      - grupo
+      - categoria
+      - categoria_nome
+      - substancia
+      - titular_id
+      - titular_nome
+      - unidade
+      - ano_inicial
+      - valor_inicial
+      - ano_final
+      - valor_final
+      - diferenca
+      - variacao_percentual
+      - ano_maior
+      - valor_maior
+      - ano_menor
+      - valor_menor
+      - soma
+      - anos_com_valor
+      - anos_sem_valor
+      - aviso
+      - fonte
+      - atualizado_em
+      title: Resumo
+      description: Uma série anual resumida. Só entram anos fechados, validados e completos.
     Saude:
       properties:
         estado:
@@ -704,35 +2138,13 @@ components:
       - metadados
       title: StatusIndicador
       description: Situação de publicação de um indicador (RN-ENT-04).
-    ValidationError:
-      properties:
-        loc:
-          items:
-            anyOf:
-            - type: string
-            - type: integer
-          type: array
-          title: Location
-        msg:
-          type: string
-          title: Message
-        type:
-          type: string
-          title: Error Type
-        input:
-          title: Input
-        ctx:
-          type: object
-          title: Context
-      type: object
-      required:
-      - loc
-      - msg
-      - type
-      title: ValidationError
 tags:
 - name: dimensoes
   description: Observações por dimensão do observatório, em JSON ou CSV.
+- name: agregacoes
+  description: Somas, participações e rankings da CFEM na RI Carajás, calculados sobre o pacote publicado.
+- name: resumos
+  description: Variação entre anos, soma, maior e menor valor de cada série, sobre o pacote publicado.
 - name: indicadores
   description: Situação de publicação de cada indicador.
 - name: saude

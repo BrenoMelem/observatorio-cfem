@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from collections import defaultdict
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -24,21 +25,83 @@ from observatorio.api.repositories.publicacao import (
     resolver_pacote,
 )
 from observatorio.modelo.pacote import DescricaoPacote
+from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO, MESES_AUSENTES_NO_ARQUIVO
 
+MEDIAS_CFEM = (
+    "cfem_arrecadada_media",
+    "cfem_arrecadada_media_acumulada",
+    "cfem_cota_municipal_media",
+    "cfem_cota_municipal_media_acumulada",
+    "cfem_cota_municipal_regra_atual_media",
+    "cfem_cota_municipal_regra_atual_media_acumulada",
+)
+AUTUACOES = ("cfem_autuada", "cfem_autuacao", "cfem_autuada_media")
+POR_HABITANTE_IBGE = (
+    "cfem_arrecadada_por_habitante",
+    "cfem_recebida_por_habitante",
+    "despesa_funcao_empenhada_por_habitante",
+    "despesa_funcao_liquidada_por_habitante",
+    "despesa_funcao_paga_por_habitante",
+    "investimento_pago_por_habitante",
+)
+"""Valores por habitante com a população do IBGE (RN-IND-12); os demais `_por_habitante` usam a da DCA."""
+IMPOSTOS = (
+    "impostos_proprios",
+    "iptu",
+    "issqn",
+    "cota_parte_fpm",
+    "percentual_impostos_na_receita_corrente",
+    "percentual_impostos_no_pib",
+)
+CONTAS_DO_PIB = (
+    "pib_per_capita_ri",
+    "pib_indice",
+    "participacao_municipio_no_pib_ri",
+    "percentual_setor_no_vab",
+)
+CONTAS_DO_SICONFI = (
+    "percentual_na_receita_corrente",
+    "despesa_funcao_empenhada_percentual",
+    "despesa_funcao_liquidada_percentual",
+    "despesa_funcao_paga_percentual",
+    "investimento_pago_media_ri",
+)
+MEDIAS_ANUAIS_DE_PRECO = ("preco_minerio_ferro_spot_media_anual", "preco_cobre_media_anual")
+POPULACAO_MEDIA = "populacao_estimada_media_ri"
+CONTAS_PRONTAS = (*CONTAS_DO_PIB, *CONTAS_DO_SICONFI, *MEDIAS_ANUAIS_DE_PRECO, POPULACAO_MEDIA)
+"""RN-ENT-01 (26/12/2026): as contas fixas, calculadas na montagem para o consumidor só apresentar."""
 DIMENSOES = {
     "social": (
         "populacao_estimada",
+        "populacao_censitaria",
+        POPULACAO_MEDIA,
         "despesa_funcao_empenhada",
         "despesa_funcao_liquidada",
         "despesa_funcao_paga",
     ),
     "economica": (
         "cfem_arrecadada",
+        "cfem_arrecadada_detalhada",
+        "cfem_arrecadada_media",
+        "cfem_arrecadada_media_acumulada",
+        "cfem_cota_municipal_media",
+        "cfem_cota_municipal_media_acumulada",
+        "cfem_cota_municipal_regra_atual_media",
+        "cfem_cota_municipal_regra_atual_media_acumulada",
+        "cfem_autuada",
+        "cfem_autuacao",
+        "cfem_autuada_media",
+        "cfem_recebida",
+        "cfem_estimada",
+        "cfem_estimada_regra_atual",
         "preco_minerio_ferro_contrato",
         "preco_minerio_ferro_spot",
         "preco_cobre",
-        "pib_municipal",
+        "pib",
         "pib_per_capita",
+        "participacao_pib_para",
+        "participacao_pib_brasil",
+        "atividade_principal_vab",
         "pib_impostos_liquidos",
         "vab_total",
         "vab_agropecuaria",
@@ -81,14 +144,35 @@ DIMENSOES = {
         "receita_corrente_bruta",
         "receita_corrente_liquida_fundeb",
         "cota_parte_icms",
+        "participacao_icms_na_ri",
+        "participacao_ri_no_icms_pa",
         "investimento_pago",
         "percentual_investimento_na_despesa",
+        *POR_HABITANTE_IBGE,
+        *IMPOSTOS,
+        *CONTAS_DO_PIB,
+        *CONTAS_DO_SICONFI,
+        *MEDIAS_ANUAIS_DE_PRECO,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
 }
 MOTIVOS = {
     "cfem_arrecadada": "Lote da API CFEM sem homologação demonstrada para esta camada (RN-VPU-10).",
+    "cfem_arrecadada_detalhada": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-28).",
+    **dict.fromkeys(MEDIAS_CFEM, "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-27)."),
+    **dict.fromkeys(AUTUACOES, "Sai com a primeira coleta aprovada das autuações da ANM (RN-CFE-13)."),
+    "cfem_recebida": (
+        "Distribuição da CFEM da ANM sem publicação homologada nesta camada (RN-CFE-10, RN-CFE-12): falta a "
+        "referência capturada da página da ANM ou nenhum lote foi aprovado."
+    ),
+    **{
+        indicador: (
+            "Estimativa da CFEM pela lei sem publicação homologada nesta camada (RN-CFE-25, RN-CFE-26): ela sai "
+            "da CFEM arrecadada aprovada, na mesma coleta."
+        )
+        for indicador in ("cfem_estimada", "cfem_estimada_regra_atual")
+    },
     "preco_minerio_ferro_contrato": "Série do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
     "preco_minerio_ferro_spot": "Série do Pink Sheet sem publicação homologada nesta camada (RN-TMP-13, RN-VPU-07).",
     "preco_cobre": "Série do Pink Sheet sem publicação homologada nesta camada (RN-FNT-05, RN-VPU-07).",
@@ -133,6 +217,8 @@ MOTIVOS = {
             "receita_corrente_bruta",
             "receita_corrente_liquida_fundeb",
             "cota_parte_icms",
+            "participacao_icms_na_ri",
+            "participacao_ri_no_icms_pa",
             "investimento_pago",
             "percentual_investimento_na_despesa",
         )
@@ -140,7 +226,9 @@ MOTIVOS = {
     **{
         indicador: "PIB dos Municípios do SIDRA sem publicação homologada nesta camada (RN-FNT-02)."
         for indicador in (
-            "pib_municipal",
+            "pib",
+            "participacao_pib_para",
+            "participacao_pib_brasil",
             "pib_impostos_liquidos",
             "vab_total",
             "vab_agropecuaria",
@@ -149,13 +237,36 @@ MOTIVOS = {
             "vab_administracao_publica",
         )
     },
+    **dict.fromkeys(IMPOSTOS, "Sai com a próxima coleta aprovada do SICONFI (RN-IND-14)."),
+    "percentual_impostos_no_pib": (
+        "Calculado na montagem do pacote: sai quando ele tem os impostos próprios do SICONFI e o PIB do IBGE (RN-IND-14)."
+    ),
     "pib_per_capita": "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada para o per capita.",
+    **dict.fromkeys(
+        ("populacao_estimada", "populacao_censitaria"),
+        "Sai com a primeira coleta aprovada da população do IBGE (RN-FNT-01, RN-IND-12).",
+    ),
+    **dict.fromkeys(
+        POR_HABITANTE_IBGE,
+        "Calculado na montagem do pacote; falta a publicação do valor de origem ou a da população do IBGE "
+        "(RN-IND-12).",
+    ),
+    **dict.fromkeys(
+        CONTAS_PRONTAS,
+        "Calculado na montagem do pacote; falta a publicação de algum valor de origem (RN-ENT-01).",
+    ),
+    "atividade_principal_vab": (
+        "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada das atividades (RN-FNT-02)."
+    ),
 }
+PIB_REGIONAL = frozenset({"pib", "participacao_pib_para", "participacao_pib_brasil"})
 RECEITAS_DCA = frozenset(
     {
         "receita_corrente_bruta",
         "receita_corrente_liquida_fundeb",
         "cota_parte_icms",
+        "participacao_icms_na_ri",
+        "participacao_ri_no_icms_pa",
         "investimento_pago",
         "percentual_investimento_na_despesa",
     }
@@ -166,17 +277,59 @@ LACUNAS = {
     ],
     "economica": [
         (
-            "Distribuição recebida: sem publicação homologada nesta camada. Receita corrente, cota-parte do ICMS e "
-            "investimento: o ano corrente fica ausente até a DCA (RN-ENT-12)."
+            "Estimativa da CFEM pela lei: os totais do Pará e do Brasil saem só em ano fechado; o Brasil só no ano "
+            "em que a soma do arquivo confere em 1% com a tabela da ANM (RN-CFE-26)."
+        ),
+        (
+            "Receita corrente, cota-parte do ICMS, divisão do ICMS e investimento: o ano corrente fica ausente até "
+            "a DCA (RN-ENT-12)."
+        ),
+        (
+            "Impostos próprios, IPTU, ISSQN e FPM: o ano corrente fica ausente até a DCA; a proporção do PIB vai só "
+            "até o último ano com PIB municipal (RN-IND-14)."
+        ),
+        (
+            "Valor adicionado por setor e atividades de maior valor adicionado: o IBGE publicou 2022 e 2023 só com o "
+            "PIB e o PIB per capita; não há indústria extrativa em separado por município (RN-FNT-02)."
         ),
         (
             "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
             "(RN-CFE-24); o motivo está no relatório de qualidade do SICONFI."
         ),
+        (
+            "Valores por habitante com a população do IBGE: 2007 e 2010 ficam ausentes, porque o IBGE não publicou "
+            "estimativa municipal nesses anos (RN-IND-12)."
+        ),
     ],
     "ambiental": ["Uso do solo, emissões e saneamento domiciliar: sem publicação homologada nesta camada."],
     "institucional": ["Índices compostos, receita e gestão pública: sem publicação homologada nesta camada."],
 }
+
+
+MAX_LINHAS = 25_000
+"""Teto de linhas por resposta (decisão do mantenedor de 26/12/2026): a dimensão econômica inteira dava 1,1 GiB de CSV
+e levava a API a 4,9 GiB de memória. Cada indicador cabe inteiro, e o CSV aberto continua completo (RN-ENT-03)."""
+
+
+class RespostaGrande(Exception):
+    """O recorte passa de `MAX_LINHAS`; a mensagem diz como reduzi-lo."""
+
+
+def conferir_tamanho(
+    linhas: int, como: str = "peça menos `indicador` por vez ou filtre por `categoria`"
+) -> None:
+    """RN-ENT-03: recusa o recorte grande antes de montar a resposta."""
+    if linhas > MAX_LINHAS:
+        raise RespostaGrande(f"O recorte tem {linhas} linhas e o limite é {MAX_LINHAS}: {como}")
+
+
+@dataclass(frozen=True)
+class _Resumo:
+    """O que o status diz da série inteira; não muda enquanto o pacote é o mesmo."""
+
+    ano_referencia: int | None
+    atualizado_em: str | None
+    edicao: str | None
 
 
 @dataclass(frozen=True)
@@ -188,6 +341,8 @@ class Pacote:
     versao: str
     consumo: dict[str, dict[str, object]] | None = None
     por_indicador: dict[str, list[Observacao]] = field(init=False, repr=False, compare=False)
+    resumos: dict[str, "_Resumo"] = field(init=False, repr=False, compare=False, default_factory=dict)
+    """Preenchido no primeiro uso de cada indicador (`_resumo`)."""
 
     def __post_init__(self) -> None:
         indice: dict[str, list[Observacao]] = defaultdict(list)
@@ -239,7 +394,8 @@ o pacote inteiro cada uma, disputando o mesmo processo (diagnóstico de 09/12/20
 def _montar_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
     """RN-VPU-01: lê e confere os parquets, o manifesto e o controle do assistente de uma versão."""
     definicoes = manifesto_publicado(pasta)
-    populacao = populacao_publicada(pasta)
+    # O `populacao.json` da Fase 1 só vale enquanto o pacote não traz o parquet da fonte (RN-FNT-01).
+    populacao = [] if "populacao_estimada" in descricao.indicadores else populacao_publicada(pasta)
     populacao.extend(indicadores_publicados(pasta, descricao))
     try:
         consumo = json.loads((pasta / "consumo_assistente.json").read_bytes())
@@ -250,7 +406,7 @@ def _montar_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
             for v in consumo.values()
         ):
             raise ValueError("Controle inválido")
-    except (OSError, ValueError) as erro:
+    except (OSError, ValueError, RecursionError) as erro:
         raise PublicacaoInvalida("Controle do assistente inválido") from erro
     return Pacote(definicoes, populacao, descricao.versao, consumo)
 
@@ -370,15 +526,49 @@ _DATA_NA_EDICAO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}
 def _chave_edicao(edicao: str) -> tuple[int, float, str]:
     """Edições datadas comparadas pela data mais recente que trazem ("DCA HO 2026-08-18…" > "DCA RE 2025-05-28…",
     e não pelo texto); numéricas, como número ("10" > "9"); as demais, como texto (RN-ENT-04)."""
-    if datas := _DATA_NA_EDICAO.findall(edicao):
-        return (2, max(_chave_data(d).timestamp() for d in datas), edicao)
-    return (1, float(edicao), edicao) if edicao.isdigit() else (0, 0.0, edicao)
+    datas = []
+    for texto in _DATA_NA_EDICAO.findall(edicao):
+        with suppress(
+            ValueError
+        ):  # data impossível (mês 99): a edição é só proveniência e não derruba a consulta
+            datas.append(_chave_data(texto).timestamp())
+    if datas:
+        return (2, max(datas), edicao)
+    return (1, float(edicao), edicao) if edicao.isdecimal() else (0, 0.0, edicao)
 
 
 def _chave_data(texto: str) -> datetime:
     """Datas ISO 8601 comparadas como data, aceitando "Z" ou deslocamento ("+00:00")."""
     data = datetime.fromisoformat(texto)
     return data if data.tzinfo else data.replace(tzinfo=UTC)
+
+
+def _resumo(id_: str, pacote: Pacote) -> _Resumo:
+    """RN-ENT-04: lê a série uma vez por pacote; o status de todos os indicadores levava 1,1 s por pedido."""
+    if (pronto := pacote.resumos.get(id_)) is not None:
+        return pronto
+    observacoes = pacote.por_indicador.get(id_, [])
+    # Em ordem, para o desempate entre datas iguais escritas de formas diferentes não variar.
+    datas = sorted({o.atualizado_em for o in observacoes if o.atualizado_em})
+    try:
+        atualizado_em = max(datas, key=_chave_data, default=None)
+    except ValueError as erro:
+        raise PublicacaoInvalida(f"Data de atualização inválida em {id_}") from erro
+    resumo = _Resumo(
+        ano_referencia=max((o.ano for o in observacoes), default=None),
+        atualizado_em=atualizado_em,
+        edicao=max({o.edicao_fonte for o in observacoes if o.edicao_fonte}, key=_chave_edicao, default=None),
+    )
+    pacote.resumos[id_] = resumo
+    return resumo
+
+
+POSTERIORES_AO_MANIFESTO = {
+    "pib_per_capita": "PIB per capita",
+    "populacao_censitaria": "População do Censo 2022 e da relação de 2023",
+    **{i: f"`{i}`" for i in (*POR_HABITANTE_IBGE, *CONTAS_PRONTAS)},
+}
+"""Indicadores que podem faltar no manifesto de um pacote antigo, que continua legível (RN-VPU-03)."""
 
 
 def _metadados(id_: str, pacote: Pacote) -> Metadados:
@@ -388,23 +578,24 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
             metodo="Valor oficial do PIB por habitante a preços correntes.",
             limitacoes="O pacote publicado é anterior à inclusão desta série.",
         )
+    if id_ in POSTERIORES_AO_MANIFESTO and id_ not in pacote.definicoes:
+        return Metadados(
+            fonte="IBGE" if id_ == "populacao_censitaria" else "Calculado pelo observatório",
+            metodo="Sem descrição no pacote publicado.",
+            limitacoes="O pacote publicado é anterior à inclusão desta série.",
+        )
     definicao = pacote.definicoes[id_]
-    edicoes = [o.edicao_fonte for o in pacote.por_indicador.get(id_, []) if o.edicao_fonte]
     return Metadados(
         fonte=str(definicao["fonte"]),
         metodo=str(definicao["metodo"]),
         limitacoes=str(definicao["limitacoes"]),
-        edicao=max(edicoes, key=_chave_edicao, default=None),
+        edicao=_resumo(id_, pacote).edicao,
     )
 
 
-def _status(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
+def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
     originais = pacote.por_indicador.get(id_, [])
-    datas = [o.atualizado_em for o in originais if o.atualizado_em]
-    try:
-        atualizado_em = max(datas, key=_chave_data, default=None)
-    except ValueError as erro:
-        raise PublicacaoInvalida(f"Data de atualização inválida em {id_}") from erro
+    resumo = _resumo(id_, pacote)
     motivo = (
         None
         if originais
@@ -414,8 +605,8 @@ def _status(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> Statu
         indicador=id_,
         situacao="publicado" if originais else "sem_dado_validado",
         motivo=motivo,
-        ano_referencia=max((o.ano for o in originais), default=None),
-        atualizado_em=atualizado_em,
+        ano_referencia=resumo.ano_referencia,
+        atualizado_em=resumo.atualizado_em,
         metadados=_metadados(id_, pacote),
     )
 
@@ -428,7 +619,7 @@ def status_geral(pasta: Path | None = None, pacote: Pacote | None = None) -> lis
     pacote = pacote or ler_pacote(pasta)
     mapeados = {id_ for ids in DIMENSOES.values() for id_ in ids}
     return [
-        _status(
+        status_indicador(
             id_, pacote, None if id_ in mapeados else "Indicador do manifesto sem dimensão definida na API."
         )
         for id_ in pacote.definicoes
@@ -436,14 +627,17 @@ def status_geral(pasta: Path | None = None, pacote: Pacote | None = None) -> lis
 
 
 def validar_manifesto_dimensao(dimensao: str, pacote: Pacote) -> None:
-    """RN-VPU-03: exige os indicadores da dimensão, com compatibilidade para pacotes anteriores ao PIB per capita."""
+    """RN-VPU-03: exige os indicadores da dimensão, com compatibilidade para pacotes anteriores (`POSTERIORES_AO_MANIFESTO`)."""
     faltantes = [
         id_
         for id_ in DIMENSOES[dimensao]
-        if id_ not in pacote.definicoes and (id_ != "pib_per_capita" or pacote.por_indicador.get(id_))
+        if id_ not in pacote.definicoes
+        and (id_ not in POSTERIORES_AO_MANIFESTO or pacote.por_indicador.get(id_))
     ]
     if faltantes:
-        raise PublicacaoInvalida(f"Manifesto de indicadores sem: {', '.join(faltantes)}")
+        # Só os primeiros: com a dimensão inteira faltando, a lista passaria do tamanho de uma mensagem de erro.
+        resto = f" e mais {len(faltantes) - 10}" if len(faltantes) > 10 else ""
+        raise PublicacaoInvalida(f"Manifesto de indicadores sem: {', '.join(faltantes[:10])}{resto}")
 
 
 def consultar(
@@ -460,7 +654,8 @@ def consultar(
     """RN-MOD-19: consulta a dimensão e oculta séries globais sob filtro municipal.
 
     RN-ENT-03: `indicadores` restringe a resposta (observações, status e metadados) a indicadores da dimensão,
-    para o consumidor não baixar a dimensão inteira; indicador de fora da dimensão é erro (`ValueError`).
+    para o consumidor não baixar a dimensão inteira; indicador de fora da dimensão é erro (`ValueError`), e recorte
+    acima de `MAX_LINHAS`, `RespostaGrande`.
     `pacote`: o já lido na mesma requisição, para não conferir os hashes duas vezes.
     """
     fora = sorted(set(indicadores or ()) - set(DIMENSOES[dimensao]))
@@ -481,22 +676,31 @@ def consultar(
         and (ano_fim is None or o.ano <= ano_fim)
         and (categoria is None or o.categoria == categoria)
     ]
+    # No anual, as séries mensais ainda encolhem: aqui contam só as linhas que passam como estão.
+    conferir_tamanho(
+        len(linhas)
+        if periodicidade == "mensal"
+        else sum(1 for o in linhas if o.mes is None or o.indicador not in MENSAIS)
+    )
     notas = [
         (
-            "Somente observações conferidas com a fonte oficial; no ano ainda aberto saem como provisórias "
-            "(RN-CFE-06). Ausência não equivale a zero."
+            "Somente observações de lotes aprovados na validação; no ano ainda aberto saem como provisórias "
+            "(RN-CFE-06). Onde a conferência só informa, o resultado está no campo `conferencia` (RN-VPU-07). "
+            "Ausência não equivale a zero."
         )
     ]
     if any(o.indicador.startswith("despesa_funcao_") for o in todas):
         notas.append(
-            "Despesa por função: só o município, exercício e estágio que coincidem ao centavo com o RREO "
-            "(empenhada e liquidada) ou com a MSC (paga), declarações do próprio município (RN-FNT-04). "
+            "Despesa por função: tudo o que o município declarou na DCA (RN-FNT-04, 26/12/2026). A conferência com o "
+            "RREO (empenhada e liquidada) ou com a MSC (paga), outras declarações dele, só informa: veja o campo "
+            "`conferencia` (`conferido` quando coincide ao centavo em todas as linhas, `divergente`, `sem referência`). "
             "Funções, subfunções e o total estão na mesma série: filtre por `categoria` antes de somar."
         )
     if any(
         o.indicador.startswith(
             ("despesa_cfem_", "despesa_nao_cfem_", "despesa_total_", "receita_cfem_", "percentual_")
         )
+        and o.indicador not in IMPOSTOS
         for o in todas
     ):
         notas.append(
@@ -510,6 +714,60 @@ def consultar(
             "Brasil, grupos `_br`; demais municípios da RI; sempre sem Parauapebas e Canaã), com "
             "`municipios_na_media` e `aviso` abaixo de 5 municípios; o filtro de município não as esconde."
         )
+    if any(o.indicador == CFEM_DETALHADA for o in todas):
+        notas.append(
+            "CFEM arrecadada detalhada: a mesma `cfem_arrecadada` aberta por `substancia` (sem o prefixo MINÉRIO DE, "
+            "RN-CFE-28) e titular (`titular_id`, `titular_nome`); a soma de cada município e mês fecha ao centavo "
+            "com ela, e as duas não se somam. O arquivo da arrecadação não traz o nome: ele vem das autuações da ANM "
+            "quando o CNPJ aparece lá, o que não quer dizer que o valor pago seja de autuação. O CPF já vem "
+            "mascarado pela ANM."
+        )
+    if any(o.indicador in MEDIAS_CFEM for o in todas):
+        notas.append(
+            "Médias por município da RI (`nivel_territorial` = `RI`), do Pará (`territorio_id` 15) e do Brasil "
+            "(`territorio_id` 1), calculadas pelo observatório (RN-CFE-27): `cfem_arrecadada_media` é a da CFEM "
+            "arrecadada; `cfem_cota_municipal_media`, a da cota do município produtor estimada pela lei do ano; e "
+            "`cfem_cota_municipal_regra_atual_media`, a da simulação com a lei atual em todos os anos (RN-CFE-26). A `categoria` diz o denominador: `com_registro` (municípios com "
+            "CFEM no período) ou `todos` (12 na RI, 144 no Pará, 5.570 no Brasil), e `_sem_foco` tira Parauapebas e Canaã da "
+            "conta; `municipios_na_media` traz o número usado. Declare no gráfico qual está em uso. "
+            "Os indicadores com `_acumulada` são a média da soma de janeiro ao `mes`; os demais, a do ano. No "
+            "ano em aberto entram só os meses fechados, até `mes_referencia`, como provisória. O filtro de município "
+            "esconde as médias."
+        )
+    if any(o.indicador in AUTUACOES for o in todas):
+        notas.append(
+            "Autuações da CFEM (ANM, RN-CFE-13 a RN-CFE-18): valor do auto de cobrança, não é valor pago nem devido, e "
+            "nunca se soma à CFEM arrecadada nem à recebida. A ANM pode alterar ou cancelar uma autuação, e a série "
+            "pode diminuir. O ano é o do processo de cobrança; o de publicação, quando existe, está em "
+            "`ano_publicacao`. Não há conferência externa (`conferencia` = `sem referência`). `cfem_autuacao` traz uma "
+            "linha por autuação; `cfem_autuada`, a soma do ano por município e na RI (`nivel_territorial` = `RI`); "
+            "`cfem_autuada_media`, a média por município da RI, do Pará e do Brasil, com o denominador em `categoria`. "
+            "Ano ou município sem linha quer dizer que o arquivo da ANM não traz autuação ali; não é falha nem zero "
+            "informado."
+        )
+    if any(o.indicador == CFEM_RECEBIDA for o in todas):
+        notas.append(
+            "CFEM recebida (distribuição da ANM, RN-CFE-10): o campo `categoria` separa `produtor` (o tipo Produtor, "
+            "a CFEM recebida, só onde confere ao centavo com a tabela da ANM por município e mês, RN-CFE-12) e "
+            "`afetado` (soma dos subtipos de afetamento, 2019 a 2022, publicada sem referência externa: "
+            "`conferencia` = `sem referência`, RN-VPU-07). As duas categorias nunca se somam: filtre por "
+            "`categoria`. Em 2022 e 2023 o mês é o do lançamento no arquivo da ANM (campo `aviso`) e não há total "
+            "anual; o total anual de 2025 sai marcado como incompleto, sem julho (RN-CFE-08). Município sem linha no "
+            "mês fica ausente, nunca zero."
+        )
+    if any(o.indicador in ESTIMADAS for o in todas):
+        notas.append(
+            "Estimativa da CFEM pela lei (RN-CFE-25, RN-CFE-26): análise derivada, calculada pelo observatório a "
+            "partir da CFEM arrecadada (arrecadado × percentual da repartição legal); não é o valor repassado e "
+            "nunca se soma à CFEM recebida. `cfem_estimada` usa a lei vigente no ano (65/23/12 até 2017, "
+            "60/15/15/10 desde 2018; o campo `fonte` cita a lei); `cfem_estimada_regra_atual` é a simulação da "
+            "Lei 13.540/2017 em todos os anos. O campo `categoria` traz os destinos (`municipio`, `estado`, "
+            "`afetados`, `uniao`) e as parcelas da União (`uniao.*`): filtre por `categoria` antes de somar. "
+            "Cada parcela é arredondada ao centavo, e a soma dos destinos pode diferir da arrecadação em até 2 "
+            "centavos. Os totais anuais do Pará (`nivel_territorial` = `estado`, `territorio_id` 15, com o campo "
+            "`conferencia`) e do Brasil (`pais`, `territorio_id` 1) saem só em ano fechado; o filtro de município "
+            "os esconde. A categoria `afetados` leva no `aviso` a ressalva sobre o destino da parcela."
+        )
     if any(o.indicador in RECEITAS_DCA for o in todas):
         notas.append(
             "Receita corrente (bruta e líquida do FUNDEB), cota-parte do ICMS e investimento pago: DCA do SICONFI, "
@@ -518,14 +776,61 @@ def consultar(
             "conferência com o RREO do 6º bimestre ou com a MSC (até R$ 1 ou 0,5%) só informa: veja o campo "
             "`conferencia`. Valores nominais, declarados pelo município. O investimento como proporção da despesa "
             "total tem também a razão da RI (`nivel_territorial` = `RI`, soma sobre soma) e médias de grupo desde "
-            "2019 (todos os municípios do Pará e do Brasil e os grupos da CFEM), pela razão das médias."
+            "2019 (todos os municípios do Pará e do Brasil e os grupos da CFEM), pela razão das médias. A divisão "
+            "do ICMS (19/12/2026) traz a parte de cada município na soma da RI e, com `nivel_territorial` = "
+            "`estado` (`territorio_id` 15), a parte da RI na soma dos municípios do Pará com DCA; o `aviso` diz "
+            "quantos municípios faltaram. O filtro de município esconde a linha do Pará."
+        )
+    if any(o.indicador in POR_HABITANTE_IBGE for o in todas):
+        notas.append(
+            "Valores por habitante com a população do IBGE (RN-IND-12): `cfem_arrecadada_por_habitante`, "
+            "`cfem_recebida_por_habitante`, `despesa_funcao_*_por_habitante` e `investimento_pago_por_habitante`, "
+            "calculados pelo observatório. O `aviso` de cada ponto diz a população usada: a estimativa do ano e, em "
+            "2022 e 2023, a do Censo 2022, com quebra metodológica nesses anos. Não compare com os indicadores por "
+            "habitante da CFEM declarada (`despesa_total_*`, `despesa_cfem_*`, `despesa_nao_cfem_*` e "
+            "`receita_cfem_declarada`), que usam a população da DCA."
+        )
+    if any(o.indicador == "populacao_censitaria" for o in todas):
+        notas.append(
+            "População censitária: em 2022, a primeira apuração do Censo 2022; em 2023, a relação enviada ao TCU, com "
+            "referência em 2022. Não são estimativas e não formam uma série com `populacao_estimada` (RN-MOD-13)."
+        )
+    if any(o.indicador in IMPOSTOS for o in todas):
+        notas.append(
+            "Impostos próprios (IPTU, ISSQN, ITBI e o imposto de renda retido na fonte), IPTU, ISSQN e FPM: DCA do "
+            "SICONFI, Anexo I-C, desde 2013, só anos encerrados (RN-IND-14). O IPTU e o ISSQN já estão nos impostos "
+            "próprios: não some. As proporções da receita corrente bruta e do PIB são calculadas pelo observatório. As "
+            "linhas da RI (`nivel_territorial` = `RI`) e do Pará (`estado`, `territorio_id` 15) são somas "
+            "dos municípios, ou razões delas, e não do governo do Estado; o `aviso` diz quantos faltaram. O filtro "
+            "de município as esconde."
+        )
+    if any(o.indicador in PIB_REGIONAL for o in todas):
+        notas.append(
+            "PIB (IBGE, RN-FNT-02, RN-IND-09): `pib` traz os municípios da RI e, com `nivel_territorial` = `estado` "
+            "(`territorio_id` 15) e `pais` (`territorio_id` 1), os totais do Pará e do Brasil: filtre pelo nível antes de "
+            "somar. `participacao_pib_para` e `participacao_pib_brasil` são a soma do PIB dos 12 municípios sobre o "
+            "PIB da base, no nível `RI`, ausentes no ano em que falte algum município. O filtro de município esconde os "
+            "totais e as participações."
+        )
+    if any(o.indicador in CONTAS_PRONTAS for o in todas):
+        notas.append(
+            "Contas prontas (RN-ENT-01): percentuais, índice e médias calculados pelo observatório na montagem do "
+            "pacote, para o consumidor só apresentar. Numerador e denominador são do mesmo ano, e as linhas da RI "
+            "(`nivel_territorial` = `RI`) são soma sobre soma (RN-MOD-18). Nos percentuais da despesa, a função é "
+            "sobre a despesa total e a subfunção, sobre a função dela. Em `percentual_na_receita_corrente`, `iptu` e "
+            "`issqn` já estão em `impostos_proprios`; o que sobra está em `demais`. A média anual dos preços só sai "
+            "com os 12 meses (RN-TMP-12). O filtro de município esconde as linhas da RI."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)
         notas.extend(avisos)
+        conferir_tamanho(len(linhas))
     lacunas = LACUNAS[dimensao].copy()
-    if "pib_per_capita" in permitidos and "pib_per_capita" not in pacote.definicoes:
-        lacunas.append("PIB per capita: o pacote publicado é anterior à inclusão desta série.")
+    lacunas.extend(
+        f"{nome}: o pacote publicado é anterior à inclusão desta série."
+        for id_, nome in POSTERIORES_AO_MANIFESTO.items()
+        if id_ in permitidos and id_ not in pacote.definicoes
+    )
     return RespostaDimensao(
         filtros={
             "dimensao": dimensao,
@@ -539,36 +844,95 @@ def consultar(
         versao_dados=pacote.versao,
         notas=notas,
         dados=linhas,
-        status=[_status(id_, pacote) for id_ in permitidos],
+        status=[status_indicador(id_, pacote) for id_ in permitidos],
         metadados={id_: _metadados(id_, pacote) for id_ in permitidos},
         lacunas=lacunas,
     )
 
 
-def agregar_anos(observacoes: list[Observacao]) -> tuple[list[Observacao], list[str]]:
-    """RN-CFE-05/11: somente 12 meses validados, soma decimal calculada no servidor."""
-    grupos: dict[tuple[str | None, int], list[Observacao]] = defaultdict(list)
-    saida = [o for o in observacoes if o.indicador != "cfem_arrecadada"]
-    notas = []
+CFEM_DETALHADA = "cfem_arrecadada_detalhada"
+CFEM_RECEBIDA = "cfem_recebida"
+ESTIMADAS = frozenset({"cfem_estimada", "cfem_estimada_regra_atual"})
+"""A estimativa pela lei e a simulação pela regra atual (RN-CFE-26): mensais por município, anuais no Pará e no Brasil."""
+MENSAIS = frozenset({"cfem_arrecadada", CFEM_DETALHADA, CFEM_RECEBIDA}) | ESTIMADAS
+"""Indicadores mensais cujo total anual a API calcula (RN-CFE-05/11)."""
+
+
+def _agregar_detalhe(observacoes: list[Observacao]) -> tuple[list[Observacao], list[str]]:
+    """RN-CFE-05/11: total anual por substância e titular, só no município e ano com os 12 meses validados."""
+    anos: dict[tuple[str | None, int], list[Observacao]] = defaultdict(list)
     for item in observacoes:
-        if item.indicador == "cfem_arrecadada":
-            grupos[(item.municipio_id, item.ano)].append(item)
-    for (codigo, ano), meses in grupos.items():
+        anos[(item.municipio_id, item.ano)].append(item)
+    saida: list[Observacao] = []
+    notas: list[str] = []
+    for (codigo, ano), itens in anos.items():
+        if {o.mes for o in itens} != set(range(1, 13)) or any(
+            o.valor is None or o.estado_validacao != "validado" for o in itens
+        ):
+            notas.append(f"{CFEM_DETALHADA} {codigo}/{ano}: ano incompleto, sem total anual homologado.")
+            continue
+        partes: dict[tuple[str | None, str | None], list[Observacao]] = defaultdict(list)
+        for item in itens:
+            partes[(item.substancia, item.titular_id)].append(item)
+        for meses in partes.values():
+            total = sum((Decimal(str(o.valor)) for o in meses), Decimal(0))
+            natureza = "zero real" if total == 0 else "informado"
+            saida.append(
+                meses[0].model_copy(update={"mes": None, "valor": total, "natureza_valor": natureza})
+            )
+    return saida, notas
+
+
+def agregar_anos(observacoes: list[Observacao]) -> tuple[list[Observacao], list[str]]:
+    """RN-CFE-05/11: somente 12 meses validados, soma decimal calculada no servidor.
+
+    Na CFEM recebida, o total é por categoria (`produtor` e `afetado` nunca se somam, RN-CFE-10), e o de 2025 sai
+    com os 11 meses presentes no arquivo, marcado como incompleto no campo `aviso` (RN-CFE-08). Na estimativa pela
+    lei (RN-CFE-26), também por categoria; os totais do Pará e do Brasil já são anuais e passam como estão, e o
+    ano incompleto de um município gera uma nota só, não uma por categoria. Na arrecadação detalhada, os 12 meses
+    são os do município, somadas todas as substâncias e titulares: quem não pagou num mês não torna o ano incompleto.
+    """
+    detalhadas = [o for o in observacoes if o.indicador == CFEM_DETALHADA]
+    if detalhadas:
+        observacoes = [o for o in observacoes if o.indicador != CFEM_DETALHADA]
+    grupos: dict[tuple[str, str | None, int, str | None], list[Observacao]] = defaultdict(list)
+    saida = [o for o in observacoes if o.indicador not in MENSAIS or o.mes is None]
+    notas: list[str] = []
+    vistas: set[str] = set()
+    for item in observacoes:
+        if item.indicador in MENSAIS and item.mes is not None:
+            grupos[(item.indicador, item.municipio_id, item.ano, item.categoria)].append(item)
+    if detalhadas:
+        anuais, avisos = _agregar_detalhe(detalhadas)
+        saida.extend(anuais)
+        notas.extend(avisos)
+    for (indicador, codigo, ano, categoria), meses in grupos.items():
+        faltam = MESES_AUSENTES_NO_ARQUIVO.get((indicador, ano), frozenset())
+        esperados = set(range(1, 13)) - faltam
+        if indicador == "cfem_arrecadada":
+            rotulo = f"{codigo}/{ano}"
+        elif indicador in ESTIMADAS:
+            rotulo = f"{indicador} {codigo}/{ano}"
+        else:
+            rotulo = f"{indicador} {codigo}/{ano}/{categoria}"
         if (
-            len(meses) != 12
-            or {o.mes for o in meses} != set(range(1, 13))
+            len(meses) != len(esperados)
+            or {o.mes for o in meses} != esperados
             or any(o.valor is None or o.estado_validacao != "validado" for o in meses)
         ):
-            notas.append(f"{codigo}/{ano}: ano incompleto, sem total anual homologado.")
+            nota = f"{rotulo}: ano incompleto, sem total anual homologado."
+            if nota not in vistas:
+                vistas.add(nota)
+                notas.append(nota)
             continue
         total = sum((Decimal(str(o.valor)) for o in meses), Decimal(0))
-        saida.append(
-            meses[0].model_copy(
-                update={
-                    "mes": None,
-                    "valor": total,
-                    "natureza_valor": "zero real" if total == 0 else "informado",
-                }
-            )
-        )
+        atualizacao: dict[str, object] = {
+            "mes": None,
+            "valor": total,
+            "natureza_valor": "zero real" if total == 0 else "informado",
+        }
+        if faltam:
+            atualizacao["aviso"] = AVISO_INCOMPLETO
+            notas.append(f"{rotulo}: {AVISO_INCOMPLETO}")
+        saida.append(meses[0].model_copy(update=atualizacao))
     return saida, notas

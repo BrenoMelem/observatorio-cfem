@@ -7,7 +7,7 @@ description: Conduz o mantenedor, uma pendência por vez, pelas pendências da d
 
 O objetivo é completar a documentação inicial do projeto levando o mantenedor a decidir cada ponto em aberto, sem sobrecarregá-lo. Quem decide é o mantenedor; esta skill prepara a decisão (explica, lista opções) e registra o resultado. Ela nunca decide por ele.
 
-Antes de começar, leia `AGENTS.md` e `docs/regras-de-negocio/README.md` (formato das regras, siglas das fontes, legenda de status) e o `glossario.md`. As regras do AGENTS.md valem integralmente. As principais: sem implementação nas regras (nada de código, rotas, bibliotecas), não inventar regra, datas absolutas (DD/MM/AAAA), português do Brasil.
+Antes de começar, leia `docs/regras-de-negocio/README.md` (formato das regras, siglas das fontes, legenda de status) e o `glossario.md`.
 
 ## Fila de pendências
 
@@ -17,7 +17,7 @@ Siga `docs/regras-de-negocio/pendencias.md` nesta ordem:
 2. Seção 2: itens em aberto dentro de regras DECIDIDAS.
 3. Por último, as regras PROPOSTAS aguardando confirmação (procure com `grep "Status:\*\* PROPOSTA"`), e só se o mantenedor quiser seguir.
 
-As divergências abertas da seção 3 (12, 16, 17) são tratadas junto da regra a que se ligam, não como pendência à parte.
+Uma divergência da seção 3 que ainda não esteja decidida é tratada junto da regra a que se liga, não como pendência à parte.
 
 Releia `pendencias.md` no início de cada sessão: a lista muda conforme as decisões são registradas, e uma pendência pode ter sido resolvida por outra. Se o mantenedor apontar uma pendência específica, comece por ela.
 
@@ -71,27 +71,15 @@ Também não amplie a decisão: registre só o que ele confirmou. Se a decisão 
 
 ### 4. Registrar a decisão
 
-Só depois da confirmação. Siga o AGENTS.md, na mesma alteração:
+Só depois da confirmação, na mesma alteração, siga a lista "Ao mudar o status de uma regra" do AGENTS.md, com estes detalhes:
 
 1. **A regra** no arquivo do tema: status `DECIDIDA` com a fonte `DECISÃO-MANTENEDOR` e a data absoluta (hoje), a decisão em si e o campo Exceções se ela contrariar um documento de origem. Se ele escolher adiar, mantenha o status e registre apenas o que for evidência nova em "Notas de evidência".
-2. **`pendencias.md`:** remova a linha da seção 1 ou o ponto da seção 2, e ajuste divergências e referências cruzadas. Se a decisão resolver uma divergência (12, 16, 17), atualize a situação dela.
-3. **`README.md`:** o total de regras por status.
-4. **Outras regras** que ainda dizem "em aberto" sobre o mesmo ponto.
-5. **Título e referências:** se a decisão muda o escopo da regra, ajuste o título (por exemplo, "só antes de 1980" passou a "de 1985 a 1991") e procure o texto antigo em todos os arquivos (`grep -rn`) para não deixar frases desatualizadas em tabelas de períodos e em outras regras.
+2. **`pendencias.md`:** remova a linha da seção 1 ou o ponto da seção 2. Se a decisão resolver uma divergência da seção 3, atualize a situação dela.
+3. **Título e referências:** se a decisão muda o escopo da regra, ajuste o título (por exemplo, "só antes de 1980" passou a "de 1985 a 1991") e procure o texto antigo em todos os arquivos (`grep -rn`) para não deixar frases desatualizadas em tabelas de períodos e em outras regras.
 
 Não reescreva os documentos em `fontes/`. Não escreva implementação nas regras. Se a escolha do mantenedor exigir um texto que você não sabe redigir sem inventar, pergunte.
 
-Confira os totais antes de dar a pendência por encerrada:
-
-```
-cd docs/regras-de-negocio
-grep -h "^- \*\*Status:\*\* DECIDIDA" *.md | wc -l
-grep -h "^- \*\*Status:\*\* PROPOSTA" *.md | wc -l
-grep -h "^- \*\*Status:\*\* EM ABERTO" *.md | wc -l
-grep -n "Total:" README.md
-```
-
-O README tem um exemplo de regra com título `### RN-`, então a contagem de títulos fica 1 acima do número de regras.
+Confira os totais (comandos no AGENTS.md) antes de dar a pendência por encerrada.
 
 ### 5. Fechar e seguir
 

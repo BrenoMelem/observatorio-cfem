@@ -1,5 +1,7 @@
 # Pipeline de população estimada
 
+Este é o protótipo do laboratório. O pipeline do produto, com todos os anos, está em [pipeline-populacao.md](pipeline-populacao.md).
+
 Requer [uv](https://docs.astral.sh/uv/) (Python 3.12 ou mais novo). A fonte é o SIDRA, agregado 6579, variável 9324. A lista fixa dos 12 municípios está em `scripts/comum/municipios.py` e corresponde a `RN-TER-01`.
 
 ## Executar

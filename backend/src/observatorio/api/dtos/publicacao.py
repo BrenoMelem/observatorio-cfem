@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from observatorio.modelo.observacao import Observacao
 
-__all__ = ["Erro", "Metadados", "Observacao", "RespostaDimensao", "Saude", "StatusIndicador"]
+__all__ = ["Erro", "ErroFiltro", "Metadados", "Observacao", "RespostaDimensao", "Saude", "StatusIndicador"]
 
 
 class Metadados(BaseModel):
@@ -87,3 +87,23 @@ class Erro(BaseModel):
     """Corpo dos erros 404 e 503."""
 
     detail: str = Field(description="Mensagem do erro.", examples=["Dimensão desconhecida"])
+
+
+class ItemInvalido(BaseModel):
+    """Um parâmetro que não passou na conferência de tipo ou de faixa."""
+
+    loc: list[str | int] = Field(description="Onde está o erro.", examples=[["query", "ano_inicio"]])
+    msg: str = Field(description="O que está errado.")
+    type: str = Field(description="Código do erro.")
+
+
+class ErroFiltro(BaseModel):
+    """Corpo do erro 422, nas duas formas que a API envia."""
+
+    detail: str | list[ItemInvalido] = Field(
+        description=(
+            "Texto quando a regra da rota recusa o filtro (município, período, indicador, limite de linhas); lista "
+            "quando um parâmetro tem tipo ou faixa inválida."
+        ),
+        examples=["ano_inicio maior que ano_fim"],
+    )

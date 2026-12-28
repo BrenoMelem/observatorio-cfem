@@ -31,7 +31,7 @@ concurrency:
 jobs:
   coletar:
     runs-on: ubuntu-latest
-    timeout-minutes: 300 # 12 municípios desde 2013 e, para a comparação, os 144 do Pará desde 2019 (~3 mil consultas)
+    timeout-minutes: 300 # 12 municípios desde 2013 e os 144 do Pará desde 2019 (a cota-parte do ICMS, desde 2013)
     outputs:
       publicar: ${{ steps.release.outputs.publicar }}
     env:

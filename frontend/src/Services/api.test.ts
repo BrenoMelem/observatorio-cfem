@@ -163,8 +163,8 @@ describe("cache e deduplicação de buscarDimensao (F25)", () => {
 
     const c1 = new AbortController();
     const c2 = new AbortController();
-    const p1 = buscarDimensao("economica", { indicador: "pib_municipal" }, c1.signal);
-    const p2 = buscarDimensao("economica", { indicador: "pib_municipal" }, c2.signal);
+    const p1 = buscarDimensao("economica", { indicador: "pib" }, c1.signal);
+    const p2 = buscarDimensao("economica", { indicador: "pib" }, c2.signal);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     // Cancelar c1 não aborta a chamada de rede nem c2
@@ -180,8 +180,8 @@ describe("cache e deduplicação de buscarDimensao (F25)", () => {
     limparCacheApi();
     const c3 = new AbortController();
     const c4 = new AbortController();
-    const p3 = buscarDimensao("economica", { indicador: "pib_municipal" }, c3.signal);
-    const p4 = buscarDimensao("economica", { indicador: "pib_municipal" }, c4.signal);
+    const p3 = buscarDimensao("economica", { indicador: "pib" }, c3.signal);
+    const p4 = buscarDimensao("economica", { indicador: "pib" }, c4.signal);
 
     c3.abort();
     expect(sinalFetch?.aborted).toBe(false);

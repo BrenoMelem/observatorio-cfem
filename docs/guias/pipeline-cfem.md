@@ -1,9 +1,11 @@
 # Pipeline da CFEM: da coleta à API
 
 Como rodar a fatia da arrecadação da CFEM de ponta a ponta: o arquivo bruto da ANM entra, a API
-entrega as observações validadas. O padrão que cada fonte segue está em
+entrega as observações validadas e a estimativa pela lei derivada delas (ver
+[Estimativa pela lei](#estimativa-pela-lei-rn-cfe-25-e-rn-cfe-26)). O padrão que cada fonte segue está em
 [padrao-de-pipeline-de-fonte.md](padrao-de-pipeline-de-fonte.md); o que cada execução encontrou fica
-em [registros/](../registros/). Este guia não traz resultados datados.
+em [registros/](../registros/). Este guia não traz resultados datados. A CFEM recebida (distribuição da ANM) é
+outra fonte, com guia próprio: [pipeline-cfem-recebida.md](pipeline-cfem-recebida.md).
 
 ## A cadeia em uma linha
 
@@ -36,7 +38,7 @@ O download direto da ANM costuma falhar na verificação TLS (a cadeia do servid
 ```bash
 TAG=$(gh release list --limit 100 --json tagName -q '[.[] | select(.tagName | startswith("anm-"))][0].tagName')
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-gh release download "$TAG" --pattern arrecadacao.csv.gz --dir tmp/anm --clobber
+gh release download "$TAG" --pattern arrecadacao.csv.gz --pattern autuacao.csv.gz --dir tmp/anm --clobber
 ```
 
 `tmp/` e `output/` não são versionados.
@@ -78,8 +80,9 @@ uv run --project backend uvicorn observatorio.api.main:app
 | `http://127.0.0.1:8000/saude` | `pronto`, `sem_publicacao` ou `publicacao_invalida` com o motivo |
 | `http://127.0.0.1:8000/docs` | Swagger: as rotas, os filtros e os esquemas de resposta, com botão para testar |
 | `http://127.0.0.1:8000/openapi.json` | a especificação OpenAPI gerada pela aplicação |
-| `/api/v1/dimensoes/economica?periodicidade=anual` | CFEM anual (só anos com 12 meses validados) |
-| `/api/v1/dimensoes/economica.csv` | o mesmo recorte em CSV, com fonte, método e limitações em cada linha |
+| `/api/v1/dimensoes/economica?indicador=cfem_arrecadada&periodicidade=anual` | CFEM anual (só anos com 12 meses validados) |
+| `/api/v1/dimensoes/economica.csv?indicador=cfem_arrecadada&periodicidade=anual` | o mesmo recorte em CSV, com fonte, método e limitações em cada linha. Sem `indicador`, a dimensão econômica passa do limite de 25.000 linhas por resposta e a API responde 422 |
+| `/api/v1/agregacoes/cfem_arrecadada` | total da RI por ano, participação e ranking; ver [agregacoes-cfem.md](agregacoes-cfem.md) |
 | `/api/v1/indicadores/status` | situação de cada indicador do manifesto |
 
 O contrato que o front consome é o Swagger gerado pela aplicação. A cópia versionada fica em
@@ -189,6 +192,82 @@ registros por mês dos anos anteriores, exceção de 08/11/2026 da RN-CFE-06), o
 - meses posteriores ao último mês com registro ainda não aconteceram e não contam como ausentes.
 
 A demo desenha os meses provisórios com linha pontilhada.
+
+## Arrecadação por substância e titular (RN-CFE-28)
+
+A mesma coleta publica `cfem_arrecadada_detalhada`: a arrecadação de cada município da RI e mês aberta por substância
+agrupada (sem `MINÉRIO DE`) e titular, nos campos `substancia`, `titular_id` e `titular_nome` (RN-MOD-03, exceção de
+23/12/2026).
+
+- **Conferência:** só sai o município e mês publicado em `cfem_arrecadada`, e só se a soma do detalhe fechar ao
+  centavo com ele. O que não fecha vai para `cfem_detalhada.fora_da_publicacao`, no relatório de qualidade.
+- **Nome do titular:** passe `--autuacao tmp/anm/autuacao.csv.gz`. Sem a opção, os titulares saem só com o CNPJ. O
+  workflow sempre a passa. O relatório registra o SHA-256 do arquivo e quantos CNPJs têm nome. Os nomes só são
+  atualizados quando a arrecadação é coletada de novo.
+- **Total anual:** por substância e titular, quando o município tem os 12 meses validados. Quem não pagou num mês não
+  torna o ano incompleto.
+- **Correção na fonte:** se a ANM corrigir o CNPJ ou a substância de um registro antigo, a publicação segue; se um
+  município e mês já publicado sumir, ela para (RN-VPU-02).
+
+## Médias por município da RI, do Pará e do Brasil (RN-CFE-27)
+
+A mesma coleta publica as médias nos níveis `RI`, `estado` (Pará) e `pais` (Brasil):
+
+- **`cfem_arrecadada_media`:** a do ano. No ano em aberto, só os meses fechados, até `mes_referencia`, como provisória.
+- **`cfem_arrecadada_media_acumulada`:** a da soma de janeiro até o mês do campo `mes`. Serve para comparar o mesmo período entre os anos. Os meses não se somam.
+- **`cfem_cota_municipal_media`:** a da cota do município produtor pela lei do ano (65% até 2017, 60% desde 2018). É estimativa, não repasse.
+- **`cfem_cota_municipal_regra_atual_media`:** a mesma cota com 60% em todos os anos (simulação).
+
+As duas da cota também têm a versão `_acumulada`.
+
+| `categoria` | Denominador |
+| --- | --- |
+| `com_registro` | municípios com CFEM no período |
+| `todos` | 12 na RI, 144 no Pará, 5.570 no Brasil |
+| `com_registro_sem_foco` | com registro, sem Parauapebas e Canaã dos Carajás |
+| `todos_sem_foco` | todos, sem Parauapebas e Canaã dos Carajás |
+
+- **Conferência:** o numerador do ano fechado é comparado com a tabela da ANM por estado, em 1%. No Brasil, o ano que não confere fica fora; no Pará, sai marcado no campo `conferencia`. O ano em aberto desses dois sai como "sem referência". Na RI, a média é conferida quando a soma do arquivo iguala a da `cfem_arrecadada` publicada; se incluir valor sem conferência, sai como "sem referência".
+- **Relatório:** a seção `cfem_medias` traz o numerador e os denominadores de cada ano, o que ficou fora e a soma das linhas sem município identificado.
+- **Consulta:** `/api/v1/dimensoes/economica?indicador=cfem_arrecadada_media&categoria=com_registro`.
+
+## Estimativa pela lei (RN-CFE-25 e RN-CFE-26)
+
+A mesma coleta publica, no mesmo pacote parcial (`fonte-cfem-*`), dois indicadores derivados da arrecadação
+aprovada, sem workflow nem fonte própria: a estimativa usa o arquivo nacional que a coleta já lê e só existe
+sobre a arrecadação aprovada.
+
+| Indicador | Repartição | Rótulo |
+| --- | --- | --- |
+| `cfem_estimada` (série padrão) | a lei vigente no ano: até 2017 (o ano inteiro, exceção 1 de RN-CFE-25), 65% município, 23% estado e 12% União (DNPM 9,8, FNDCT 2, Ibama 0,2 pontos); desde 2018, 60% município, 15% estado, 15% afetados e 10% União (ANM 7, FNDCT 1, CETEM 1,8, Ibama 0,2) | estimativa pela lei, calculada pelo observatório a partir da CFEM arrecadada |
+| `cfem_estimada_regra_atual` | a de 2018 em todos os anos | simulação: a regra atual (Lei 13.540/2017) aplicada também aos anos anteriores a 2018 |
+
+- **Recorte:** por município da RI e mês, para cada mês publicado da CFEM arrecadada, com o mesmo estado de
+  validação (provisório no ano aberto). Por ano, o Pará (`nivel_territorial` = `estado`, `territorio_id` 15) e o
+  Brasil (`pais`, `territorio_id` 1), a partir da soma do arquivo nacional, só em ano fechado (sem mês ausente no
+  arquivo e fora do ano aberto).
+- **Categorias:** `municipio`, `estado`, `afetados` (desde 2018; na simulação, em todos os anos) e `uniao`, e as
+  parcelas da União (`uniao.anm`, `uniao.fndct`, `uniao.cetem`, `uniao.ibama` desde 2018; `uniao.dnpm`,
+  `uniao.fndct`, `uniao.ibama` até 2017). O campo `fonte` cita a lei do ano; a categoria `afetados` leva no
+  `aviso` a ressalva da exceção 2 de RN-CFE-25.
+- **Arredondamento:** cada parcela é a base vezes o percentual em decimal exato, arredondada ao centavo, metade
+  para cima (RN-CFE-11), uma a uma e sem ajuste. A soma dos destinos pode diferir da base, e a das parcelas da
+  União da cota da União, em até 2 centavos; o relatório conta esses meses. Parcela menor que meio centavo sai
+  como zero, com aviso.
+- **Conferência da base dos totais (RN-CFE-12, RN-VPU-07):** a soma do Brasil é comparada com o rodapé da tabela
+  da ANM por estado (`data/referencia-cfem-nacional-anm.json`) em modo trava: ano sem referência ou com diferença
+  acima de 1% fica fora, com o motivo no relatório. A soma do Pará é comparada com a linha do Pará da mesma
+  tabela, lida da captura `data/evidencias-anm/anm-brasil-AAAA.html.gz` (a mesma do total nacional, com o SHA-256
+  já conferido), em modo informativo: tudo é publicado, com `conferencia` = `conferido`, `divergente` ou
+  `sem referência`. Não há arquivo de referência novo: a atualização mensal das referências já recaptura essa
+  página.
+- **Relatório:** a seção `cfem_estimada` do relatório de qualidade da CFEM traz as contagens, as diferenças de
+  arredondamento, a conferência de cada total (base, referência, diferença, percentual, documento) e o que ficou
+  fora; a saída da linha de comando traz um resumo em `cfem_estimada`.
+
+A estimativa é análise derivada (RN-IND-05) e nunca se soma à CFEM recebida (`cfem_recebida`), que continua
+sendo a medida do que o ente recebeu. Na API, as duas séries ficam na dimensão econômica; o total anual por
+município só sai com os 12 meses validados, e o filtro de município esconde os totais do Pará e do Brasil.
 
 ## Coleta no GitHub Actions
 

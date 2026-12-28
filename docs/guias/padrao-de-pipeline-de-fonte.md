@@ -26,6 +26,9 @@ Este guia descreve o padrão das fontes do produto, aplicado à arrecadação da
    `publicacao/montagem.py` (`observatorio.coleta montar`), rodado por
    `publicar-pacote.yml`, junta o último parcial de cada fonte no pacote servido
    (`pacote-*`).
+   Um indicador que cruza fontes (por habitante, proporção do PIB) é calculado na montagem, em
+   `publicacao/derivados.py`: declare as entradas, as saídas e a função em `DERIVADORES`. Sem o parcial de uma
+   das fontes, ele não sai e o motivo fica em `qualidade-derivados.json`.
 5. **API:** lê uma única versão por requisição, verifica hashes e oferece
    observações mensais, anos completos, CSV e status. Acrescente o novo ID ao
    manifesto `data/indicadores.json` e ao mapa `DIMENSOES`.
@@ -46,4 +49,4 @@ laboratório antes do PR. A pasta `scripts/` não entra no runtime do produto.
   das referências oficiais roda todo mês por `atualizar-referencias-anm.yml`, com
   PR para revisão humana (25/11/2026).
 - O pacote de consumo do assistente foi reservado, mas o serviço e a política
-  de seleção precisam de PR separado (RN-ENT-07/08, ainda proposta).
+  de seleção precisam de PR separado (RN-ENT-07 e RN-ENT-08; esta ainda proposta).

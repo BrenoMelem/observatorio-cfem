@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from observatorio.api.main import app
+from observatorio.api.services.dimensoes import CONTAS_PRONTAS
 
 
 def _cliente(
@@ -54,7 +55,7 @@ def test_lacunas_explicitas_sem_publicacao(
         assert corpo["lacunas"]
         assert all(s["situacao"] == "sem_dado_validado" and s["motivo"] for s in corpo["status"])
     status = cliente.get("/api/v1/indicadores/status").json()
-    assert len(status) == 51
+    assert len(status) == 94
     assert all(s["situacao"] == "sem_dado_validado" for s in status)
     assert all(
         "Pink Sheet" in s["motivo"]
@@ -64,10 +65,15 @@ def test_lacunas_explicitas_sem_publicacao(
     assert all(
         "PIB dos Municípios" in s["motivo"]
         for s in status
-        if s["indicador"].startswith(("pib_", "vab_"))  # RN-FNT-02
+        if s["indicador"].startswith(("pib", "vab_", "participacao_pib_", "atividade_"))  # RN-FNT-02
+        and s["indicador"] not in CONTAS_PRONTAS
     )
+    assert all(
+        "Distribuição da CFEM" in s["motivo"] for s in status if s["indicador"] == "cfem_recebida"
+    )  # RN-CFE-10
     economia = cliente.get("/api/v1/dimensoes/economica").json()
-    assert economia["metadados"]["pib_municipal"]["fonte"] == "IBGE SIDRA, PIB dos Municípios"
+    assert not any("Distribuição recebida" in lacuna for lacuna in economia["lacunas"])
+    assert economia["metadados"]["pib"]["fonte"] == "IBGE SIDRA, PIB dos Municípios"
     assert economia["metadados"]["preco_minerio_ferro_contrato"]["fonte"] == "World Bank Pink Sheet"
     assert "¢/dmtu" in economia["metadados"]["preco_minerio_ferro_contrato"]["metodo"]
 

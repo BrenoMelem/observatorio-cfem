@@ -8,7 +8,37 @@ from observatorio.modelo.observacao import Observacao
 
 
 @dataclass(frozen=True)
+class AcumuladoNacional:
+    """Soma da arrecadação de janeiro ao `mes` na RI (`RI`), no Pará (15) ou no Brasil (1) e os municípios com registro nela.
+
+    Base das médias por município (RN-CFE-27). Só conta linha com município identificado.
+    """
+
+    territorio_id: str
+    ano: int
+    mes: int
+    sem_foco: bool
+    total: Decimal
+    municipios: int
+
+
+@dataclass(frozen=True)
 class Lote:
+    """Um arquivo da ANM lido: observações do recorte e as contagens nacionais da validação (RN-VPU-02/06).
+
+    Na CFEM recebida (arquivo de distribuição, RN-CFE-10), `registros_mensais` e `registros_municipais` não
+    contam as linhas com valor zero (RN-CFE-07, exceção de 19/12/2026); `totais_produtor` é o total nacional
+    do tipo `Produtor` por ano, para o controle de escala (RN-CFE-12); `linhas_zeradas` e
+    `repeticoes_entre_remessas` (linhas iguais salvo o número da distribuição e a data de criação, que não
+    são duplicatas, RN-VPU-11) só informam.
+
+    Na arrecadação, `totais_por_uf` é a soma do arquivo nacional por UF e ano (chave `UF:ano`, arredondada ao
+    centavo só no fim, RN-CFE-11), base dos totais do Pará da estimativa pela lei (RN-CFE-26, exceção de
+    20/12/2026), e `detalhe` abre cada município e mês por substância agrupada e titular (D4 de 23/12/2026).
+    `acumulados` são as bases das médias da RI, do Pará e do Brasil (RN-CFE-27), e `sem_municipio`, a soma por ano das
+    linhas sem código de município válido, que ficam fora delas.
+    """
+
     observacoes: tuple[Observacao, ...]
     bruto: Path
     sha256: str
@@ -21,6 +51,36 @@ class Lote:
     registros_mensais: dict[str, int]
     totais_nacionais: dict[str, str]
     filtros: dict[str, object]
+    totais_produtor: dict[str, str] = field(default_factory=dict)
+    linhas_zeradas: int = 0
+    repeticoes_entre_remessas: int = 0
+    totais_por_uf: dict[str, str] = field(default_factory=dict)
+    detalhe: tuple[Observacao, ...] = ()
+    acumulados: tuple[AcumuladoNacional, ...] = ()
+    sem_municipio: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class LoteAutuacoes:
+    """O arquivo de autuações da ANM lido (RN-CFE-13): os eventos da RI e as bases da série e das médias.
+
+    `eventos`: uma observação por autuação da RI, ao centavo. `somas`: (código do município ou `RI`, ano) → soma com
+    todas as casas do arquivo (RN-CFE-11). `acumulados`: a soma do ano na RI, no Pará e no Brasil e os municípios
+    com autuação nela, base das médias (RN-CFE-27), com `mes` = 12. `fora_sem_ano`: linhas do arquivo nacional cujo
+    processo não traz um ano válido (códigos 8888 e 9999); `repetidas`: linhas idênticas (RN-VPU-11).
+    """
+
+    eventos: tuple[Observacao, ...]
+    somas: dict[tuple[str, int], Decimal]
+    acumulados: tuple[AcumuladoNacional, ...]
+    sha256: str
+    coletado_em: str
+    origem: str
+    linhas_lidas: int
+    repetidas: tuple[str, ...]
+    fora_sem_ano: tuple[str, ...]
+    fora_sem_ano_ri: tuple[str, ...]
+    municipios_pa: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -148,6 +208,13 @@ class LoteDespesa:
     proporção da despesa (06/12/2026): `investimento_despesa`, o par (investimento pago, despesa paga total sem
     intraorçamentárias) da DCA, Anexo I-D, dos 12 desde 2013 e dos demais municípios do Pará desde 2019; e
     `investimento_brasil`, o mesmo par dos municípios de fora do Pará, de um ciclo completo da coleta do Brasil.
+
+    Divisão do ICMS (RN-ENT-12, 19/12/2026): `icms_uf`, a cota-parte do ICMS dos demais municípios do Pará em
+    cada ano encerrado desde 2013, ou o motivo de não haver valor; `municipios_uf`, os municípios do Pará no
+    cadastro de entes do SICONFI (os 12 incluídos), para contar os que faltam.
+
+    Impostos próprios (RN-IND-14, 26/12/2026): `impostos_uf`, o par (impostos, receita corrente bruta) dos demais
+    municípios do Pará em cada ano encerrado desde 2013, ou o motivo de não haver valor.
     """
 
     observacoes: tuple[Observacao, ...]
@@ -178,6 +245,9 @@ class LoteDespesa:
     ausencias_receitas: dict[tuple[str, int, str], str] = field(default_factory=dict)
     investimento_despesa: dict[tuple[str, int], tuple[Decimal, Decimal]] = field(default_factory=dict)
     investimento_brasil: dict[tuple[str, int], tuple[Decimal, Decimal]] = field(default_factory=dict)
+    icms_uf: dict[tuple[str, int], Decimal | str] = field(default_factory=dict)
+    municipios_uf: tuple[str, ...] = ()
+    impostos_uf: dict[tuple[str, int], tuple[Decimal, Decimal] | str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -186,7 +256,8 @@ class LotePib:
 
     Sem referência externa (exceção de RN-VPU-07 de 27/11/2026): `periodos` traz a data de modificação de
     cada ano no SIDRA, que mostra se há edição nova (RN-TMP-02). O PIB em mil reais da base 2010–2023 é
-    usado apenas na conferência com o SIDRA, por município e ano.
+    usado apenas na conferência com o SIDRA, por ano e município; as chaves `15` e `1` são as somas de todos os
+    municípios do Pará e do Brasil. `atividades` são as três de maior valor adicionado, da mesma base.
     """
 
     observacoes: tuple[Observacao, ...]
@@ -197,9 +268,29 @@ class LotePib:
     origem: str
     filtros: dict[str, object]
     pib_per_capita: tuple[Observacao, ...]
+    atividades: tuple[Observacao, ...]
     pib_base_ibge: dict[tuple[str, int], Decimal]
     origem_per_capita: str
     sha256_per_capita: str
+
+
+@dataclass(frozen=True)
+class LotePopulacao:
+    """População do IBGE, ainda `provisória` (RN-FNT-01, RN-IND-12).
+
+    `estimadas`: a série do SIDRA 6579; `censitarias`: o Censo 2022 e a relação enviada ao TCU em 2023, que não são
+    estimativas e ficam em indicador próprio (RN-MOD-13). `periodos` traz a data de modificação de cada ano no
+    SIDRA (RN-TMP-02); `arquivos`, o SHA-256 de cada bruto de dados.
+    """
+
+    estimadas: tuple[Observacao, ...]
+    censitarias: tuple[Observacao, ...]
+    periodos: dict[str, str]
+    arquivos: dict[str, str]
+    bruto: Path
+    coletado_em: str
+    origem: str
+    filtros: dict[str, object]
 
 
 @dataclass(frozen=True)

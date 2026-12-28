@@ -8,6 +8,7 @@ from test_publicacao_cfem import lote_aprovado
 from test_siconfi import coletar
 
 from observatorio.api.main import app
+from observatorio.api.services.dimensoes import CONTAS_DO_SICONFI
 from observatorio.fontes import siconfi, siconfi_cfem, siconfi_receitas
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.publicacao.montagem import montar
@@ -37,6 +38,9 @@ def test_montar_junta_as_fontes_e_a_api_serve(
         *siconfi_cfem.INDICADORES,
         *siconfi_receitas.INDICADORES,
         siconfi_receitas.INDICADOR_PERCENTUAL_INVESTIMENTO,
+        *validacao.INDICADORES_ICMS,
+        validacao.INDICADOR_PERCENTUAL_IMPOSTOS,
+        *CONTAS_DO_SICONFI,
     }
     assert {"qualidade-cfem.json", "qualidade-siconfi.json"} <= descricao.arquivos.keys()
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
