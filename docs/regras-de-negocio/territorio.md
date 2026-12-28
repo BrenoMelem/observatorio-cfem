@@ -96,8 +96,11 @@ Canaã dos Carajás e Parauapebas são os municípios de foco do observatório.
 - **Motivo:** O arquivo da ANM é nacional, então a comparação com outros municípios mineradores não exige fonte nova, e a lista precisa mudar sem mudar regras.
 - **Exemplo:** O ranking considera o valor recebido por ente no arquivo de distribuição, que traz o código IBGE do ente (`CodigoEnte`).
 - **Padrão (DECISÃO-MANTENEDOR de 10/11/2026):** N = 10 e ranking do último ano fechado (com os 12 meses, RN-CFE-06), pela modalidade `Produtor` (RN-CFE-10). É só o padrão: o usuário pode configurar N, o período e a lista. Em 10/11/2026 o último ano fechado seria 2024, porque 2025 está bloqueado (RN-CFE-08); o ano muda quando o arquivo da ANM tiver os 12 meses de um ano novo.
-- **Fonte:** DECISÕES §Bloco 3; BLOCOS §Bloco 3; DECISÃO-MANTENEDOR de 10/11/2026 (padrão de N e do período).
-- **Relacionadas:** RN-CFE-10, RN-IND-10
+- **Grupo dos valores por habitante (DECISÃO-MANTENEDOR de 28/12/2026):** na comparação do PIB per capita, do investimento pago e da despesa por função por habitante (RN-IND-10), o grupo é formado pelos 10 municípios que mais recebem CFEM pelo padrão acima, depois de retirar Parauapebas (1505536) e Canaã dos Carajás (1502152). A lista é fixa, a do último ano com os 12 meses, e vale para toda a série; não há um ranking por ano. Marabá, que é da RI Carajás, entra no grupo se estiver entre os 10.
+  - **Lista em 28/12/2026 (ano de 2024):** Conceição do Mato Dentro, Congonhas, Itabirito, Itabira, Nova Lima, Mariana, São Gonçalo do Rio Abaixo, Ouro Preto e Belo Vale, em Minas Gerais, e Marabá, no Pará (reproduzido em 28/12/2026 no arquivo de distribuição de 27/12/2026).
+  - **Não é** o grupo `mineradores_pa` nem o `mineradores_br` da CFEM declarada (RN-CFE-24), que são outros municípios e médias simples.
+- **Fonte:** DECISÕES §Bloco 3; BLOCOS §Bloco 3; DECISÃO-MANTENEDOR de 10/11/2026 (padrão de N e do período) e de 28/12/2026 (grupo dos valores por habitante).
+- **Relacionadas:** RN-CFE-10, RN-IND-10, RN-MOD-18, RN-TER-13
 
 ### RN-TER-10: Nota sobre a criação de Canaã dos Carajás em 1994
 - **Status:** DECIDIDA
