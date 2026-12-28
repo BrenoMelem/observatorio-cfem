@@ -178,7 +178,7 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 | Dinâmica econômica: PIB | `dimensoes/economica?indicador=pib_indice` | **Pronto:** 2010 = 100, até 2023; municípios, RI, Pará e Brasil. O ano-base está em `unidade` |
 | Participação no PIB da RI Carajás | `dimensoes/economica?indicador=participacao_municipio_no_pib_ri` | **Pronto** |
 | Participação da RI no Pará e no Brasil (novo) | `dimensoes/economica?indicador=participacao_pib_para&indicador=participacao_pib_brasil` | **Pronto** |
-| PIB per capita | `dimensoes/economica?indicador=pib_per_capita&indicador=pib_per_capita_ri&indicador=pib_per_capita_maiores_mineradores` | **Pronto** para os municípios (valor do IBGE), a RI e os [maiores mineradores](#a-linha-dos-maiores-mineradores) (calculados pelo observatório; 2010 ausente). Mostre o `aviso` de 2023, cujo denominador é o Censo 2022 |
+| PIB per capita | `dimensoes/economica?indicador=pib_per_capita&indicador=pib_per_capita_ri&indicador=pib_per_capita_maiores_mineradores&indicador=pib_per_capita_brasil` | **Pronto** para os municípios (valor do IBGE), a RI, os [maiores mineradores](#a-linha-dos-maiores-mineradores) e o [Brasil](#a-linha-do-brasil-no-pib-per-capita) (calculados pelo observatório; 2010 ausente e, no Brasil, também 2012). Mostre o `aviso` de 2023, cujo denominador é o Censo 2022 |
 | Valor adicionado por setor | `dimensoes/economica?indicador=percentual_setor_no_vab&ano_inicio=2021&ano_fim=2021` | **Parcial:** vai até 2021, municípios e RI, e a indústria extrativa não vem separada |
 | Atividades de maior valor adicionado (novo) | `dimensoes/economica?indicador=atividade_principal_vab` | **Pronto** até 2021: as três maiores. `valor` é a posição; o nome está em `categoria_nome` |
 | Preço do minério de ferro | `dimensoes/economica?indicador=preco_minerio_ferro_spot_media_anual` | **Parcial:** desde 2009, só anos com os 12 meses; o ano aberto está na mensal, `preco_minerio_ferro_spot`. A série de 1985 a 2005, `preco_minerio_ferro_contrato`, tem outra unidade; não emende as duas |
@@ -239,6 +239,15 @@ Há duas famílias, com populações diferentes:
 - Marabá está também na RI: as duas linhas não são conjuntos separados.
 - Valem as mesmas leituras da linha da RI: ano sem algum dos 10 vem nulo, função sem linha conta como zero com aviso, e quase todas as subfunções ficam sem valor.
 - O filtro `municipio_id` esconde a linha do grupo.
+
+#### A linha do Brasil no PIB per capita
+
+`pib_per_capita_brasil` é o PIB do Brasil dividido pela população do Brasil, com `nivel_territorial` = `pais` e `territorio_id` = `1`. Usa a mesma população das outras três linhas, e por isso é comparável com elas.
+
+- **Não é o número das Contas Nacionais**, que divide o mesmo PIB por outra população: em 2023, R$ 53.886,67 aqui e R$ 51.693,92 lá. Se alguém perguntar pela diferença, o `aviso` a explica.
+- 2010 e 2012 vêm com `valor` nulo: mostre a lacuna, sem ligar 2011 a 2013.
+- O filtro `municipio_id` esconde a linha do Brasil.
+- `populacao_estimada` e `populacao_censitaria` passam a trazer também o total do Brasil, no nível `pais`: filtre por `nivel_territorial` antes de somar ou tirar média.
 
 ### Funções e subfunções
 
@@ -312,7 +321,7 @@ Decisão do mantenedor de 26/12/2026 (RN-ENT-01): o front-end e o assistente nã
 | Posição na CFEM do Pará e do Brasil | `cfem_arrecadada_posicao` |
 | Posição no ranking e participação, também das autuações | `posicao` e `participacao`, em `agregacoes/...?agrupar=municipio`. Com `base=ri`, a posição é na RI mesmo filtrando as duas cidades |
 | Pará menos a RI | `resto_da_base`, em `agregacoes/...?base=para` |
-| Índice do PIB, parte no PIB da RI, PIB per capita da RI | `pib_indice`, `participacao_municipio_no_pib_ri`, `pib_per_capita_ri` |
+| Índice do PIB, parte no PIB da RI, PIB per capita da RI e do Brasil | `pib_indice`, `participacao_municipio_no_pib_ri`, `pib_per_capita_ri`, `pib_per_capita_brasil` |
 | Média anual dos preços | `preco_minerio_ferro_spot_media_anual`, `preco_cobre_media_anual` |
 | Setor ÷ valor adicionado total | `percentual_setor_no_vab` |
 | Item ÷ receita corrente | `percentual_na_receita_corrente` |
@@ -335,7 +344,7 @@ Como ler:
 
 ### Dados que faltam no que já existe
 
-- Média do Brasil para o PIB per capita e para o investimento e a despesa por habitante com a população do IBGE: próximo item do backend, começando pelo PIB (plano de 28/12/2026 em [pendencias.md](../regras-de-negocio/pendencias.md)).
+- Valor do Brasil para o investimento e a despesa por habitante com a população do IBGE: no plano do backend (plano de 28/12/2026 em [pendencias.md](../regras-de-negocio/pendencias.md)).
 - Despesa por habitante dos mineradores e dos não mineradores da RI, que o `obcefem` mostra no gráfico de agricultura e em gráficos da dimensão social: entra no mesmo plano.
 - Valores em reais corrigidos pela inflação (RN-MOD-28): último item do mesmo plano; até lá, tudo é nominal.
 - Despesa por habitante da RI e dos maiores mineradores na maioria das subfunções, porque algum dos municípios não tem linha nelas.

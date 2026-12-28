@@ -15,6 +15,20 @@ O IBGE não tem estimativa municipal de 2007, 2010, 2022 e 2023 no agregado. Ess
 
 O Censo 2022 teve duas apurações. A segunda, de 27/10/2023, mudou três dos 12 municípios (Marabá, Parauapebas e São João do Araguaia). A de 2022 é a primeira, porque é ela que reproduz o PIB per capita oficial de 2022; a relação de 2023 já traz a segunda. A diferença entre 2022 e 2023 nesses municípios é revisão, não crescimento.
 
+### O total do Brasil
+
+Os dois indicadores trazem também o Brasil, com `nivel_territorial` = `pais` e `territorio_id` = `1` (RN-MOD-03): filtre pelo nível antes de somar. Ele é o denominador de `pib_per_capita_brasil` (RN-IND-09), calculado na montagem com o `pib` do mesmo nível.
+
+| Anos | Origem | Conferência |
+| --- | --- | --- |
+| Os da estimativa | SIDRA 6579, nível N1, num pedido à parte (`sidra-6579-brasil.json`) | Igual à soma de todos os municípios da mesma tabela oficial |
+| 2022 | Tabela do Brasil no zip da primeira apuração do Censo 2022 | Igual, na margem do arredondamento do PIB per capita ao centavo (34 pessoas em 2022 e 30 em 2023), à população implícita na base do PIB, somada em todos os municípios |
+| 2023 | Planilha do Brasil e das UFs da relação enviada ao TCU | A mesma de 2022 |
+
+- O ano que não confere fica fora só no Brasil, com o motivo em `conferencia.brasil` do relatório, e não abre issue. Em 28/12/2026 são 2004, 2008, 2009 e 2012, em que o total do SIDRA difere da soma dos municípios.
+- Um parcial da população sem o Brasil continua valendo: a montagem só não publica `pib_per_capita_brasil`.
+- A coleta dos maiores mineradores não pede o Brasil.
+
 ## Os valores por habitante
 
 A montagem do pacote calcula seis indicadores anuais, em `BRL nominal por habitante`, só dos municípios (RN-IND-10, RN-IND-12):
@@ -73,7 +87,7 @@ GET /api/v1/dimensoes/economica.csv?indicador=cfem_arrecadada_por_habitante&peri
 
 ## Referências
 
-`data/referencia-populacao-ibge.json` guarda, por ano, os valores dos 12 municípios na tabela oficial (relação do Diário Oficial ou do TCU), com URL, edição, SHA-256 e data da captura. É regravado por:
+`data/referencia-populacao-ibge.json` guarda, por ano, os valores dos 12 municípios e a soma de todos os municípios (`brasil`) na tabela oficial (relação do Diário Oficial ou do TCU), com URL, edição, SHA-256 e data da captura. É regravado por:
 
 ```
 uv run --project backend --extra coleta python -m observatorio.referencias_populacao --saida data/referencia-populacao-ibge.json
