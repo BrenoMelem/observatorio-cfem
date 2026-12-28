@@ -64,6 +64,9 @@ IMPOSTOS = (
 )
 REPASSES = ("transferencias_sus", "transferencias_fundeb")
 """SUS e FUNDEB, itens da composição da receita (RN-IND-14, 28/12/2026)."""
+CFEM_DCA = "receita_cfem_declarada_dca"
+PERCENTUAL_CFEM_DCA = "percentual_cfem_declarada_dca_na_receita_corrente"
+"""CFEM declarada na DCA de 2013 a 2018, separada da série da MSC (RN-CFE-24, 28/12/2026)."""
 CONTAS_DO_PIB = (
     "pib_per_capita_ri",
     "pib_indice",
@@ -89,6 +92,7 @@ POR_HABITANTE_RI = (
 CONTAS_PRONTAS = (
     *CONTAS_DO_PIB,
     *CONTAS_DO_SICONFI,
+    PERCENTUAL_CFEM_DCA,
     *MEDIAS_ANUAIS_DE_PRECO,
     POPULACAO_MEDIA,
     *POR_HABITANTE_RI,
@@ -176,6 +180,8 @@ DIMENSOES = {
         *POR_HABITANTE_IBGE,
         *IMPOSTOS,
         *REPASSES,
+        CFEM_DCA,
+        PERCENTUAL_CFEM_DCA,
         *CONTAS_DO_PIB,
         *CONTAS_DO_SICONFI,
         *MEDIAS_ANUAIS_DE_PRECO,
@@ -269,6 +275,7 @@ MOTIVOS = {
         )
     },
     **dict.fromkeys((*IMPOSTOS, *REPASSES), "Sai com a próxima coleta aprovada do SICONFI (RN-IND-14)."),
+    CFEM_DCA: "Sai com a próxima coleta aprovada do SICONFI (RN-CFE-24).",
     "percentual_impostos_no_pib": (
         "Calculado na montagem do pacote: sai quando ele tem os impostos próprios do SICONFI e o PIB do IBGE (RN-IND-14)."
     ),
@@ -326,6 +333,10 @@ LACUNAS = {
         (
             "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
             "(RN-CFE-24); o motivo está no relatório de qualidade do SICONFI."
+        ),
+        (
+            "CFEM declarada: de 2013 a 2018 vem da DCA, em indicador próprio, e só para os municípios que a declararam em "
+            "conta própria; a composição da receita corrente não a traz nesses anos (RN-CFE-24)."
         ),
         (
             "Valores por habitante com a população do IBGE: 2007 e 2010 ficam ausentes, porque o IBGE não publicou "
@@ -736,7 +747,7 @@ def consultar(
         o.indicador.startswith(
             ("despesa_cfem_", "despesa_nao_cfem_", "despesa_total_", "receita_cfem_", "percentual_")
         )
-        and o.indicador not in IMPOSTOS
+        and o.indicador not in (*IMPOSTOS, CFEM_DCA, PERCENTUAL_CFEM_DCA)
         for o in todas
     ):
         notas.append(
@@ -869,6 +880,16 @@ def consultar(
             "`conta_contabil` traz as contas usadas em cada valor, e o `aviso` diz qual parte o município não declarou em "
             "conta própria. Transferências de capital e convênios ficam fora. O FUNDEB é o que o município recebe, e "
             "não o saldo depois da dedução que ele faz para formar o fundo."
+        )
+    if any(o.indicador in (CFEM_DCA, PERCENTUAL_CFEM_DCA) for o in todas):
+        notas.append(
+            "CFEM declarada na DCA (`receita_cfem_declarada_dca`, em reais, e "
+            "`percentual_cfem_declarada_dca_na_receita_corrente`): só de 2013 a 2018 (RN-CFE-24). De 2019 em diante a "
+            "CFEM declarada é `receita_cfem_declarada`, e o peso dela, a categoria `cfem_declarada` de "
+            "`percentual_na_receita_corrente`, com a MSC como fonte: mostre os dois períodos separados, sem ligar as "
+            "linhas. O campo `conta_contabil` traz as contas usadas. A conferência compara com a CFEM recebida do "
+            "arquivo da ANM, tipo Produtor (até R$ 1 ou 0,5%), e só informa. Município que não declarou CFEM em conta "
+            "própria fica ausente, nunca zero, e não há linha da RI."
         )
     if any(o.indicador in PIB_REGIONAL for o in todas):
         notas.append(

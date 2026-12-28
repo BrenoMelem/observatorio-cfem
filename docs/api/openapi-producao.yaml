@@ -832,6 +832,7 @@ paths:
           - participacao_pib_brasil
           - participacao_pib_para
           - participacao_ri_no_icms_pa
+          - percentual_cfem_declarada_dca_na_receita_corrente
           - percentual_cfem_executada_empenhada
           - percentual_cfem_executada_liquidada
           - percentual_cfem_executada_paga
@@ -858,6 +859,7 @@ paths:
           - preco_minerio_ferro_contrato
           - preco_minerio_ferro_spot_media_anual
           - receita_cfem_declarada
+          - receita_cfem_declarada_dca
           - receita_cfem_declarada_por_habitante
           - receita_corrente_bruta
           - receita_corrente_liquida_fundeb
@@ -1030,6 +1032,7 @@ paths:
           - participacao_pib_brasil
           - participacao_pib_para
           - participacao_ri_no_icms_pa
+          - percentual_cfem_declarada_dca_na_receita_corrente
           - percentual_cfem_executada_empenhada
           - percentual_cfem_executada_liquidada
           - percentual_cfem_executada_paga
@@ -1056,6 +1059,7 @@ paths:
           - preco_minerio_ferro_contrato
           - preco_minerio_ferro_spot_media_anual
           - receita_cfem_declarada
+          - receita_cfem_declarada_dca
           - receita_cfem_declarada_por_habitante
           - receita_corrente_bruta
           - receita_corrente_liquida_fundeb

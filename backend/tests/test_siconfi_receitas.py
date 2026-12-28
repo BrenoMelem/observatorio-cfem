@@ -145,7 +145,7 @@ def test_codigos_de_cada_periodo_e_marca_da_troca() -> None:
 
 
 def _linha(cod_conta: str, coluna: str, valor: float) -> dict[str, Any]:
-    return {"cod_conta": cod_conta, "coluna": coluna, "valor": valor}
+    return {"cod_conta": cod_conta, "conta": cod_conta, "coluna": coluna, "valor": valor}
 
 
 def test_2013_sem_deducao_do_fundeb_e_linhas_repetidas() -> None:

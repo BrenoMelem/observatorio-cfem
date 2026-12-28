@@ -70,6 +70,12 @@ CONTAS_PRONTAS = (
         calcular=contas_prontas.itens_da_receita,
         opcionais=frozenset(contas_prontas.REPASSES),
     ),
+    Derivador(
+        nome=contas_prontas.PERCENTUAL_CFEM_DCA,
+        entradas=frozenset({contas_prontas.RECEITA, contas_prontas.CFEM_DCA}),
+        saidas=frozenset({contas_prontas.PERCENTUAL_CFEM_DCA}),
+        calcular=contas_prontas.cfem_da_dca_na_receita,
+    ),
     *(
         Derivador(
             nome=origem + sufixo,
