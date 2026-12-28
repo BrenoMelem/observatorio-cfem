@@ -33,6 +33,10 @@ Decisão de 28/12/2026 (RN-IND-14): SUS (União mais Estado) e FUNDEB (fundo mai
 de `PARTES_REPASSES`. `conta_contabil` traz só as contas achadas, e o `aviso` diz qual parte faltou. Transferências de
 capital e convênios ficam fora.
 
+Decisão de 28/12/2026 (RN-CFE-24): a CFEM declarada na DCA, só de 2013 a 2018, é o indicador próprio
+`receita_cfem_declarada_dca`, reconhecida pelo nome da conta. A série desde 2019 continua a ser a da MSC (`siconfi_cfem`).
+A referência informativa é a CFEM recebida da ANM (tipo `Produtor`), posta por `siconfi.coletar`.
+
 Este módulo só extrai os valores e as referências; a marca da conferência é da validação.
 """
 
@@ -42,6 +46,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from observatorio.fontes import siconfi_cfem
 from observatorio.modelo.lote import Entrega
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
@@ -60,6 +65,7 @@ COMPOSICAO = (INDICADOR_IMPOSTOS, INDICADOR_IPTU, INDICADOR_ISSQN, INDICADOR_FPM
 INDICADOR_SUS = "transferencias_sus"  # RN-IND-14, 28/12/2026
 INDICADOR_FUNDEB = "transferencias_fundeb"
 REPASSES = (INDICADOR_SUS, INDICADOR_FUNDEB)
+INDICADOR_CFEM_DCA = "receita_cfem_declarada_dca"  # RN-CFE-24, 28/12/2026: só antes da MSC
 INDICADORES = (
     INDICADOR_BRUTA,
     INDICADOR_LIQUIDA,
@@ -67,6 +73,7 @@ INDICADORES = (
     INDICADOR_INVESTIMENTO,
     *COMPOSICAO,
     *REPASSES,
+    INDICADOR_CFEM_DCA,
 )
 FONTES = {
     INDICADOR_BRUTA: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
@@ -79,8 +86,14 @@ FONTES = {
     INDICADOR_FPM: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
     INDICADOR_SUS: "SICONFI, DCA Anexo I-C (conferência informativa: MSC)",
     INDICADOR_FUNDEB: "SICONFI, DCA Anexo I-C (conferência informativa: RREO Anexo 3 ou MSC)",
+    INDICADOR_CFEM_DCA: "SICONFI, DCA Anexo I-C (conferência informativa: CFEM recebida da ANM, tipo Produtor)",
 }
 AVISO_TROCA = "mudança na classificação contábil do Tesouro"
+AVISO_CFEM_DCA = (
+    "CFEM declarada na DCA, só até 2018; de 2019 em diante a fonte é outra, a MSC (`receita_cfem_declarada`): não ligue "
+    "as duas séries"
+)
+ORIGEM_ANM = "ANM, CFEM recebida (tipo Produtor)"
 INDICADOR_PERCENTUAL_INVESTIMENTO = "percentual_investimento_na_despesa"  # RN-ENT-12, 06/12/2026
 DESPESAS_TOTAIS = ("DO3.0.00.00.00.00", "DO4.0.00.00.00.00")  # correntes e de capital, sem intraorçamentárias
 
@@ -218,6 +231,8 @@ def codigo_do_ano(indicador: str, ano: int) -> str:
         return partes_repasse(indicador, ano)[0].contas[0]
     if indicador in COMPOSICAO:
         return " + ".join(c[2:] for c in codigos_composicao(indicador, ano))
+    if indicador == INDICADOR_CFEM_DCA:  # o da União; os usados vêm de `ValoresDca.contas`
+        return "1.7.2.1.22.20.00" if ano <= 2017 else "1.7.1.8.02.2.0"
     if indicador == INDICADOR_ICMS:
         codigo = codigo_icms(ano)
     elif indicador == INDICADOR_INVESTIMENTO:
@@ -289,7 +304,7 @@ def _somar_contas(ic: list[dict[str, Any]], codigos: tuple[str, ...]) -> Decimal
 
 @dataclass(frozen=True)
 class Repasse:
-    """O SUS ou o FUNDEB de um município e ano: a soma, as contas usadas e o aviso da parte que faltou."""
+    """O SUS, o FUNDEB ou a CFEM de um município e ano: a soma, as contas usadas e o aviso."""
 
     valor: Decimal
     contas: str
@@ -325,6 +340,23 @@ def somar_repasse(ic: list[dict[str, Any]], indicador: str, ano: int) -> Repasse
     return Repasse(sum(achados.values(), Decimal(0)), " + ".join(achados), "; ".join(avisos) or None)
 
 
+def cfem_declarada(ic: list[dict[str, Any]], ano: int) -> Repasse | str:
+    """RN-CFE-24 (28/12/2026): a CFEM da DCA de 2013 a 2018, pelo nome da conta; o motivo (texto) sem valor.
+
+    Soma as contas da União e dos Estados. Sem conta de CFEM, o município fica ausente, nunca zero (RN-MOD-10).
+    """
+    achada = siconfi_cfem.receita_dca(ic, str(ano), COLUNAS_BRUTA)
+    if achada is None:
+        return "sem conta de cota-parte da CFEM na DCA Anexo I-C"
+    total = Decimal(0)
+    for conta in achada.contas:
+        valor = _unico(ic, conta, COLUNAS_BRUTA)
+        if not isinstance(valor, Decimal):
+            return valor or f"sem a linha {conta} na DCA Anexo I-C"
+        total += valor
+    return Repasse(total, " + ".join(c.removeprefix("RO") for c in achada.contas), AVISO_CFEM_DCA)
+
+
 def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -> ValoresDca:
     """RN-ENT-12: valores da DCA, Anexos I-C e I-D, pelos códigos do ano; linha ausente é ausência (RN-MOD-10).
 
@@ -358,8 +390,10 @@ def extrair_dca(ic: list[dict[str, Any]], id_: list[dict[str, Any]], ano: int) -
             _somar_contas(ic, codigos),
             sem_ic or f"sem a linha {codigos[0][2:]} na DCA Anexo I-C",
         )
-    for indicador in REPASSES:
-        repasse = somar_repasse(ic, indicador, ano)
+    repasses = {i: somar_repasse(ic, i, ano) for i in REPASSES}
+    if ano < PRIMEIRO_ANO_MSC:
+        repasses[INDICADOR_CFEM_DCA] = cfem_declarada(ic, ano)
+    for indicador, repasse in repasses.items():
         if isinstance(repasse, str):
             ausentes[indicador] = sem_ic or repasse
             continue

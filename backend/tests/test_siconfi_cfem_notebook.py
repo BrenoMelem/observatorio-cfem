@@ -35,7 +35,7 @@ def test_distribuicao_anm_colunas_e_classes() -> None:
         len(codigo) == 7 for codigo, _ in valores
     )  # sem a linha de UF
     assert valores[("1504208", 2020)] == (Decimal("891.048"), Decimal("19.758174"))  # inclui o ",0023…"
-    classes = anm_distribuicao.classes(FIXTURE_ANM)
+    classes = anm_distribuicao.classes(valores)
     assert classes[("1504208", 2020)] == "produtor"
     assert classes[("1501576", 2020)] == "nao_produtor"  # só Afetado
     assert classes[("1505635", 2024)] == classes[("1505536", 2023)] == "produtor"
@@ -210,7 +210,7 @@ def test_coleta_volta_a_trabalhar_quando_a_distribuicao_muda(
     monkeypatch.setenv("OBS_DATA_DIR", str(tmp_path / "dados"))
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path / "dados" / "publicado"))
     monkeypatch.setenv("OBS_MANIFESTO", str(manifesto))
-    monkeypatch.setattr(siconfi, "anos_da_serie", lambda agora=None: (2023, ANO))
+    monkeypatch.setattr(siconfi, "anos_da_serie", lambda agora=None: (2018, 2023, ANO))
     primeira = coleta.executar_siconfi(True, buscador(), FIXTURE_ANM)
     assert primeira["situacao"] == "aprovado", primeira
     assert coleta.executar_siconfi(True, buscador(), FIXTURE_ANM)["situacao"] == "sem_mudanca"

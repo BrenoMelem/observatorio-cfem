@@ -17,7 +17,8 @@ numa fonte própria (`identificado` ou `receita_sem_despesa`). O ano corrente sa
 Receita corrente, cota-parte do ICMS e investimento (RN-ENT-12, decisões de 05/12/2026; exceção às RN-VPU-01,
 07 e 10): a DCA é conferida com o RREO do 6º bimestre ou, sem ele, com a MSC de dezembro, até R$ 1 ou 0,5%
 da referência, o maior dos dois, mas a conferência só informa: tudo sai, com o campo `conferencia`. Os impostos
-próprios, o IPTU, o ISSQN e o FPM seguem o mesmo modo (RN-IND-14, 26/12/2026).
+próprios, o IPTU, o ISSQN e o FPM seguem o mesmo modo (RN-IND-14, 26/12/2026). A CFEM declarada na DCA de 2013 a 2018
+também, com a CFEM recebida da ANM como referência (RN-CFE-24, 28/12/2026).
 """
 
 import unicodedata
@@ -690,7 +691,8 @@ def conferir_receitas(lote: LoteDespesa) -> tuple[list[Observacao], dict[str, ob
     relatorio: dict[str, object] = {
         "regra": (
             "RN-ENT-12 (05/12/2026) e RN-IND-14 (26/12/2026): DCA Anexos I-C e I-D; conferência "
-            "informativa com o RREO do 6º bimestre ou, sem ele, a MSC de dezembro, até R$ 1 ou 0,5% da referência"
+            "informativa com o RREO do 6º bimestre ou, sem ele, a MSC de dezembro, até R$ 1 ou 0,5% da referência; a "
+            "CFEM da DCA até 2018 (RN-CFE-24, 28/12/2026), com a CFEM recebida da ANM, tipo Produtor"
         ),
         "conferencia": {indicador: dict(sorted(c.items())) for indicador, c in sorted(contagem.items())},
         "divergentes": divergentes,

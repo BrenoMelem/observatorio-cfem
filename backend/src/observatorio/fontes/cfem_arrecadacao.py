@@ -3,7 +3,8 @@
 Também soma o arquivo nacional por UF e ano, base dos totais do Pará da estimativa pela lei (RN-CFE-26).
 
 Abre cada município e mês da RI por substância agrupada (RN-CFE-28) e titular (D4 de 23/12/2026) e
-acumula o arquivo nacional por ano e mês, base das médias por município do Pará e do Brasil (RN-CFE-27).
+acumula o arquivo nacional por ano e mês, base das médias por município do Pará e do Brasil (RN-CFE-27), também por
+substância e por período de vários anos, e do ranking dos 12 municípios no Pará e no Brasil.
 
 Não homologa nem publica. A conversão latin-1 → UTF-8 antecede o Polars;
 layout e conversões inválidas falham explicitamente (RN-VPU-04).
@@ -16,6 +17,8 @@ import json
 import shutil
 import ssl
 import tempfile
+from bisect import bisect_right
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -24,7 +27,7 @@ from urllib.request import Request, urlopen
 
 import polars as pl
 
-from observatorio.modelo.lote import AcumuladoNacional, Lote
+from observatorio.modelo.lote import AcumuladoNacional, Lote, PosicaoNoRanking
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS, MUNICIPIOS_FOCO
 
@@ -45,6 +48,16 @@ CABECALHO = (
     "ValorRecolhido",
     "DataCriacao",
 )
+
+
+SUBSTANCIA = (
+    pl.col("Substância")
+    .fill_null("")
+    .str.strip_chars()
+    .str.replace(r"^MINÉRIO DE\s+", "")
+    .replace("", "NÃO INFORMADA")
+)
+"""RN-CFE-28: a substância agrupada, sem o prefixo "MINÉRIO DE"."""
 
 
 def hash_arquivo(arquivo: Path) -> str:
@@ -104,12 +117,7 @@ def _detalhar(recorte: pl.DataFrame, sha256: str, agora: str) -> tuple[Observaca
     """
     grupos = (
         recorte.with_columns(
-            pl.col("Substância")
-            .fill_null("")
-            .str.strip_chars()
-            .str.replace(r"^MINÉRIO DE\s+", "")
-            .replace("", "NÃO INFORMADA")
-            .alias("substancia"),
+            SUBSTANCIA.alias("substancia"),
             pl.col("CPF_CNPJ").fill_null("").str.strip_chars().replace("", "não informado").alias("titular"),
         )
         .group_by("CodigoMunicipio", "Ano", "Mês", "substancia", "titular")
@@ -143,48 +151,125 @@ def _detalhar(recorte: pl.DataFrame, sha256: str, agora: str) -> tuple[Observaca
     return tuple(saida)
 
 
-def _acumular(por_municipio: pl.DataFrame) -> tuple[tuple[AcumuladoNacional, ...], dict[str, str]]:
-    """RN-CFE-27: soma de janeiro a cada mês e municípios com valor no período, na RI, no Pará e no Brasil.
+def _identificados(tabela: pl.DataFrame) -> pl.DataFrame:
+    """RN-CFE-27: as somas diferentes de zero com código IBGE de 7 dígitos, as únicas que contam como registro."""
+    return tabela.filter(
+        pl.col("CodigoMunicipio").fill_null("").str.contains(r"^\d{7}$") & (pl.col("total") != 0)
+    )
 
-    Com e sem Parauapebas e Canaã. A linha sem código IBGE de 7 dígitos não entra numa média por município; a soma
-    dela, por ano, volta à parte para o relatório.
-    """
-    identificado = pl.col("CodigoMunicipio").fill_null("").str.contains(r"^\d{7}$")
-    fora = por_municipio.filter(~identificado).group_by("Ano").agg(pl.col("total").sum()).sort("Ano")
-    sem_municipio = {
+
+def _recortes(tabela: pl.DataFrame) -> Iterator[tuple[str, bool, pl.DataFrame]]:
+    """RN-CFE-27: RI, Pará e Brasil, com e sem Parauapebas e Canaã dos Carajás."""
+    fora_do_foco = ~pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS_FOCO))
+    for territorio, do_territorio in (
+        ("RI", tabela.filter(pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS)))),
+        ("15", tabela.filter(pl.col("UF") == "PA")),
+        ("1", tabela),
+    ):
+        yield territorio, False, do_territorio
+        yield territorio, True, do_territorio.filter(fora_do_foco)
+
+
+def _sem_municipio(por_municipio: pl.DataFrame) -> dict[str, str]:
+    """RN-CFE-27: a soma por ano das linhas sem código IBGE de 7 dígitos, que não entram numa média por município."""
+    fora = (
+        por_municipio.filter(~pl.col("CodigoMunicipio").fill_null("").str.contains(r"^\d{7}$"))
+        .group_by("Ano")
+        .agg(pl.col("total").sum())
+        .sort("Ano")
+    )
+    return {
         str(ano): str(total.quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
         for ano, total in fora.iter_rows()
     }
-    com_valor = por_municipio.filter(identificado & (pl.col("total") != 0)).with_columns(
+
+
+def _acumular(tabela: pl.DataFrame, por_substancia: bool = False) -> tuple[AcumuladoNacional, ...]:
+    """RN-CFE-27: soma de janeiro a cada mês e municípios com valor no período, na RI, no Pará e no Brasil.
+
+    `por_substancia`: o mesmo para cada substância agrupada (RN-CFE-28), só em dezembro e nos meses do último ano.
+    """
+    extra = ["substancia"] if por_substancia else []
+    com_valor = tabela.with_columns(
         # O município conta uma vez no ano: no primeiro mês em que tem registro.
-        (pl.col("Mês") == pl.col("Mês").min().over("CodigoMunicipio", "Ano")).alias("novo")
+        (pl.col("Mês") == pl.col("Mês").min().over("CodigoMunicipio", "Ano", *extra)).alias("novo")
     )
+    ultimo_ano = tabela["Ano"].max()
     saida: list[AcumuladoNacional] = []
-    territorios = {
-        "RI": com_valor.filter(pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS))),
-        "15": com_valor.filter(pl.col("UF") == "PA"),
-        "1": com_valor,
-    }
-    for territorio, do_territorio in territorios.items():
-        for sem_foco in (False, True):
-            recorte = (
-                do_territorio.filter(~pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS_FOCO)))
-                if sem_foco
-                else do_territorio
+    for territorio, sem_foco, recorte in _recortes(com_valor):
+        mensal: dict[tuple[int, str | None], dict[int, tuple[Decimal, int]]] = {}
+        for ano, mes, total, novos, *resto in (
+            recorte.group_by("Ano", "Mês", *extra)
+            .agg(pl.col("total").sum(), pl.col("novo").sum())
+            .select("Ano", "Mês", "total", "novo", *extra)
+            .iter_rows()
+        ):
+            mensal.setdefault((ano, resto[0] if resto else None), {})[mes] = (total, int(novos))
+        for ano, substancia in sorted(mensal, key=lambda c: (c[0], c[1] or "")):
+            soma, municipios = Decimal(0), 0
+            for mes in range(1, 13):
+                total, novos = mensal[(ano, substancia)].get(mes, (Decimal(0), 0))
+                soma, municipios = soma + total, municipios + novos
+                if not por_substancia or mes == 12 or (ano == ultimo_ano and municipios):
+                    saida.append(
+                        AcumuladoNacional(territorio, ano, mes, sem_foco, soma, municipios, substancia)
+                    )
+    return tuple(saida)
+
+
+def _contar_no_periodo(tabela: pl.DataFrame) -> dict[tuple[str, bool, int, int, int], int]:
+    """RN-CFE-27: municípios distintos com registro do ano inicial ao final; não é a soma dos de cada ano."""
+    saida: dict[tuple[str, bool, int, int, int], int] = {}
+    if tabela.is_empty():
+        return saida
+    anos = sorted(set(tabela["Ano"].to_list()))
+    com_periodo = tabela.with_columns((pl.col("Ano") * 12 + pl.col("Mês")).alias("quando"))
+    for territorio, sem_foco, recorte in _recortes(com_periodo):
+        for inicio in anos:
+            primeiros = sorted(
+                recorte.filter(pl.col("Ano") >= inicio)
+                .group_by("CodigoMunicipio")
+                .agg(pl.col("quando").min())["quando"]
+                .to_list()
             )
-            mensal = {
-                (int(ano), int(mes)): (total, int(novos))
-                for ano, mes, total, novos in recorte.group_by("Ano", "Mês")
-                .agg(pl.col("total").sum(), pl.col("novo").sum())
-                .iter_rows()
-            }
-            for ano in sorted({ano for ano, _ in mensal}):
-                soma, municipios = Decimal(0), 0
-                for mes in range(1, 13):
-                    total, novos = mensal.get((ano, mes), (Decimal(0), 0))
-                    soma, municipios = soma + total, municipios + novos
-                    saida.append(AcumuladoNacional(territorio, ano, mes, sem_foco, soma, municipios))
-    return tuple(saida), sem_municipio
+            for fim in (a for a in anos if a >= inicio):
+                for mes in range(1, 13) if fim == anos[-1] else (12,):
+                    saida[(territorio, sem_foco, inicio, fim, mes)] = bisect_right(primeiros, fim * 12 + mes)
+    return saida
+
+
+def _posicionar(tabela: pl.DataFrame) -> tuple[PosicaoNoRanking, ...]:
+    """RN-ENT-01: a posição dos 12 pela soma de janeiro ao mês, entre os municípios com registro no período.
+
+    Compara ao centavo (RN-CFE-11); valores iguais têm a mesma posição, e a seguinte é pulada (1, 1, 3).
+    """
+    saida: list[PosicaoNoRanking] = []
+    ultimo_ano = tabela["Ano"].max()
+    for territorio, recorte in (("15", tabela.filter(pl.col("UF") == "PA")), ("1", tabela)):
+        for ano in sorted(set(recorte["Ano"].to_list())):
+            do_ano = recorte.filter(pl.col("Ano") == ano)
+            for mes in range(1, 13) if ano == ultimo_ano else (12,):
+                somas = {
+                    str(codigo): total.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+                    for codigo, total in do_ano.filter(pl.col("Mês") <= mes)
+                    .group_by("CodigoMunicipio")
+                    .agg(pl.col("total").sum())
+                    .iter_rows()
+                }
+                saida.extend(
+                    PosicaoNoRanking(
+                        territorio,
+                        codigo,
+                        ano,
+                        mes,
+                        somas[codigo],
+                        1 + sum(outra > somas[codigo] for outra in somas.values()),
+                        len(somas),
+                    )
+                    for codigo in MUNICIPIOS
+                    if codigo in somas
+                )
+    return tuple(saida)
 
 
 def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
@@ -247,14 +332,27 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
             .cast(pl.Decimal(38, 4))
             .alias("dinheiro"),
         )
-        # Uma só passada pelo arquivo: por município, ano e mês; o nacional, o por UF e as médias saem dessa soma.
-        por_municipio = (
-            tabela.group_by("UF", "CodigoMunicipio", "Ano", "Mês")
+        # Uma só passada pelo arquivo: por município, ano, mês e substância; o nacional, o por UF, as médias e o
+        # ranking saem dessa soma.
+        por_substancia = (
+            tabela.group_by("UF", "CodigoMunicipio", "Ano", "Mês", "Substância")
             .agg(pl.len().alias("registros"), pl.col("dinheiro").sum().alias("total"))
             .collect()
+            # Agrupar o nome depois da soma evita refazê-lo em cada uma das linhas do arquivo.
+            .group_by("UF", "CodigoMunicipio", "Ano", "Mês", SUBSTANCIA.alias("substancia"))
+            .agg(pl.col("registros", "total").sum())
+        )
+        por_municipio = por_substancia.group_by("UF", "CodigoMunicipio", "Ano", "Mês").agg(
+            pl.col("registros", "total").sum()
         )
         nacional = por_municipio.group_by("UF", "Ano", "Mês").agg(pl.col("registros", "total").sum())
-        acumulados, sem_municipio = _acumular(por_municipio)
+        com_registro = _identificados(por_municipio)
+        # RN-CFE-28: a média por substância só serve para comparar os 12; as que nenhum deles tem ficam fora.
+        das_substancias = _identificados(por_substancia)
+        da_ri = das_substancias.filter(pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS)))
+        das_substancias = das_substancias.filter(
+            pl.col("substancia").is_in(da_ri["substancia"].unique().to_list())
+        )
         recorte = tabela.filter(
             pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS)) & (pl.col("Ano") >= 2003)
         ).collect()
@@ -323,8 +421,11 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
                 for chave, valor in sorted(totais_uf.items())
             },
             detalhe=_detalhar(recorte, sha256, agora),
-            acumulados=acumulados,
-            sem_municipio=sem_municipio,
+            acumulados=_acumular(com_registro),
+            sem_municipio=_sem_municipio(por_municipio),
+            acumulados_substancia=_acumular(das_substancias, por_substancia=True),
+            municipios_no_periodo=_contar_no_periodo(com_registro),
+            posicoes=_posicionar(com_registro),
         )
     except pl.exceptions.PolarsError as erro:
         raise ValueError("ANM: falha explícita de leitura/conversão tabular") from erro

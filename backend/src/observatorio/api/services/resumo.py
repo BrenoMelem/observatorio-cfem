@@ -13,6 +13,7 @@ from observatorio.api.dtos.resumo import RespostaResumo, Resumo
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.dimensoes import (
     DIMENSOES,
+    MEDIAS_DO_PERIODO,
     MENSAIS,
     POSTERIORES_AO_MANIFESTO,
     Pacote,
@@ -26,7 +27,9 @@ from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO
 SEM_RESUMO = frozenset(
     {
         "atividade_principal_vab",  # o valor é uma posição
+        "cfem_arrecadada_posicao",  # idem
         "cfem_autuacao",  # uma linha por auto, não uma série
+        *MEDIAS_DO_PERIODO,  # cada linha já é um período; juntas, não são uma série
         "preco_minerio_ferro_spot",  # mensais: a série anual é a `_media_anual`
         "preco_cobre",
     }

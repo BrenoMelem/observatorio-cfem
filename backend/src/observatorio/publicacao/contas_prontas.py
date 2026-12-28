@@ -57,6 +57,12 @@ SETORES = {
 }
 RECEITA = "receita_corrente_bruta"
 CFEM_DECLARADA = "receita_cfem_declarada"
+CFEM_DCA = "receita_cfem_declarada_dca"
+PERCENTUAL_CFEM_DCA = "percentual_cfem_declarada_dca_na_receita_corrente"
+AVISO_CFEM_DCA = (
+    "CFEM declarada na DCA, só até 2018; de 2019 em diante ela vem de outra fonte, a MSC (categoria `cfem_declarada` de "
+    "`percentual_na_receita_corrente`): não ligue as duas séries"
+)
 ITENS_DA_RECEITA = {
     CFEM_DECLARADA: ("cfem_declarada", "CFEM declarada pelo município"),
     "cota_parte_icms": ("cota_parte_icms", "Cota-parte do ICMS"),
@@ -502,6 +508,18 @@ def itens_da_receita(tabelas: Tabelas) -> list[Observacao]:
         }
     saida += _razoes(conta, resto, receita, categoria=demais, categoria_nome=nome_demais)
     return saida
+
+
+def cfem_da_dca_na_receita(tabelas: Tabelas) -> list[Observacao]:
+    """RN-CFE-24 (28/12/2026): o peso, de 2013 a 2018, da CFEM declarada na DCA, fora da composição da receita.
+
+    É um indicador à parte de `percentual_na_receita_corrente`, cuja CFEM vem da MSC; o `aviso` diz isso.
+    """
+    conta = _Conta(
+        PERCENTUAL_CFEM_DCA, "%", "SICONFI, DCA Anexo I-C: CFEM declarada ÷ receita corrente bruta"
+    )
+    cfem, receita = (_municipais(_linhas(tabelas, i, "BRL nominal")) for i in (CFEM_DCA, RECEITA))
+    return _razoes(conta, {k: x | {"aviso": AVISO_CFEM_DCA} for k, x in cfem.items()}, receita)
 
 
 def funcoes_na_despesa(indicador: str, tabelas: Tabelas) -> list[Observacao]:

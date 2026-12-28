@@ -73,7 +73,10 @@ Alterar = Callable[[str, list[dict[str, Any]]], list[dict[str, Any]]]
 
 
 def buscador(alterar: Alterar | None = None) -> siconfi.Buscar:
-    """Responde com o recorte real para Piçarra 2024 e com página vazia para o resto."""
+    """Responde com o recorte real para Piçarra 2024 e com página vazia para o resto.
+
+    Em 2018, só a DCA I-C de Parauapebas, com a CFEM declarada antes da MSC (RN-CFE-24, 28/12/2026).
+    """
 
     def buscar(url: str) -> bytes:
         partes = urlparse(url)
@@ -86,6 +89,10 @@ def buscador(alterar: Alterar | None = None) -> siconfi.Buscar:
             ).encode()
         ano = int(consulta.get("an_exercicio") or consulta["an_referencia"])
         itens: list[dict[str, Any]] = []
+        if (consulta["id_ente"], ano, consulta.get("no_anexo")) == (PARAUAPEBAS, 2018, "DCA-Anexo I-C"):
+            itens = json.loads((FIXTURES / "dca-ic-cfem.json").read_text(encoding="utf-8"))[
+                f"{PARAUAPEBAS}:2018"
+            ]
         if consulta["id_ente"] == ENTE and ano == ANO:
             nome = ANEXOS.get(consulta.get("no_anexo", ""), ARQUIVOS[rota])
             itens = json.loads((FIXTURES / nome).read_text(encoding="utf-8"))["items"]
@@ -358,7 +365,7 @@ def test_coleta_siconfi_somente_se_mudou(
     monkeypatch.setenv("OBS_DATA_DIR", str(tmp_path / "dados"))
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path / "dados" / "publicado"))
     monkeypatch.setenv("OBS_MANIFESTO", str(manifesto))
-    monkeypatch.setattr(siconfi, "anos_da_serie", lambda agora=None: (2023, ANO))
+    monkeypatch.setattr(siconfi, "anos_da_serie", lambda agora=None: (2018, 2023, ANO))
     primeira = coleta.executar_siconfi(True, buscador())
     assert primeira["situacao"] == "aprovado", primeira
     segunda = coleta.executar_siconfi(True, buscador())
@@ -386,7 +393,7 @@ def test_indicador_novo_coleta_uma_vez_e_volta_a_sem_mudanca(
     monkeypatch.setenv("OBS_DATA_DIR", str(tmp_path / "dados"))
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path / "dados" / "publicado"))
     monkeypatch.setenv("OBS_MANIFESTO", str(manifesto))
-    monkeypatch.setattr(siconfi, "anos_da_serie", lambda agora=None: (2023, ANO))
+    monkeypatch.setattr(siconfi, "anos_da_serie", lambda agora=None: (2018, 2023, ANO))
     with monkeypatch.context() as antes:
         antes.setattr(validacao, "percentual_impostos", lambda lote, receitas: ([], {}))
         assert coleta.executar_siconfi(True, buscador())["situacao"] == "aprovado"

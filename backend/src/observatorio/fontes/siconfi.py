@@ -513,6 +513,17 @@ def coletar(
                     else:
                         continue
                     referencias_receitas[(codigo, ano, indicador)] = referencia
+                if ano < siconfi_cfem.PRIMEIRO_ANO_MSC:
+                    # CFEM declarada na DCA antes da MSC (RN-CFE-24, 28/12/2026): código e descrição discordantes.
+                    codigos = (
+                        siconfi_cfem.NATUREZAS_REFERENCIA_2017
+                        if ano <= 2017
+                        else siconfi_cfem.NATUREZAS_REFERENCIA
+                    )
+                    if alertas := siconfi_cfem.alertas_natureza(
+                        itens_ic, siconfi_receitas.COLUNAS_BRUTA, codigos
+                    ):
+                        alertas_natureza[(codigo, ano)] = alertas
             if ano not in anos_cfem:
                 continue
             # CFEM declarada (RN-CFE-24): a MSC por fonte de recursos e a DCA, Anexo I-C, que é a referência
@@ -618,7 +629,14 @@ def coletar(
     classes: dict[tuple[str, int], str] = {}
     filtro_anm = "não informada: sem médias de produtores e não produtores"
     if distribuicao_anm is not None:
-        classes = anm_distribuicao.classes(distribuicao_anm)
+        recebida = anm_distribuicao.ler(distribuicao_anm)
+        classes = anm_distribuicao.classes(recebida)
+        for (codigo, ano), extraido in valores_receitas.items():
+            produtor, _ = recebida.get((codigo, ano), (Decimal(0), Decimal(0)))
+            if siconfi_receitas.INDICADOR_CFEM_DCA in extraido.valores and produtor > 0:
+                referencias_receitas[(codigo, ano, siconfi_receitas.INDICADOR_CFEM_DCA)] = ReferenciaReceita(
+                    produtor.quantize(Decimal("0.01")), siconfi_receitas.ORIGEM_ANM
+                )
         resumo_anm = hashlib.sha256(distribuicao_anm.read_bytes()).hexdigest()
         filtro_anm = f"{distribuicao_anm.name}, SHA-256 {resumo_anm}; produtor = ao menos 50% como Produtor"
     arquivo.gravar_indice(coletado_em)
@@ -670,9 +688,9 @@ def coletar(
             "distribuicao_anm": filtro_anm,
             "receitas": (
                 "Anos encerrados: DCA Anexo I-C (receita corrente, bruta e líquida do FUNDEB, cota-parte do ICMS, "
-                "impostos próprios, IPTU, ISSQN, FPM, SUS e FUNDEB, pelos códigos de cada período) e Anexo I-D (investimento, Despesas Pagas, 4.4.00.00.00); "
+                "impostos próprios, IPTU, ISSQN, FPM, SUS e FUNDEB, pelos códigos de cada período; até 2018, a CFEM, pelo nome da conta) e Anexo I-D (investimento, Despesas Pagas, 4.4.00.00.00); "
                 "referência informativa: RREO do 6º bimestre, Anexo 3 (total dos últimos 12 meses) e Anexo 1 "
-                "(até o bimestre), ou a MSC de dezembro de 2019 em diante"
+                "(até o bimestre), ou a MSC de dezembro de 2019 em diante; na CFEM, a distribuição da ANM, tipo Produtor"
             ),
         },
     )

@@ -36,6 +36,7 @@ from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
 
 PRIMEIRO_ANO_MSC = 2019
+COLUNA_BRUTA = "Receitas Brutas Realizadas"
 VERSAO_TRATAMENTO = "1.0.0"
 FONTE = "SICONFI, MSC (fonte de recursos da CFEM; conferência: DCA Anexos I-C e I-E)"
 # Contas "Cota-parte da CFEM" da DCA, Anexo I-C, com os códigos de cada período (RN-CFE-24): transferência
@@ -43,6 +44,7 @@ FONTE = "SICONFI, MSC (fonte de recursos da CFEM; conferência: DCA Anexos I-C e
 # Desde 05/12/2026 são só a referência: valem quando não há DCA nenhuma para montar o dicionário pela descrição,
 # e para apontar no relatório a conta em que código e descrição discordam.
 NATUREZAS_REFERENCIA = ("1718022", "1728022", "171251", "172251")
+NATUREZAS_REFERENCIA_2017 = ("1721222", "1722222")  # União e Estados, até 2017 (só no alerta da DCA)
 RENDIMENTOS = "1321"  # rendimentos de aplicação financeira: não contam na pureza da fonte
 PUREZA_MINIMA = Decimal("0.95")
 COBERTURA_MINIMA = Decimal("0.95")
@@ -285,7 +287,11 @@ def montar_dicionario(dca_ic: Mapping[tuple[str, int], Iterable[Mapping[str, Any
     return DicionarioCfem(por_ano, _minimos(p for _, p in contas), linhas, descartadas)
 
 
-def alertas_natureza(itens: Iterable[Mapping[str, Any]]) -> tuple[str, ...]:
+def alertas_natureza(
+    itens: Iterable[Mapping[str, Any]],
+    colunas: tuple[str, ...] = (COLUNA_BRUTA,),
+    referencia: tuple[str, ...] = NATUREZAS_REFERENCIA,
+) -> tuple[str, ...]:
     """Contas da DCA I-C em que o código e a descrição discordam sobre ser CFEM (decisão de 28/11/2026).
 
     Desde 05/12/2026 a CFEM é reconhecida pela descrição; o código de referência da RN-CFE-24 só gera alerta
@@ -294,11 +300,11 @@ def alertas_natureza(itens: Iterable[Mapping[str, Any]]) -> tuple[str, ...]:
     """
     saida: list[str] = []
     for item in itens:
-        if item["coluna"] != "Receitas Brutas Realizadas":
+        if item["coluna"] not in colunas:
             continue
         conta, texto = str(item["cod_conta"]), str(item["conta"])
         descrita = motivo_descricao(texto, conta) is None
-        if descrita != _prefixo(conta).startswith(NATUREZAS_REFERENCIA):
+        if descrita != _prefixo(conta).startswith(referencia):
             saida.append(f"{conta} {texto.strip()[:90]}")
     return tuple(sorted(set(saida)))
 
@@ -312,7 +318,9 @@ def populacao_dca(itens: Iterable[Mapping[str, Any]]) -> int | None:
     return None
 
 
-def receita_dca(itens: Iterable[Mapping[str, Any]], onde: str) -> ReceitaDca | None:
+def receita_dca(
+    itens: Iterable[Mapping[str, Any]], onde: str, colunas: tuple[str, ...] = (COLUNA_BRUTA,)
+) -> ReceitaDca | None:
     """RN-CFE-24: receita de CFEM na DCA, Anexo I-C, receitas brutas realizadas, nas contas descritas como CFEM.
 
     Soma só as contas mais curtas (uma conta e a sua subconta não somam duas vezes). Sem conta de CFEM, o
@@ -321,8 +329,7 @@ def receita_dca(itens: Iterable[Mapping[str, Any]], onde: str) -> ReceitaDca | N
     linhas = [
         item
         for item in itens
-        if item["coluna"] == "Receitas Brutas Realizadas"
-        and motivo_descricao(str(item["conta"]), str(item["cod_conta"])) is None
+        if item["coluna"] in colunas and motivo_descricao(str(item["conta"]), str(item["cod_conta"])) is None
     ]
     if not linhas:
         return None

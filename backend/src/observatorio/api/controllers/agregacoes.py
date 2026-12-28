@@ -94,8 +94,10 @@ def _recorte(
         Query(
             description=(
                 "Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada uma "
-                "(RN-CFE-27). A opção diz o denominador da média. Exige `agrupar=ano`, um município por linha e, na "
-                "estimativa, `categoria=municipio`."
+                "(RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`, a de "
+                "janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância por "
+                "linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`; não "
+                "aceita titular, `agrupar=mes` nem recorte que não comece em janeiro."
             )
         ),
     ] = None,

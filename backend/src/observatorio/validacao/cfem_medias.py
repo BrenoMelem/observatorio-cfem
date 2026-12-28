@@ -10,6 +10,15 @@ No ano em aberto entram só os meses fechados desde janeiro (RN-CFE-06), como pr
 `mes_referencia`. O denominador é o número de municípios com registro no período ou o total de municípios, com ou
 sem Parauapebas e Canaã dos Carajás.
 
+Dois recortes a mais (RN-CFE-27: a média usa os mesmos filtros de período e de substância que o valor comparado):
+
+- `_periodo`: a média de vários anos somados. O denominador é o número de municípios distintos com registro no período,
+  por isso ela não é a soma nem a média das anuais. `ano` é o último ano, e o primeiro vem na categoria, por exemplo
+  `com_registro.2015`. Só sai se todos os anos do período puderem ser publicados.
+- `cfem_arrecadada_media_substancia`: a média anual de cada substância que algum dos 12 municípios tem (RN-CFE-28), com
+  a substância na categoria, por exemplo `com_registro.FERRO`. Nenhuma tabela da ANM por substância foi capturada: sai com
+  `conferencia` = `sem referência`, só nos anos em que a média do total sai.
+
 No Pará (nível `estado`) e no Brasil (nível `pais`), o numerador do ano fechado é conferido com a tabela da ANM por
 estado (RN-CFE-12, 1%): no Brasil, em modo trava; no Pará, em modo informativo (RN-VPU-07); o ano em aberto sai com
 `conferencia` = `sem referência`. Na RI (nível `RI`), o numerador também sai do
@@ -19,7 +28,7 @@ arquivo; é `conferido` quando iguala a soma da CFEM arrecadada publicada, que �
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal
 
 from observatorio.modelo.lote import AcumuladoNacional, Lote, Resultado
@@ -47,7 +56,11 @@ MEDIDAS: dict[str, str | None] = {
     "cfem_cota_municipal_regra_atual_media": INDICADOR_REGRA_ATUAL,
 }
 """Indicador da média → a estimativa de onde sai o percentual da cota municipal; nulo na própria arrecadação."""
-INDICADORES = tuple(nome + sufixo for nome in MEDIDAS for sufixo in ("", "_acumulada"))
+INDICADOR_SUBSTANCIA = "cfem_arrecadada_media_substancia"
+INDICADORES = (
+    *(nome + sufixo for nome in MEDIDAS for sufixo in ("", "_acumulada", "_periodo")),
+    INDICADOR_SUBSTANCIA,
+)
 RI = "RI"
 TOTAL_DE_MUNICIPIOS = {RI: len(MUNICIPIOS), "15": 144, "1": 5570}
 """RN-CFE-27: total de municípios da RI, do Pará e do Brasil, fixo, como na `obcefem_api`."""
@@ -71,9 +84,51 @@ def denominador(categoria: str, acumulado: AcumuladoNacional) -> int:
     return TOTAL_DE_MUNICIPIOS[acumulado.territorio_id] - (len(MUNICIPIOS_FOCO) if acumulado.sem_foco else 0)
 
 
-def _observacoes(
-    lote: Lote, acumulado: AcumuladoNacional, conferencia: str, aberto: bool, anual: bool
-) -> list[Observacao]:
+@dataclass(frozen=True)
+class AnoPublicavel:
+    """RN-CFE-06, RN-CFE-12: um ano em que as médias de um território podem sair, até que mês e com que marca."""
+
+    ultimo_mes: int
+    aberto: bool
+    conferencia: str
+
+
+@dataclass(frozen=True)
+class _Media:
+    """Uma média a publicar, antes de virar observação: a mesma base serve às quatro variantes e às três medidas."""
+
+    indicador: str
+    acumulado: AcumuladoNacional
+    """O território, o ano final, o mês e o número de municípios com registro."""
+    total: Decimal
+    origem: str
+    conferencia: str
+    aberto: bool
+    mensal: bool = False
+    detalhe: tuple[str, str] | None = None
+    """O que separa as médias do mesmo ano, na categoria e no nome dela: o ano inicial ou a substância."""
+    aviso: str | None = None
+
+
+def _cota(medida: str, ano: int) -> Decimal:
+    """RN-CFE-25, RN-CFE-26: a parte do município produtor no ano; na própria arrecadação, tudo."""
+    estimativa = MEDIDAS[medida]
+    if estimativa is None:
+        return Decimal(1)
+    return next(f for c, _, f in regra(ano, estimativa).parcelas if c == "municipio")
+
+
+def _origem(medida: str, anos: Iterable[int]) -> str:
+    estimativa = MEDIDAS[medida]
+    if estimativa is None:
+        return f"Média calculada pelo observatório a partir de {BASE}"
+    leis = dict.fromkeys(fonte(estimativa, ano) for ano in anos)
+    return f"Média da cota municipal: {'; '.join(leis)}"
+
+
+def _observar(lote: Lote, media: _Media) -> list[Observacao]:
+    """RN-CFE-27, RN-MOD-17: uma observação por denominador, com o número de municípios usado."""
+    acumulado = media.acumulado
     da_ri = acumulado.territorio_id == RI
     nivel, territorio = (RI, None) if da_ri else TERRITORIOS[acumulado.territorio_id]
     saida = []
@@ -83,43 +138,165 @@ def _observacoes(
         municipios = denominador(categoria, acumulado)
         if not municipios:
             continue
-        for medida, estimativa in MEDIDAS.items():
-            total, origem = acumulado.total, f"Média calculada pelo observatório a partir de {BASE}"
-            if estimativa is not None:
-                total *= next(f for c, _, f in regra(acumulado.ano, estimativa).parcelas if c == "municipio")
-                origem = f"Média da cota municipal: {fonte(estimativa, acumulado.ano)}"
-            media = (total / municipios).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            saida.append(
-                Observacao.model_validate(
-                    {
-                        "indicador": medida if anual else f"{medida}_acumulada",
-                        "municipio_id": None,
-                        "municipio_nome": None,
-                        "nivel_territorial": nivel,
-                        "territorio_id": None if da_ri else acumulado.territorio_id,
-                        "territorio_nome": territorio,
-                        "ano": acumulado.ano,
-                        "mes": None if anual else acumulado.mes,
-                        "mes_referencia": acumulado.mes if anual and aberto else None,
-                        "valor": media,
-                        "unidade": "BRL nominal",
-                        "natureza_valor": "zero real" if media == 0 else "informado",
-                        "estado_validacao": "provisório" if aberto else "validado",
-                        "fonte": origem,
-                        "edicao_fonte": lote.sha256,
-                        "atualizado_em": lote.coletado_em,
-                        "versao_tratamento": VERSAO,
-                        "categoria": categoria,
-                        "categoria_nome": nome,
-                        "municipios_na_media": municipios,
-                        "conferencia": conferencia,
-                        "aviso": f"Ano em aberto: média da soma de janeiro ao mês {acumulado.mes}."
-                        if anual and aberto
-                        else None,
-                    }
-                )
+        valor = (media.total / municipios).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        codigo, rotulo = media.detalhe or ("", "")
+        saida.append(
+            Observacao.model_validate(
+                {
+                    "indicador": media.indicador,
+                    "municipio_id": None,
+                    "municipio_nome": None,
+                    "nivel_territorial": nivel,
+                    "territorio_id": None if da_ri else acumulado.territorio_id,
+                    "territorio_nome": territorio,
+                    "ano": acumulado.ano,
+                    "mes": acumulado.mes if media.mensal else None,
+                    "mes_referencia": acumulado.mes if media.aberto and not media.mensal else None,
+                    "valor": valor,
+                    "unidade": "BRL nominal",
+                    "natureza_valor": "zero real" if valor == 0 else "informado",
+                    "estado_validacao": "provisório" if media.aberto else "validado",
+                    "fonte": media.origem,
+                    "edicao_fonte": lote.sha256,
+                    "atualizado_em": lote.coletado_em,
+                    "versao_tratamento": VERSAO,
+                    "categoria": f"{categoria}.{codigo}" if codigo else categoria,
+                    "categoria_nome": nome + rotulo,
+                    "municipios_na_media": municipios,
+                    "conferencia": media.conferencia,
+                    "aviso": media.aviso,
+                }
             )
+        )
     return saida
+
+
+def _do_ano(lote: Lote, acumulado: AcumuladoNacional, base: AnoPublicavel, anual: bool) -> list[Observacao]:
+    """RN-CFE-27: as três medidas do ano ou, com `anual` falso, de janeiro até o mês."""
+    aviso = f"Ano em aberto: média da soma de janeiro ao mês {acumulado.mes}."
+    return [
+        o
+        for medida in MEDIDAS
+        for o in _observar(
+            lote,
+            _Media(
+                medida if anual else f"{medida}_acumulada",
+                acumulado,
+                acumulado.total * _cota(medida, acumulado.ano),
+                _origem(medida, [acumulado.ano]),
+                base.conferencia,
+                base.aberto,
+                mensal=not anual,
+                aviso=aviso if anual and base.aberto else None,
+            ),
+        )
+    ]
+
+
+def _pior(marcas: Iterable[str]) -> str:
+    """RN-VPU-07: a marca do período é a pior entre as dos anos somados."""
+    ordem = ("divergente", "sem referência", "conferido")
+    return min(marcas, key=ordem.index)
+
+
+def _dos_periodos(
+    lote: Lote,
+    anuais: dict[tuple[str, bool, int], AcumuladoNacional],
+    publicaveis: dict[tuple[str, int], AnoPublicavel],
+) -> list[Observacao]:
+    """RN-CFE-27: a média de cada par de ano inicial e final, com os municípios distintos com registro no período.
+
+    O numerador é a soma dos numeradores anuais; na cota, cada ano com a parte da lei dele (RN-CFE-25).
+    """
+    saida: list[Observacao] = []
+    for territorio in TOTAL_DE_MUNICIPIOS:
+        anos = sorted(a for t, a in publicaveis if t == territorio)
+        for i, inicio in enumerate(anos):
+            for fim in anos[i:]:
+                periodo = range(inicio, fim + 1)
+                if any(a not in anos for a in periodo):
+                    break  # um ano fora da publicação deixa fora todo período que o contém
+                base = publicaveis[(territorio, fim)]
+                aviso = (
+                    f"Período com o ano de {fim} em aberto: a soma vai até o mês {base.ultimo_mes} dele."
+                    if base.aberto
+                    else None
+                )
+                for sem_foco in (False, True):
+                    partes = [p for a in periodo if (p := anuais.get((territorio, sem_foco, a)))]
+                    municipios = lote.municipios_no_periodo.get(
+                        (territorio, sem_foco, inicio, fim, base.ultimo_mes), 0
+                    )
+                    if not partes or not municipios:
+                        continue
+                    acumulado = AcumuladoNacional(
+                        territorio, fim, base.ultimo_mes, sem_foco, Decimal(0), municipios
+                    )
+                    for medida in MEDIDAS:
+                        media = _Media(
+                            f"{medida}_periodo",
+                            acumulado,
+                            sum((p.total * _cota(medida, p.ano) for p in partes), Decimal(0)),
+                            _origem(medida, periodo),
+                            _pior(publicaveis[(territorio, a)].conferencia for a in periodo),
+                            base.aberto,
+                            detalhe=(str(inicio), f", de {inicio} a {fim}"),
+                            aviso=aviso,
+                        )
+                        saida.extend(_observar(lote, media))
+    return saida
+
+
+def _das_substancias(
+    lote: Lote,
+    anuais: dict[tuple[str, bool, int], AcumuladoNacional],
+    publicaveis: dict[tuple[str, int], AnoPublicavel],
+) -> tuple[list[Observacao], dict[str, object]]:
+    """RN-CFE-27, RN-CFE-28: a média anual por substância, sem referência externa (RN-VPU-07).
+
+    Na RI, a soma das substâncias tem de fechar com o total do ano, ou o ano fica fora. No Pará e no Brasil, o que sobra
+    é das substâncias que nenhum dos 12 municípios tem; ela não pode passar do total.
+    """
+    do_mes: dict[tuple[str, int], list[AcumuladoNacional]] = defaultdict(list)
+    for item in lote.acumulados_substancia:
+        base = publicaveis.get((item.territorio_id, item.ano))
+        if base is not None and item.mes == base.ultimo_mes:
+            do_mes[(item.territorio_id, item.ano)].append(item)
+    # Uma substância que os 12 só tiveram num ano fora da publicação, como 2003, não tem com o que ser comparada.
+    da_ri = {i.substancia for (territorio, _), itens in do_mes.items() if territorio == RI for i in itens}
+    saida: list[Observacao] = []
+    somas: list[dict[str, object]] = []
+    fora: list[str] = []
+    for (territorio, ano), todos in sorted(do_mes.items()):
+        itens = [i for i in todos if i.substancia in da_ri]
+        base = publicaveis[(territorio, ano)]
+        soma = sum((i.total for i in itens if not i.sem_foco), Decimal(0))
+        demais = anuais[(territorio, False, ano)].total - soma
+        somas.append(
+            {"territorio_id": territorio, "ano": ano, "soma": str(soma), "demais_substancias": str(demais)}
+        )
+        if demais < 0 or (territorio == RI and demais != 0):
+            fora.append(f"{territorio} {ano}: a soma das substâncias não fecha com o total ({demais})")
+            continue
+        aviso = f"Ano em aberto: média da soma de janeiro ao mês {base.ultimo_mes}." if base.aberto else None
+        for item in itens:
+            media = _Media(
+                INDICADOR_SUBSTANCIA,
+                item,
+                item.total,
+                _origem(INDICADOR, [ano]),
+                "sem referência",
+                base.aberto,
+                detalhe=(item.substancia or "", f", só da substância {item.substancia}"),
+                aviso=aviso,
+            )
+            saida.extend(_observar(lote, media))
+    return saida, {
+        "substancias": sorted(s for s in da_ri if s),
+        "observacoes": len(saida),
+        "somas": somas,
+        "fora_da_publicacao": fora,
+    }
 
 
 def _publicado_na_ri(publicadas: Iterable[Observacao]) -> dict[tuple[int, int], Decimal]:
@@ -129,6 +306,17 @@ def _publicado_na_ri(publicadas: Iterable[Observacao]) -> dict[tuple[int, int], 
         if o.indicador == "cfem_arrecadada" and o.mes and o.valor is not None:
             soma[(o.ano, o.mes)] += Decimal(str(o.valor))
     return soma
+
+
+def anos_publicaveis(relatorio: dict[str, object]) -> dict[tuple[str, int], AnoPublicavel]:
+    """RN-CFE-12: os anos em que as médias saíram, por território, como `acrescentar` os relatou; servem ao ranking."""
+    medias = relatorio.get("cfem_medias")
+    bases = medias.get("bases") if isinstance(medias, dict) else None
+    return {
+        (b["territorio_id"], b["ano"]): AnoPublicavel(b["ultimo_mes"], b["aberto"], b["conferencia"])
+        for b in bases or []
+        if b["medias_publicadas"]
+    }
 
 
 def acrescentar(
@@ -154,6 +342,8 @@ def acrescentar(
     observacoes: list[Observacao] = []
     bases: list[dict[str, object]] = []
     fora: list[str] = []
+    publicaveis: dict[tuple[str, int], AnoPublicavel] = {}
+    anuais: dict[tuple[str, bool, int], AcumuladoNacional] = {}
     for (territorio, ano), acumulados in sorted(grupos.items()):
         nome = "RI Carajás" if territorio == RI else TERRITORIOS[territorio][1]
         if faltam := meses.meses_ausentes.get(str(ano)):
@@ -185,6 +375,7 @@ def acrescentar(
         else:
             detalhe = conferir_base(inteiro.total, referencias.get((territorio, ano)))
             conferencia = str(detalhe["conferencia"])
+        publicado_no_ano = territorio != "1" or aberto or conferencia == "conferido"
         bases.append(
             {
                 "ano": ano,
@@ -196,23 +387,31 @@ def acrescentar(
                 "municipios_no_total": TOTAL_DE_MUNICIPIOS[territorio],
                 **detalhe,
                 "conferencia": conferencia,
+                "aberto": aberto,
+                "medias_publicadas": publicado_no_ano,
             }
         )
-        if territorio == "1" and not aberto and conferencia != "conferido":
+        if not publicado_no_ano:
             fora.append(f"{nome} {ano}: {detalhe['motivo']} (modo trava, RN-CFE-12)")
             continue
-        for (_, mes), acumulado in sorted(acumulados.items()):
+        base = publicaveis[(territorio, ano)] = AnoPublicavel(ultimo, aberto, conferencia)
+        for (sem_foco, mes), acumulado in sorted(acumulados.items()):
             if mes > ultimo:
                 continue
-            observacoes.extend(_observacoes(lote, acumulado, conferencia, aberto, anual=False))
+            observacoes.extend(_do_ano(lote, acumulado, base, anual=False))
             if mes == ultimo:
-                observacoes.extend(_observacoes(lote, acumulado, conferencia, aberto, anual=True))
+                anuais[(territorio, sem_foco, ano)] = acumulado
+                observacoes.extend(_do_ano(lote, acumulado, base, anual=True))
+    observacoes.extend(_dos_periodos(lote, anuais, publicaveis))
+    das_substancias, por_substancia = _das_substancias(lote, anuais, publicaveis)
+    observacoes.extend(das_substancias)
     relatorio: dict[str, object] = {
         "observacoes": len(observacoes),
         "provisorias": sum(o.estado_validacao == "provisório" for o in observacoes),
         "bases": bases,
         "fora_da_publicacao": fora,
         "sem_municipio_identificado": lote.sem_municipio,
+        "por_substancia": por_substancia,
     }
     return replace(
         resultado,
