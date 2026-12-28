@@ -243,6 +243,10 @@
   "linhas": 13,
   "mensal": false
  },
+ "percentual_cfem_declarada_dca_na_receita_corrente": {
+  "linhas": 30,
+  "mensal": false
+ },
  "percentual_cfem_executada_empenhada": {
   "linhas": 97,
   "mensal": false
@@ -345,6 +349,10 @@
  },
  "receita_cfem_declarada": {
   "linhas": 148,
+  "mensal": false
+ },
+ "receita_cfem_declarada_dca": {
+  "linhas": 30,
   "mensal": false
  },
  "receita_cfem_declarada_por_habitante": {

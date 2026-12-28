@@ -13,14 +13,17 @@ from urllib.parse import parse_qs, urlparse
 
 import polars as pl
 import pytest
+from fastapi.testclient import TestClient
 from test_siconfi import FIXTURES, buscador
 
+from observatorio.api.main import app
 from observatorio.fontes import siconfi, siconfi_cfem
 from observatorio.fontes import siconfi_receitas as receitas
 from observatorio.modelo.lote import LoteDespesa
 from observatorio.modelo.observacao import Observacao
 from observatorio.publicacao import contas_prontas, derivados
-from observatorio.publicacao.pacote import escrever_parquet
+from observatorio.publicacao.montagem import montar
+from observatorio.publicacao.pacote import escrever_parquet, publicar
 from observatorio.validacao import siconfi as validacao
 
 DCA: dict[str, list[dict[str, Any]]] = json.loads((FIXTURES / "dca-ic-cfem.json").read_text(encoding="utf-8"))
@@ -194,3 +197,22 @@ def test_percentual_na_montagem(tmp_path: Path) -> None:
     saida, relatorio = derivados.derivar(antigo, derivados.CONTAS_PRONTAS)
     assert relatorio[PERCENTUAL] == {"situacao": "sem_entrada", "faltam": [CFEM]}
     assert PERCENTUAL not in {o.indicador for o in saida}
+
+
+def test_api_separa_os_dois_periodos(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-CFE-24, RN-ENT-01: a API serve os dois indicadores com a nota da DCA, e não com a da série da MSC."""
+    lote, _ = _coletar(tmp_path)
+    parcial, pasta = tmp_path / "parcial", tmp_path / "publicado"
+    publicar(validacao.validar(lote), parcial, manifesto, qualidade="qualidade-siconfi.json")
+    montar([parcial], pasta, manifesto)
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
+    monkeypatch.setenv("OBS_MANIFESTO", str(manifesto))
+    resposta = TestClient(app).get("/api/v1/dimensoes/economica", params={"indicador": [CFEM, PERCENTUAL]})
+    corpo = resposta.json()
+    assert resposta.status_code == 200, corpo
+    assert {o["indicador"] for o in corpo["dados"]} == {CFEM, PERCENTUAL}
+    assert {s["situacao"] for s in corpo["status"]} == {"publicado"}
+    assert any(n.startswith("CFEM declarada na DCA") for n in corpo["notas"])
+    assert not any("(SICONFI, MSC)" in n for n in corpo["notas"])

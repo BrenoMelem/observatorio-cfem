@@ -733,7 +733,7 @@ def consultar(
         o.indicador.startswith(
             ("despesa_cfem_", "despesa_nao_cfem_", "despesa_total_", "receita_cfem_", "percentual_")
         )
-        and o.indicador not in IMPOSTOS
+        and o.indicador not in (*IMPOSTOS, CFEM_DCA, PERCENTUAL_CFEM_DCA)
         for o in todas
     ):
         notas.append(
