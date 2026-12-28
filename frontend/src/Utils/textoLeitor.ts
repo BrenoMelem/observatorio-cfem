@@ -39,6 +39,12 @@ const NOMES_INDICADORES: Record<string, string> = {
   cota_parte_icms: "Cota-parte do ICMS",
   investimento_pago: "Investimento público pago",
   percentual_investimento_na_despesa: "Investimentos (% da despesa total)",
+  impostos_proprios: "Impostos próprios",
+  iptu: "IPTU",
+  issqn: "ISSQN",
+  cota_parte_fpm: "Cota-parte do FPM",
+  percentual_impostos_na_receita_corrente: "Impostos próprios (% da receita corrente)",
+  percentual_impostos_no_pib: "Impostos próprios (% do PIB)",
   populacao_estimada: "População estimada",
 };
 

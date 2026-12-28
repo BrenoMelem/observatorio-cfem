@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import polars as pl
 
 from observatorio.modelo.observacao import Observacao
+from observatorio.publicacao import impostos_no_pib
 
 Tabelas = Mapping[str, pl.DataFrame]
 """Indicador do pacote → as suas observações publicadas."""
@@ -27,7 +28,14 @@ class Derivador:
     calcular: Callable[[Tabelas], list[Observacao]]
 
 
-DERIVADORES: tuple[Derivador, ...] = ()
+DERIVADORES: tuple[Derivador, ...] = (
+    Derivador(
+        nome="percentual_impostos_no_pib",
+        entradas=frozenset({impostos_no_pib.IMPOSTOS, impostos_no_pib.PIB}),
+        saidas=frozenset({impostos_no_pib.INDICADOR}),
+        calcular=impostos_no_pib.calcular,
+    ),
+)
 """Os cálculos da montagem, na ordem em que rodam. Um derivado não lê a saída de outro."""
 
 

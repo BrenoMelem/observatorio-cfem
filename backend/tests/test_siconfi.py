@@ -18,11 +18,14 @@ from apoio_api import esperar_versao_nova
 from fastapi.testclient import TestClient
 
 from observatorio.fontes import siconfi, siconfi_cfem
-from observatorio.modelo.lote import LoteDespesa, Resultado
+from observatorio.modelo.lote import LinhaReferencia, LoteDespesa, Resultado
+from observatorio.modelo.observacao import Observacao
 from observatorio.validacao import siconfi as validacao
 
 FIXTURES = Path(__file__).parent / "fixtures" / "siconfi"
 ENTE, ANO = "1505635", 2024
+PARAUAPEBAS = "1505536"
+EMPENHADA = "despesa_funcao_empenhada"
 ARQUIVOS = {
     "dca": "dca.json",
     "rreo": "rreo.json",
@@ -160,8 +163,37 @@ def test_conferencia_real_coincide_nos_tres_estagios(tmp_path: Path) -> None:
     assert f"1501576:{ANO}" in resultado.relatorio["ausencias_municipais"]  # type: ignore[operator]
 
 
-def test_divergencia_de_um_centavo_tira_so_o_estagio(tmp_path: Path) -> None:
-    """RN-FNT-04 (tolerância): R$ 0,01 de diferença no RREO tira a empenhada; liquidada e paga continuam."""
+def _observacao(categoria: str, nome: str, valor: str) -> Observacao:
+    return Observacao(
+        indicador=EMPENHADA,
+        municipio_id=PARAUAPEBAS,
+        municipio_nome="Parauapebas",
+        ano=2025,
+        mes=None,
+        valor=Decimal(valor),
+        unidade="BRL nominal",
+        categoria=categoria,
+        categoria_nome=nome,
+        nivel_territorial="município",
+        natureza_valor="informado",
+        estado_validacao="provisório",
+        fonte="SICONFI",
+        edicao_fonte=None,
+        atualizado_em=None,
+        versao_tratamento="1.0.0",
+    )
+
+
+def _marcas(resultado: Resultado) -> dict[str, set[str | None]]:
+    marcas: dict[str, set[str | None]] = {}
+    for o in resultado.observacoes:
+        if o.indicador.startswith("despesa_funcao_"):
+            marcas.setdefault(o.indicador.removeprefix("despesa_funcao_"), set()).add(o.conferencia)
+    return marcas
+
+
+def test_divergencia_de_um_centavo_marca_so_o_estagio(tmp_path: Path) -> None:
+    """RN-FNT-04, RN-VPU-07 (26/12/2026): R$ 0,01 de diferença no RREO marca a empenhada, que continua publicada."""
 
     def um_centavo(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if rota != "rreo":
@@ -174,22 +206,61 @@ def test_divergencia_de_um_centavo_tira_so_o_estagio(tmp_path: Path) -> None:
 
     resultado = validacao.validar(coletar(tmp_path, um_centavo))
     assert resultado.aprovado
-    funcao = {o.indicador for o in resultado.observacoes if o.indicador.startswith("despesa_funcao_")}
-    assert funcao == {"despesa_funcao_liquidada", "despesa_funcao_paga"}
-    fora = resultado.relatorio["fora_da_publicacao"]
+    assert _marcas(resultado) == {
+        "empenhada": {"divergente"},
+        "liquidada": {"conferido"},
+        "paga": {"conferido"},
+    }
+    fora = resultado.relatorio["nao_conferidos"]
     assert isinstance(fora, list) and fora[0]["chave"] == f"{ENTE}:{ANO}:empenhada"
     assert "12:" in fora[0]["diferencas"][0]
+    # O valor publicado é o da DCA, e não o da referência.
+    educacao = next(o for o in resultado.observacoes if (o.indicador, o.categoria) == (EMPENHADA, "12"))
+    na_dca = next(
+        o for o in coletar(tmp_path / "b").observacoes if (o.indicador, o.categoria) == (EMPENHADA, "12")
+    )
+    assert educacao.valor == na_dca.valor
 
 
-def test_sem_msc_a_paga_fica_fora(tmp_path: Path) -> None:
-    """RN-VPU-07: sem referência, nada é homologado; o motivo vai para o relatório."""
+def test_nomes_renomeados_de_subfuncao_coincidem() -> None:
+    """RN-FNT-04: caso real de Parauapebas 2025; a DCA usa o nome novo da subfunção 241 e o RREO, o antigo."""
+    linhas = {
+        "08": ("Assistência Social", "287753.76"),
+        "08.241": ("Assistência à Pessoa Idosa", "186936.43"),
+        "08.demais": ("Demais Subfunções", "100817.33"),
+        "10": ("Saúde", "10.00"),
+        "10.999": ("Demais Subfunções Saúde", "10.00"),
+    }
+    grupo = validacao.Grupo([_observacao(c, n, v) for c, (n, v) in linhas.items()])
+    rreo = [
+        ("Assistência Social", "287753.76"),
+        ("Assistência ao Idoso", "186936.43"),
+        ("FU08 - Demais Subfunções", "100817.33"),
+        ("Saúde", "10.00"),
+        ("Demais Subfunções", "10.00"),  # Marabá 2015: a DCA dá o código 999 ao resíduo
+    ]
+    referencia, problemas = validacao.mapear_rreo(
+        [LinhaReferencia(PARAUAPEBAS, 2025, "empenhada", c, Decimal(v)) for c, v in rreo], grupo
+    )
+    assert problemas == [] and validacao.comparar(grupo, referencia) == []
+
+
+def test_sem_msc_a_paga_sai_sem_referencia(tmp_path: Path) -> None:
+    """RN-VPU-07 (26/12/2026): sem a MSC, a paga sai marcada `sem referência`; o motivo vai para o relatório."""
 
     def sem_msc(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [] if rota == "msc_orcamentaria" else itens
 
     resultado = validacao.validar(coletar(tmp_path, sem_msc))
-    assert "despesa_funcao_paga" not in {o.indicador for o in resultado.observacoes}
+    assert _marcas(resultado)["paga"] == {"sem referência"}
     assert resultado.relatorio["conferencia"]["paga"]["sem_referencia"] == 1  # type: ignore[index]
+    assert resultado.relatorio["nao_conferidos"] == [
+        {
+            "chave": f"{ENTE}:{ANO}:paga",
+            "conferencia": "sem referência",
+            "motivo": "sem MSC de dezembro na API",
+        }
+    ]
 
 
 def test_fechamento_quebrado_reprova_o_lote(tmp_path: Path) -> None:
@@ -306,6 +377,24 @@ def test_coleta_siconfi_somente_se_mudou(
     assert relatorio["conferencia"]["paga"]["conferidos"] == 1
 
 
+def test_indicador_novo_coleta_uma_vez_e_volta_a_sem_mudanca(
+    tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-TMP-02, RN-IND-14 (26/12/2026): o parcial sem os impostos publica de novo uma vez, sem entrega nova."""
+    from observatorio import coleta
+
+    monkeypatch.setenv("OBS_DATA_DIR", str(tmp_path / "dados"))
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path / "dados" / "publicado"))
+    monkeypatch.setenv("OBS_MANIFESTO", str(manifesto))
+    monkeypatch.setattr(siconfi, "anos_da_serie", lambda agora=None: (2023, ANO))
+    with monkeypatch.context() as antes:
+        antes.setattr(validacao, "percentual_impostos", lambda lote, receitas: ([], {}))
+        assert coleta.executar_siconfi(True, buscador())["situacao"] == "aprovado"
+    segunda = coleta.executar_siconfi(True, buscador())
+    assert segunda["situacao"] == "aprovado", segunda
+    assert coleta.executar_siconfi(True, buscador())["situacao"] == "sem_mudanca"
+
+
 def test_alerta_de_grupo_chega_ao_relatorio_da_coleta(
     tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -337,9 +426,9 @@ def test_alerta_de_grupo_chega_ao_relatorio_da_coleta(
     assert any(alerta["tipo"] == "media_ausente" for alerta in relatorio["alertas_grupos"])
 
 
-def test_linha_da_msc_sem_funcao_tira_so_a_paga(tmp_path: Path) -> None:
+def test_linha_da_msc_sem_funcao_marca_so_a_paga(tmp_path: Path) -> None:
     """RN-FNT-04: caso real de 25/11/2026 (São Domingos do Araguaia, 2019), uma linha da conta paga sem
-    função nem subfunção. Não é layout novo: a paga daquele município e ano fica fora, com o motivo."""
+    função nem subfunção. Não é layout novo: a paga daquele município e ano sai `divergente`."""
 
     def sem_funcao(rota: str, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if rota != "msc_orcamentaria":
@@ -350,8 +439,12 @@ def test_linha_da_msc_sem_funcao_tira_so_a_paga(tmp_path: Path) -> None:
 
     resultado = validacao.validar(coletar(tmp_path, sem_funcao))
     assert resultado.aprovado
-    assert "despesa_funcao_paga" not in {o.indicador for o in resultado.observacoes}
-    fora = resultado.relatorio["fora_da_publicacao"]
+    assert _marcas(resultado) == {
+        "empenhada": {"conferido"},
+        "liquidada": {"conferido"},
+        "paga": {"divergente"},
+    }
+    fora = resultado.relatorio["nao_conferidos"]
     assert isinstance(fora, list)
     assert any("sem_funcao: ausente na DCA, 1000.00" in d for d in fora[0]["diferencas"])
 

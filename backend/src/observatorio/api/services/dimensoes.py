@@ -35,6 +35,14 @@ MEDIAS_CFEM = (
     "cfem_cota_municipal_regra_atual_media_acumulada",
 )
 AUTUACOES = ("cfem_autuada", "cfem_autuacao", "cfem_autuada_media")
+IMPOSTOS = (
+    "impostos_proprios",
+    "iptu",
+    "issqn",
+    "cota_parte_fpm",
+    "percentual_impostos_na_receita_corrente",
+    "percentual_impostos_no_pib",
+)
 DIMENSOES = {
     "social": (
         "populacao_estimada",
@@ -111,6 +119,7 @@ DIMENSOES = {
         "participacao_ri_no_icms_pa",
         "investimento_pago",
         "percentual_investimento_na_despesa",
+        *IMPOSTOS,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -195,6 +204,10 @@ MOTIVOS = {
             "vab_administracao_publica",
         )
     },
+    **dict.fromkeys(IMPOSTOS, "Sai com a próxima coleta aprovada do SICONFI (RN-IND-14)."),
+    "percentual_impostos_no_pib": (
+        "Calculado na montagem do pacote: sai quando ele tem os impostos próprios do SICONFI e o PIB do IBGE (RN-IND-14)."
+    ),
     "pib_per_capita": "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada para o per capita.",
     "atividade_principal_vab": (
         "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada das atividades (RN-FNT-02)."
@@ -224,6 +237,10 @@ LACUNAS = {
         (
             "Receita corrente, cota-parte do ICMS, divisão do ICMS e investimento: o ano corrente fica ausente até "
             "a DCA (RN-ENT-12)."
+        ),
+        (
+            "Impostos próprios, IPTU, ISSQN e FPM: o ano corrente fica ausente até a DCA; a proporção do PIB vai só "
+            "até o último ano com PIB municipal (RN-IND-14)."
         ),
         (
             "Valor adicionado por setor e atividades de maior valor adicionado: o IBGE publicou 2022 e 2023 só com o "
@@ -599,20 +616,23 @@ def consultar(
     )
     notas = [
         (
-            "Somente observações conferidas com a fonte oficial; no ano ainda aberto saem como provisórias "
-            "(RN-CFE-06). Ausência não equivale a zero."
+            "Somente observações de lotes aprovados na validação; no ano ainda aberto saem como provisórias "
+            "(RN-CFE-06). Onde a conferência só informa, o resultado está no campo `conferencia` (RN-VPU-07). "
+            "Ausência não equivale a zero."
         )
     ]
     if any(o.indicador.startswith("despesa_funcao_") for o in todas):
         notas.append(
-            "Despesa por função: só o município, exercício e estágio que coincidem ao centavo com o RREO "
-            "(empenhada e liquidada) ou com a MSC (paga), declarações do próprio município (RN-FNT-04). "
+            "Despesa por função: tudo o que o município declarou na DCA (RN-FNT-04, 26/12/2026). A conferência com o "
+            "RREO (empenhada e liquidada) ou com a MSC (paga), outras declarações dele, só informa: veja o campo "
+            "`conferencia` (`conferido` quando coincide ao centavo em todas as linhas, `divergente`, `sem referência`). "
             "Funções, subfunções e o total estão na mesma série: filtre por `categoria` antes de somar."
         )
     if any(
         o.indicador.startswith(
             ("despesa_cfem_", "despesa_nao_cfem_", "despesa_total_", "receita_cfem_", "percentual_")
         )
+        and o.indicador not in IMPOSTOS
         for o in todas
     ):
         notas.append(
@@ -692,6 +712,15 @@ def consultar(
             "do ICMS (19/12/2026) traz a parte de cada município na soma da RI e, com `nivel_territorial` = "
             "`estado` (`territorio_id` 15), a parte da RI na soma dos municípios do Pará com DCA; o `aviso` diz "
             "quantos municípios faltaram. O filtro de município esconde a linha do Pará."
+        )
+    if any(o.indicador in IMPOSTOS for o in todas):
+        notas.append(
+            "Impostos próprios (IPTU, ISSQN, ITBI e o imposto de renda retido na fonte), IPTU, ISSQN e FPM: DCA do "
+            "SICONFI, Anexo I-C, desde 2013, só anos encerrados (RN-IND-14). O IPTU e o ISSQN já estão nos impostos "
+            "próprios: não some. As proporções da receita corrente bruta e do PIB são calculadas pelo observatório. As "
+            "linhas da RI (`nivel_territorial` = `RI`) e do Pará (`estado`, `territorio_id` 15) são somas "
+            "dos municípios, ou razões delas, e não do governo do Estado; o `aviso` diz quantos faltaram. O filtro "
+            "de município as esconde."
         )
     if any(o.indicador in PIB_REGIONAL for o in todas):
         notas.append(

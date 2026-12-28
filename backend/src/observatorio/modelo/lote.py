@@ -212,6 +212,9 @@ class LoteDespesa:
     Divisão do ICMS (RN-ENT-12, 19/12/2026): `icms_uf`, a cota-parte do ICMS dos demais municípios do Pará em
     cada ano encerrado desde 2013, ou o motivo de não haver valor; `municipios_uf`, os municípios do Pará no
     cadastro de entes do SICONFI (os 12 incluídos), para contar os que faltam.
+
+    Impostos próprios (RN-IND-14, 26/12/2026): `impostos_uf`, o par (impostos, receita corrente bruta) dos demais
+    municípios do Pará em cada ano encerrado desde 2013, ou o motivo de não haver valor.
     """
 
     observacoes: tuple[Observacao, ...]
@@ -244,6 +247,7 @@ class LoteDespesa:
     investimento_brasil: dict[tuple[str, int], tuple[Decimal, Decimal]] = field(default_factory=dict)
     icms_uf: dict[tuple[str, int], Decimal | str] = field(default_factory=dict)
     municipios_uf: tuple[str, ...] = ()
+    impostos_uf: dict[tuple[str, int], tuple[Decimal, Decimal] | str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
