@@ -62,3 +62,10 @@ Em R$ por habitante, correntes. Entre parênteses, a RI Carajás.
 - **Despesa dos municípios contra o RREO e a MSC (informativa):** na liquidada, 28 município-anos conferidos, 42 divergentes e 59 sem referência; no investimento, 88, 13 e 27. O valor do grupo leva a pior marca, e por isso quase todo ano da despesa sai `divergente`.
 - **Marabá:** nos 90 pontos por ano e indicador, o valor usado no grupo é igual ao já publicado para o município.
 - **Montagem:** com e sem o parcial novo, os arquivos dos outros 98 indicadores do pacote local são idênticos. Muda só o resumo para o assistente, que lista os indicadores.
+
+## Teste do workflow
+
+Em 28/12/2026, numa branch de teste, com Releases de prefixo próprio, apagadas depois da conferência:
+
+- **Primeira execução** ([52404629399](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52404629399)): aprovada em 13 minutos. As 5.141 linhas da Release são iguais às do recálculo feito a partir dos brutos dela. A montagem juntou o parcial novo aos sete de produção: 103 indicadores. Dos 94 do pacote em produção, 93 ficaram idênticos; `percentual_na_receita_corrente` só mudou o nome da categoria `demais`, mudança que vem do PR #130.
+- **Segunda execução** ([52406772196](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52406772196)): `sem_mudanca` em pouco mais de um minuto, sem publicar nem montar.
