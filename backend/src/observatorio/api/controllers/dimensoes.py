@@ -1,15 +1,14 @@
 """Rotas de consulta da camada publicada por dimensão (Fase 1)."""
 
 import csv
-import hashlib
 import io
 import re
-import uuid
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.responses import Response
 
+from observatorio.api.controllers.comum import CACHE_CONTROL, etag_da_resposta, nao_mudou, texto_seguro
 from observatorio.api.dtos.publicacao import Erro, RespostaDimensao, StatusIndicador
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.dimensoes import (
@@ -61,11 +60,6 @@ INDICADOR = Query(
     ),
     examples=[["cfem_arrecadada", "pib_municipal"]],
 )
-_INSTANCIA = uuid.uuid4().hex
-"""Muda a cada partida da API: um deploy que altere o formato da resposta não reaproveita o ETag antigo."""
-CACHE_CONTROL = "no-cache"
-"""O navegador guarda a resposta, mas sempre pergunta antes de usá-la (decisão do mantenedor de 09/12/2026)."""
-
 ERROS: dict[int | str, dict[str, object]] = {
     404: {"model": Erro, "description": "Dimensão desconhecida."},
     503: {"model": Erro, "description": "Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03)."},
@@ -106,22 +100,6 @@ def _pacote(dimensao: str | None = None) -> Pacote:
         return pacote
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
-
-
-def _etag(request: Request, pacote: Pacote) -> str:
-    """ETag fraco: a resposta depende só da versão do pacote, da rota, dos parâmetros e do código da API."""
-    # O último valor de um parâmetro escalar repetido é o que vale na consulta.
-    parametros = sorted(request.query_params.multi_items(), key=lambda item: item[0])
-    base = f"{_INSTANCIA}|{pacote.versao}|{request.url.path}|{parametros}"
-    return f'W/"{hashlib.sha256(base.encode()).hexdigest()[:32]}"'
-
-
-def _nao_mudou(request: Request, etag: str) -> Response | None:
-    """Etapa 5 do plano de desempenho (decisão de 09/12/2026): mesmo ETag no `If-None-Match` responde 304, sem corpo."""
-    pedidos = {item.strip() for item in request.headers.get("if-none-match", "").split(",")}
-    if etag in pedidos or "*" in pedidos:
-        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": CACHE_CONTROL})
-    return None
 
 
 def _consultar(
@@ -178,9 +156,9 @@ def dimensao_csv(
     """Os mesmos filtros e observações da rota JSON, para download (RN-ENT-03)."""
     _validar(dimensao, municipio_id, ano_inicio, ano_fim, indicador)
     pacote = _pacote(dimensao)
-    etag = _etag(request, pacote)
-    if (nao_mudou := _nao_mudou(request, etag)) is not None:
-        return nao_mudou
+    etag = etag_da_resposta(request, pacote)
+    if (sem_mudanca := nao_mudou(request, etag)) is not None:
+        return sem_mudanca
     resposta = _consultar(
         dimensao, municipio_id, ano_inicio, ano_fim, periodicidade, categoria, indicador, pacote
     )
@@ -222,14 +200,7 @@ def dimensao_csv(
         linha = observacao.model_dump()
         meta = resposta.metadados[observacao.indicador]
         linha["metodo"], linha["limitacoes"] = meta.metodo, meta.limitacoes
-        escritor.writerow(
-            {
-                chave: "'" + valor
-                if isinstance(valor, str) and valor.startswith(("=", "+", "-", "@"))
-                else valor
-                for chave, valor in linha.items()
-            }
-        )
+        escritor.writerow({chave: texto_seguro(valor) for chave, valor in linha.items()})
     return Response(
         "﻿" + saida.getvalue(),
         media_type="text/csv; charset=utf-8",
@@ -267,9 +238,9 @@ def dimensao(
     """
     _validar(dimensao, municipio_id, ano_inicio, ano_fim, indicador)
     pacote = _pacote(dimensao)
-    etag = _etag(request, pacote)
-    if (nao_mudou := _nao_mudou(request, etag)) is not None:
-        return nao_mudou
+    etag = etag_da_resposta(request, pacote)
+    if (sem_mudanca := nao_mudou(request, etag)) is not None:
+        return sem_mudanca
     response.headers["ETag"], response.headers["Cache-Control"] = etag, CACHE_CONTROL
     return _consultar(
         dimensao, municipio_id, ano_inicio, ano_fim, periodicidade, categoria, indicador, pacote
@@ -286,9 +257,9 @@ def dimensao(
 def indicadores_status(request: Request, response: Response) -> list[StatusIndicador] | Response:
     """Lista cada indicador do manifesto, publicado ou não, com o motivo da ausência (RN-ENT-04)."""
     pacote = _pacote()
-    etag = _etag(request, pacote)
-    if (nao_mudou := _nao_mudou(request, etag)) is not None:
-        return nao_mudou
+    etag = etag_da_resposta(request, pacote)
+    if (sem_mudanca := nao_mudou(request, etag)) is not None:
+        return sem_mudanca
     response.headers["ETag"], response.headers["Cache-Control"] = etag, CACHE_CONTROL
     try:
         return status_geral(pacote=pacote)

@@ -82,6 +82,7 @@ uv run --project backend uvicorn observatorio.api.main:app
 | `http://127.0.0.1:8000/openapi.json` | a especificação OpenAPI gerada pela aplicação |
 | `/api/v1/dimensoes/economica?periodicidade=anual` | CFEM anual (só anos com 12 meses validados) |
 | `/api/v1/dimensoes/economica.csv` | o mesmo recorte em CSV, com fonte, método e limitações em cada linha |
+| `/api/v1/agregacoes/cfem_arrecadada` | total da RI por ano, participação e ranking; ver [agregacoes-cfem.md](agregacoes-cfem.md) |
 | `/api/v1/indicadores/status` | situação de cada indicador do manifesto |
 
 O contrato que o front consome é o Swagger gerado pela aplicação. A cópia versionada fica em

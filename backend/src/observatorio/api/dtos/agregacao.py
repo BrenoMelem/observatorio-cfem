@@ -1,0 +1,82 @@
+"""Contrato da rota de agregação da CFEM (D1, D2 e D9 do plano das páginas da CFEM, 23/12/2026)."""
+
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from observatorio.api.dtos.publicacao import StatusIndicador
+
+
+class Agregado(BaseModel):
+    """Uma soma de observações publicadas. Os campos do grupo que não foi pedido em `agrupar` vêm nulos."""
+
+    indicador: str = Field(
+        description="Indicador somado; com substância ou titular, `cfem_arrecadada_detalhada`."
+    )
+    ano: int | None = Field(description="Ano, se agrupado por `ano`.")
+    mes: int | None = Field(description="Mês, se agrupado por `mes`.")
+    municipio_id: str | None = Field(description="Código IBGE, se agrupado por `municipio`.")
+    municipio_nome: str | None
+    categoria: str | None = Field(
+        description="Categoria somada (RN-MOD-03); categorias diferentes nunca se somam."
+    )
+    categoria_nome: str | None
+    substancia: str | None = Field(
+        description="Substância agrupada (RN-CFE-28), se agrupado por `substancia`."
+    )
+    titular_id: str | None = Field(description="CNPJ ou CPF mascarado, se agrupado por `titular`.")
+    titular_nome: str | None
+    valor: Decimal = Field(description="Soma decimal, em texto (RN-CFE-11).", examples=["2883400000.00"])
+    unidade: str
+    natureza_valor: Literal["informado", "zero real"]
+    valor_base: Decimal | None = Field(
+        description="Denominador da participação, no mesmo período e categoria (RN-MOD-17); nulo se não houver."
+    )
+    participacao: Decimal | None = Field(
+        description="`valor` ÷ `valor_base`, em %, com 4 casas; soma sobre soma (RN-MOD-18).",
+        examples=["44.6800"],
+    )
+    estado_validacao: Literal["validado", "provisório"] = Field(
+        description="O pior estado entre as observações somadas e as da base."
+    )
+    parcial: bool = Field(
+        description=(
+            "Verdadeiro se algum mês do período pedido não tem publicação em nenhum município da RI: o ano em "
+            "aberto (RN-CFE-06) ou um mês ausente no arquivo da ANM (RN-CFE-08)."
+        )
+    )
+    ultimo_mes: int | None = Field(
+        description="Último mês publicado na RI no ano mais recente somado; no ano parcial, até onde a soma vai."
+    )
+    municipios_com_meses_ausentes: int = Field(
+        description="Municípios do recorte sem linha em algum mês publicado para a RI; ver `meses_ausentes`."
+    )
+    aviso: str | None = Field(description="O que falta na soma, em texto; nulo se nada falta.")
+    fonte: str
+    edicao_fonte: str | None
+    atualizado_em: str | None
+    versao_tratamento: str
+
+
+class MesesAusentes(BaseModel):
+    """RN-CFE-07: meses em que o município não tem linha, com causa não confirmada. Não são zero."""
+
+    ano: int
+    categoria: str | None
+    municipio_id: str
+    municipio_nome: str
+    meses: list[int]
+
+
+class RespostaAgregacao(BaseModel):
+    """Envelope da agregação: filtros, somas, o que falta nelas e a situação do indicador."""
+
+    filtros: dict[str, str | int | list[str] | None] = Field(description="Os filtros aplicados.")
+    versao_dados: str | None = Field(description="Versão do pacote publicado lido (hash).")
+    notas: list[str] = Field(description="Avisos de leitura.")
+    dados: list[Agregado] = Field(
+        description="Em ordem de período e categoria e, dentro deles, do maior valor."
+    )
+    meses_ausentes: list[MesesAusentes] = Field(description="Os meses que faltam nas somas (RN-CFE-07).")
+    status: StatusIndicador
