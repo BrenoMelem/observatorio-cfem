@@ -4,6 +4,7 @@ import csv
 import io
 import json
 from collections.abc import Iterable
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from observatorio.api.dtos.publicacao import Observacao
 from observatorio.api.main import app
-from observatorio.api.services.agregacao import Recorte, agregar
+from observatorio.api.services.agregacao import Grupo, Recorte, agregar
 from observatorio.api.services.dimensoes import Pacote
 from observatorio.modelo.lote import Resultado
 from observatorio.modelo.territorios import MUNICIPIOS
@@ -214,6 +215,105 @@ def test_quantas_vezes_a_media(manifesto: Path) -> None:
         (2024, Decimal(48), Decimal("2.50"), None),
         (2026, Decimal(32), Decimal("1.25"), None),
     ]
+
+
+def _media(indicador: str, ano: int, valor: str, categoria: str, **campos: object) -> Observacao:
+    """Uma média da RI com 2 municípios no denominador."""
+    base: dict[str, object] = {"nivel_territorial": "RI", "categoria_nome": "x", "municipios_na_media": 2}
+    return _obs(indicador, None, ano, None, valor, categoria=categoria, **(base | campos))
+
+
+def test_vezes_a_media_de_varios_anos(manifesto: Path) -> None:
+    """RN-CFE-27: usa a média do período somado, do primeiro ao último ano publicado na RI, e não a soma das anuais."""
+    provisoria: dict[str, object] = {"estado_validacao": "provisório", "mes_referencia": 2}
+    periodo = "cfem_arrecadada_media_periodo"
+    itens = _arrecadada()
+    itens += [
+        _media("cfem_arrecadada_media", 2024, "999.00", "com_registro"),
+        _media(periodo, 2024, "60.00", "com_registro.2024"),
+        _media(periodo, 2026, "40.00", "com_registro.2024", **provisoria),
+        _media(periodo, 2026, "7.00", "com_registro.2026", **provisoria),
+        _media(periodo, 2026, "9.00", "todos.2024", **provisoria),
+    ]
+    pacote = _pacote(manifesto, itens)
+
+    def pedir(agrupar: tuple[Grupo, ...], **filtros: int) -> list[tuple[object, ...]]:
+        recorte = Recorte("cfem_arrecadada", agrupar, comparar_media="com_registro", **filtros)  # type: ignore[arg-type]
+        dados = agregar(recorte, pacote).dados
+        return [(a.municipio_id, a.valor, a.media_ri, a.vezes_media_ri, a.estado_validacao) for a in dados]
+
+    todos_os_anos = [
+        (PARAUAPEBAS, Decimal(160), Decimal(40), Decimal("4.00"), "provisório"),
+        (CANAA, Decimal(40), Decimal(40), Decimal("1.00"), "provisório"),
+        (PICARRA, Decimal("0.30"), Decimal(40), Decimal("0.01"), "provisório"),
+    ]
+    assert pedir(("municipio",)) == pedir(("periodo", "municipio"), ano_inicio=2000) == todos_os_anos
+    fechado = pedir(("municipio",), ano_inicio=2024, ano_fim=2024)
+    assert fechado[0] == (PARAUAPEBAS, Decimal(120), Decimal(60), Decimal("2.00"), "validado")
+
+
+def test_media_do_periodo_ate_outro_mes_nao_serve(manifesto: Path) -> None:
+    """RN-CFE-06, RN-MOD-17: média até janeiro e soma até fevereiro não se comparam."""
+    itens = _arrecadada()
+    itens.append(_media("cfem_arrecadada_media_periodo", 2026, "40.00", "todos.2024", mes_referencia=1))
+    recorte = Recorte("cfem_arrecadada", ("municipio",), comparar_media="todos")
+    assert {a.media_ri for a in agregar(recorte, _pacote(manifesto, itens)).dados} == {None}
+
+
+def test_vezes_a_media_da_substancia(manifesto: Path) -> None:
+    """RN-CFE-27, RN-CFE-28: cada linha com a média da sua substância, filtrada ou agrupada."""
+    itens = _arrecadada() + _detalhe()
+    itens += [
+        _media("cfem_arrecadada_media", 2024, "999.00", "todos"),
+        _media("cfem_arrecadada_media_substancia", 2024, "57.00", "todos.FERRO"),
+        _media("cfem_arrecadada_media_substancia", 2024, "3.00", "todos.GRANITO"),
+    ]
+    pacote = _pacote(manifesto, itens)
+    um = Recorte(
+        "cfem_arrecadada",
+        municipios=(PARAUAPEBAS,),
+        substancias=("FERRO",),
+        ano_fim=2024,
+        comparar_media="todos",
+    )
+    resposta = agregar(um, pacote)
+    assert [(a.valor, a.media_ri, a.vezes_media_ri) for a in resposta.dados] == [
+        (Decimal(114), Decimal(57), Decimal("2.00"))
+    ]
+    assert any("mesma substância" in nota for nota in resposta.notas)
+    todas = agregar(replace(um, agrupar=("ano", "substancia"), substancias=()), pacote).dados
+    assert {a.substancia: a.vezes_media_ri for a in todas} == {
+        "FERRO": Decimal("2.00"),
+        "GRANITO": Decimal("2.00"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("consulta", "indicador"),
+    [
+        ("cfem_arrecadada?agrupar=municipio", "cfem_arrecadada_media_periodo"),
+        (
+            "cfem_arrecadada?agrupar=ano&agrupar=municipio&substancia=FERRO",
+            "cfem_arrecadada_media_substancia",
+        ),
+    ],
+)
+def test_parcial_antigo_diz_o_que_falta(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path, consulta: str, indicador: str
+) -> None:
+    """RN-VPU-03, RN-ENT-04: sem as séries novas, a API serve o resto, com campos nulos e o motivo."""
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path))
+    publicar(Resultado(True, tuple(_arrecadada() + _detalhe()), (), {}), tmp_path, manifesto)
+    cliente = TestClient(app)
+    corpo = cliente.get(f"/api/v1/agregacoes/{consulta}&comparar_media=com_registro").json()
+    assert corpo["dados"] and {a["vezes_media_ri"] for a in corpo["dados"]} == {None}
+    assert any(f"não tem `{indicador}`" in nota for nota in corpo["notas"])
+    lacunas = cliente.get("/api/v1/dimensoes/economica", params={"indicador": indicador}).json()["lacunas"]
+    assert any(indicador in lacuna and "anterior a esta série" in lacuna for lacuna in lacunas)
+    outras = cliente.get("/api/v1/dimensoes/economica", params={"indicador": "cfem_arrecadada"}).json()[
+        "lacunas"
+    ]
+    assert not any(indicador in lacuna for lacuna in outras)
 
 
 def test_cfem_recebida_segue_as_excecoes(manifesto: Path) -> None:
@@ -442,7 +542,18 @@ def test_autuacoes_json_e_csv_iguais(
         ("cfem_arrecadada?agrupar=periodo&agrupar=ano", "`periodo` soma todos os anos"),
         ("cfem_arrecadada?comparar_media=todos", "um município de cada vez"),
         ("cfem_arrecadada?comparar_media=todos&municipio_id=1505536&mes_inicio=2", "comece em janeiro"),
-        ("cfem_arrecadada?comparar_media=todos&agrupar=substancia", "sem substância nem titular"),
+        ("cfem_arrecadada?comparar_media=todos&agrupar=mes&municipio_id=1505536", "não agrupe por `mes`"),
+        ("cfem_arrecadada?comparar_media=todos&agrupar=substancia&municipio_id=1505536", "é só anual"),
+        (
+            "cfem_arrecadada?comparar_media=todos&municipio_id=1505536&substancia=FERRO&mes_fim=6",
+            "é só anual",
+        ),
+        (
+            "cfem_arrecadada?comparar_media=todos&municipio_id=1505536&substancia=FERRO&substancia=OURO",
+            "uma substância de cada vez",
+        ),
+        ("cfem_arrecadada?comparar_media=todos&municipio_id=1505536&titular_id=1", "não separa titular"),
+        ("cfem_arrecadada?comparar_media=todos&agrupar=municipio&mes_fim=6", "anos inteiros"),
         ("cfem_estimada?comparar_media=todos&categoria=estado", "`categoria=municipio`"),
         ("cfem_recebida?comparar_media=todos&categoria=produtor", "só existe na arrecadação"),
         ("cfem_autuada?agrupar=mes", "sem mês (RN-CFE-13)"),
