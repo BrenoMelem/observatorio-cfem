@@ -48,7 +48,7 @@ jobs:
       - name: Baixar o pacote parcial anterior do SICONFI
         id: base
         run: |
-          BASE=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-siconfi-"))][0].tagName // empty')
+          BASE=$(gh release list --limit 1000 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-siconfi-"))][0].tagName // empty')
           echo "Pacote parcial de partida: ${BASE:-nenhum}"
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           {
@@ -71,7 +71,8 @@ jobs:
 
       - name: Baixar o ciclo completo mais recente da coleta do Brasil
         run: |
-          for TAG in $(gh release list --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft | not) | select(.tagName | startswith("cache-siconfi-brasil-")) | .tagName'); do
+          # Um ciclo leva dias: a Release dele, do mês anterior, pode passar das 100 mais recentes.
+          for TAG in $(gh release list --limit 1000 --json tagName,isDraft --jq '.[] | select(.isDraft | not) | select(.tagName | startswith("cache-siconfi-brasil-")) | .tagName' | sort -r); do
             rm -f "$RUNNER_TEMP/progresso.json"
             gh release download "$TAG" --pattern progresso.json --dir "$RUNNER_TEMP" || continue
             if [ "$(jq -r .etapa "$RUNNER_TEMP/progresso.json")" = "completo" ]; then

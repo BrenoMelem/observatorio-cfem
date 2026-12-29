@@ -1,9 +1,10 @@
-# Coleta em partes os municípios de fora do Pará para as médias do Brasil da CFEM declarada (RN-CFE-24,
-# decisões de 30/11 e 05/12/2026): mineradores, produtores e não produtores do Brasil (grupos _br).
-# Um ciclo por mês, na Release cache-siconfi-brasil-AAAA-MM (escolha de implementação de 05/12/2026): cada
-# execução diária baixa o estado do ciclo, avança até 4 h (triagem pela DCA I-C e I-D de todos os municípios, depois a
-# MSC e a DCA I-E de quem declarou CFEM) e regrava o estado na mesma Release. Ciclo completo do mês não é
-# refeito; ao completar, dispara coletar-siconfi.yml, que passa a publicar as médias _br com esse ciclo.
+# Coleta em partes os municípios do país, para as médias do Brasil da CFEM declarada (RN-CFE-24, decisões de 30/11 e
+# 05/12/2026; grupos _br) e para as linhas do Brasil nas finanças, desde 2013 (RN-ENT-12, decisão de 28/12/2026).
+# Um ciclo por mês, na Release cache-siconfi-brasil-AAAA-MM-vN (N é a versão do ciclo, `siconfi_brasil.etiqueta`): cada
+# execução diária baixa o estado do ciclo, avança até 4 h (triagem pela DCA I-C, I-D e I-E de todos os municípios,
+# depois a MSC de quem declarou CFEM) e regrava o estado na mesma Release. São cerca de 9 execuções por ciclo. Ciclo
+# completo do mês não é refeito; ao completar, dispara coletar-siconfi.yml (médias _br) e coletar-financas-brasil.yml.
+# Enquanto o ciclo do mês não completa, os dois continuam com o último ciclo completo (RN-VPU-03).
 # Falha abre uma issue, ou comenta na aberta. Guia: docs/guias/pipeline-siconfi.md.
 name: Coletar SICONFI (Brasil, em partes)
 
@@ -15,7 +16,7 @@ on:
 permissions:
   contents: write # grava o estado do ciclo na Release
   issues: write # abre ou comenta a issue de falha
-  actions: write # dispara coletar-siconfi.yml quando o ciclo completa
+  actions: write # dispara coletar-siconfi.yml e coletar-financas-brasil.yml quando o ciclo completa
 
 concurrency:
   group: coletar-siconfi-brasil
@@ -38,7 +39,8 @@ jobs:
       - name: Baixar o estado do ciclo do mês
         id: estado
         run: |
-          TAG="cache-siconfi-brasil-$(date -u +%Y-%m)"
+          # A versão faz parte da tag: um ciclo novo não sobrescreve o completo de versão anterior do mesmo mês.
+          TAG=$(uv run --project backend --no-dev python -c "from observatorio.fontes import siconfi_brasil; print(siconfi_brasil.etiqueta())")
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/brasil"
           if gh release view "$TAG" --json tagName > /dev/null 2>&1; then
@@ -74,7 +76,7 @@ jobs:
           tar -czf estado.tar.gz -C brasil .
           cp brasil/progresso.json progresso.json
           {
-            echo "Estado do ciclo $TAG da coleta do Brasil (CFEM declarada, médias _br; RN-CFE-24)."
+            echo "Estado do ciclo $TAG da coleta do Brasil (médias _br, RN-CFE-24; finanças do Brasil, RN-ENT-12)."
             echo
             echo "- Resumo: \`$(jq -c 'del(.falhas_detalhe)' resumo.json)\`"
             echo "- Última execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -90,9 +92,11 @@ jobs:
               --title "Coleta do Brasil (SICONFI), ciclo $TAG" --notes-file notas.md
           fi
 
-      - name: Publicar as médias do Brasil
+      - name: Publicar as médias e as linhas do Brasil
         if: steps.coleta.outputs.situacao == 'completo'
-        run: gh workflow run coletar-siconfi.yml --ref "$GITHUB_REF_NAME"
+        run: |
+          gh workflow run coletar-siconfi.yml --ref "$GITHUB_REF_NAME"
+          gh workflow run coletar-financas-brasil.yml --ref "$GITHUB_REF_NAME"
 
       - name: Abrir ou comentar a issue de falha
         if: failure()
