@@ -677,6 +677,12 @@ def coletar(
         ),
         ausencias_mineradores={
             (c, a, i): motivo for (c, a), v in mineradores_uf.items() for i, motivo in v.ausentes.items()
+        }
+        | {
+            # A MSC entregue sem nenhuma conta de receita não declara CFEM zero (RN-MOD-10).
+            (c, a, siconfi_cfem.INDICADOR_RECEITA): "MSC sem nenhuma linha de receita realizada"
+            for (c, a), msc in msc_outros.items()
+            if c in MINERADORES_DO_PARA_SEM_FOCO and msc.receita.is_empty()
         },
         avisos_mineradores={
             (c, a, i): aviso for (c, a), v in mineradores_uf.items() for i, aviso in v.avisos.items()

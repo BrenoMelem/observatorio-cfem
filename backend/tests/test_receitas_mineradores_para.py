@@ -26,6 +26,9 @@ from observatorio.validacao import siconfi as validacao
 DCA: dict[str, list[dict[str, Any]]] = json.loads(
     (FIXTURES / "dca-ic-mineradores-para.json").read_text(encoding="utf-8")
 )
+MSC_SEM_RECEITA: list[dict[str, Any]] = json.loads(
+    (FIXTURES / "msc-sem-receita.json").read_text(encoding="utf-8")
+)
 MARABA, ITAITUBA = "1504208", "1503606"
 CFEM_2024 = {
     MARABA: "173377610.78",
@@ -187,6 +190,20 @@ def test_sem_msc_faltam_a_cfem_e_as_demais(tmp_path: Path) -> None:
     ]
 
 
+def test_msc_sem_receita_nao_vira_zero(tmp_path: Path) -> None:
+    """RN-MOD-10: a MSC de Itaituba de dezembro de 2019 existe, mas sem conta de receita; a CFEM fica ausente."""
+    lote = _lote(CFEM_2024 | {ITAITUBA: "0"}, tmp_path)
+    chave = (ITAITUBA, 2024, "receita_cfem_declarada")
+    ausencias = {**lote.ausencias_mineradores, chave: "MSC sem nenhuma linha de receita realizada"}
+    saida, relatorio = _calcular(replace(lote, ausencias_mineradores=ausencias), 2024)
+    assert {c for c, o in saida.items() if o.valor is None} == {"cfem_declarada", "demais"}
+    assert "Itaituba" in str(saida["cfem_declarada"].aviso)
+    assert relatorio["sem_valor_fora_da_ri"] == [
+        {"chave": f"{ITAITUBA}:2024:receita_cfem_declarada", "motivo": ausencias[chave]},
+        SEM_SUS,
+    ]
+
+
 def test_msc_so_ate_outubro_leva_o_mes_e_tira_as_demais(tmp_path: Path) -> None:
     """RN-CFE-24: um ano declarado só até outubro marca a CFEM do grupo e deixa `demais` sem valor, como na RI."""
     lote = _lote(CFEM_2024, tmp_path)
@@ -215,14 +232,16 @@ def test_coleta_guarda_a_dca_dos_seis_sem_consulta_nova(tmp_path: Path) -> None:
             itens = cadastro
         elif q.get("no_anexo") == "DCA-Anexo I-C":
             consultas[(q["id_ente"], q["an_exercicio"])] += 1
-            itens = DCA[f"{q['id_ente']}:{q['an_exercicio']}"]
+            itens = DCA.get(f"{q['id_ente']}:{q['an_exercicio']}", [])
+        elif "msc" in rota and (q["id_ente"], q["an_referencia"]) == (ITAITUBA, "2019"):
+            itens = MSC_SEM_RECEITA
         return json.dumps({"items": itens, "hasMore": False}).encode()
 
     da_ri = [c for c in MINERADORES_DO_PARA_SEM_FOCO if c in MUNICIPIOS]
     lote = siconfi.coletar(
-        tmp_path / "bruto", buscar, anos=[2018, 2024], municipios=da_ri, entregas=(), ano_corrente=2026
+        tmp_path / "bruto", buscar, anos=[2018, 2019, 2024], municipios=da_ri, entregas=(), ano_corrente=2026
     )
-    assert set(consultas.values()) == {1} and len(consultas) == 16
+    assert set(consultas.values()) == {1} and len(consultas) == 24
     assert {o.municipio_id for o in lote.receitas_mineradores} == FORA_DA_RI
     assert not {o.municipio_id for o in lote.receitas} & FORA_DA_RI  # não são publicados um a um
     icms = {
@@ -230,8 +249,11 @@ def test_coleta_guarda_a_dca_dos_seis_sem_consulta_nova(tmp_path: Path) -> None:
         for o in lote.receitas_mineradores
         if o.indicador == "cota_parte_icms"
     }
-    assert icms == {k: v for k, v in lote.icms_uf.items() if k[0] in FORA_DA_RI}
+    assert icms == {k: v for k, v in lote.icms_uf.items() if k[0] in FORA_DA_RI and k[1] != 2019}
     assert lote.ausencias_mineradores[("1507979", 2018, "transferencias_sus")]
+    # RN-MOD-10: a MSC entregue sem conta de receita não é CFEM zero.
+    assert (ITAITUBA, 2019) in lote.comparacao
+    assert "sem nenhuma linha" in lote.ausencias_mineradores[(ITAITUBA, 2019, "receita_cfem_declarada")]
 
 
 def test_lote_leva_o_grupo_e_o_relatorio(tmp_path: Path) -> None:
@@ -246,9 +268,8 @@ def test_lote_leva_o_grupo_e_o_relatorio(tmp_path: Path) -> None:
     assert not {o.municipio_id for o in novo.observacoes} & FORA_DA_RI
     receitas_rel = novo.relatorio["receitas"]
     assert isinstance(receitas_rel, dict) and receitas_rel["anos"] == 1
-    assert receitas_rel["mineradores_para"]["linhas"] == 9 and receitas_rel["mineradores_para"][
-        "sem_valor"
-    ] == ["2018:transferencias_sus"]
+    assert receitas_rel["mineradores_para"]["linhas"] == 16
+    assert receitas_rel["mineradores_para"]["sem_valor"] == ["2018:transferencias_sus"]
     assert novo.relatorio["indicadores"] == ["iptu", grupo.INDICADOR]
     assert grupo.INDICADOR in coleta.INDICADORES_SICONFI
     reprovado = Resultado(False, (), ("erro",), {})

@@ -246,7 +246,7 @@ class LoteDespesa:
 
     Mineradores do Pará (RN-TER-09, RN-IND-14, 28/12/2026): `receitas_mineradores`, os valores da DCA, Anexo I-C, dos
     membros do grupo de fora da RI, que só entram na soma do grupo; `ausencias_mineradores` e `avisos_mineradores`, o
-    motivo de cada valor que a DCA não deu e a conta que faltou.
+    motivo de cada valor que a DCA, ou a MSC no caso da CFEM, não deu e a conta que faltou.
     """
 
     observacoes: tuple[Observacao, ...]

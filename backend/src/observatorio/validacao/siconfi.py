@@ -1111,7 +1111,9 @@ def partes_dos_mineradores_para(
         if o.indicador in indicadores
     ]
     for (codigo, ano), m in sorted(lote.comparacao.items()):
-        if codigo not in fora_da_ri:
+        if codigo not in fora_da_ri or (
+            (codigo, ano, siconfi_cfem.INDICADOR_RECEITA) in lote.ausencias_mineradores
+        ):
             continue
         valor = _dinheiro(m.identificacao.receita_cfem)
         partes.append(
