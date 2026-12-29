@@ -9,8 +9,8 @@ O pacote grava só o índice; a API calcula o valor real na consulta. O front-en
 | | Gravar os reais no pacote | Calcular na consulta (escolhida) |
 | --- | --- | --- |
 | Observações a mais | 403.023 | 287 |
-| Memória da API com o pacote lido | 3.608 MB | 2.264 MB (2.189 MB sem o IPCA) |
-| Tempo de leitura a mais | 21,7 s | não medido em separado |
+| Memória com o pacote lido | 3.608 MB | 2.193 MB (2.190 MB sem o IPCA) |
+| Tempo de leitura a mais | 21,7 s | nenhum perceptível |
 | Pico da montagem | não medido | 373 MB (372 MB sem o IPCA) |
 | Maior consulta por indicador, em JSON | igual à nominal | 1,3 s, contra 0,4 s da nominal (`despesa_funcao_paga`) |
 
@@ -56,3 +56,11 @@ A diferença, abaixo de 0,0003%, vem de a calculadora acumular variações arred
 ## O catálogo dos pares
 
 A rota `indicadores/valor-real` é separada de `indicadores/status`. Com o par dentro do status, a resposta iria a 274.138 bytes e passaria do limite de 256 KiB aprovado em 26/12/2026. Sem ele, são 255.760 bytes, com folga de 6 KB: três ou quatro indicadores novos já podem passar do limite.
+
+## Teste do workflow
+
+Na branch `teste/valor-real-ipca`, com tags `teste-m-*`, em 28/12/2026 (29/12/2026 em UTC):
+
+- A [primeira execução](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52433766089) coletou, publicou `teste-m-fonte-ipca-2026-12-29-0232` e montou `teste-m-pacote-2026-12-29-0232`, com os hashes conferidos depois de baixar.
+- A [segunda](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52434016709) partiu dessa Release, terminou em `sem_mudanca` e não publicou.
+- O alerta do dia 16 e a issue de falha não foram exercitados.
