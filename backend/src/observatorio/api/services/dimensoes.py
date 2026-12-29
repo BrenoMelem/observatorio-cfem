@@ -949,7 +949,8 @@ def consultar(
     if any(o.indicador in DESPESA_GRUPOS_RI for o in todas):
         notas.append(
             "Mineradores e não mineradores da RI (`*_por_habitante_grupos_ri`, nível `grupo`): em `grupo`, "
-            "`mineradores_ri` são Parauapebas, Canaã dos Carajás, Marabá e Curionópolis, e `nao_mineradores_ri`, os outros "
+            "`mineradores_ri` são Parauapebas, Canaã dos Carajás, Marabá e Curionópolis, os da RI entre os 10 municípios "
+            "do Pará que mais geraram CFEM de 2015 a 2024 (RN-TER-09), e `nao_mineradores_ri`, os outros "
             "8 municípios da RI. Cada linha é a soma da despesa do grupo ÷ a soma da população dele (RN-MOD-18), e o ano "
             "sem algum município do grupo sai ausente, com o nome no `aviso`. Não são `mineradores_pa`, `demais_ri` nem "
             "`maiores_mineradores`, que são outros municípios ou outra conta. O filtro de município não esconde estas "

@@ -97,3 +97,23 @@ Com os quatro mineradores, a média simples da página não fecha: em 2024, a ag
 - `conferencia` herda a pior marca do grupo; na liquidada, das 742 linhas com valor, 551 saem `divergente` e 112 `sem referência`.
 - O workflow de publicação não foi executado com esta mudança, que não altera coleta nem workflow; só a montagem local.
 - O front-end não foi alterado.
+
+## Critério dos mineradores (acréscimo de 28/12/2026)
+
+Depois da conferência acima, o mantenedor decidiu o critério (RN-TER-09): minerador é cada um dos 10 municípios do Pará que mais geraram CFEM na soma de 2015 a 2024. Na RI, são os mesmos quatro, e nenhum valor mudou. Canaã dos Carajás continua no grupo.
+
+| Município | CFEM gerada, 2015 a 2024 (R$) | Parte do Pará |
+| --- | --- | --- |
+| Parauapebas | 10.638.285.466,49 | 48,85% |
+| Canaã dos Carajás | 7.597.688.206,93 | 34,89% |
+| Marabá | 1.379.064.207,09 | 6,33% |
+| Paragominas | 493.081.387,54 | 2,26% |
+| Curionópolis | 357.974.405,38 | 1,64% |
+| Oriximiná | 283.211.621,10 | 1,30% |
+| Itaituba | 262.970.691,78 | 1,21% |
+| Juruti | 235.330.347,48 | 1,08% |
+| Terra Santa | 214.462.427,59 | 0,98% |
+| Ipixuna do Pará | 112.199.626,45 | 0,52% |
+| Água Azul do Norte (11º, fora) | 35.180.292,15 | 0,16% |
+
+Arquivo da arrecadação da ANM, SHA-256 do CSV sem compressão `178bdebd404ef41cd6d3c04cacf6ed6bf8bee5c2eb6a12e7714d20c56f8a3892`; soma por `CodigoMunicipio` com `UF` = PA, feita por script fora do produto.
