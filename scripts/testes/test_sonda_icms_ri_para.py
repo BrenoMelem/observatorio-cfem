@@ -1,7 +1,7 @@
 """Testes da sonda da parte da RI Carajás na cota-parte do ICMS (sem rede)."""
 
-from decimal import Decimal
 import json
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
