@@ -32,6 +32,13 @@ A montagem do pacote calcula seis indicadores anuais, em `BRL nominal por habita
 - Cada um é um derivador independente: se faltar o parcial de uma fonte, só o indicador dela não sai, e `qualidade-derivados.json` diz o que faltou.
 - Os indicadores por habitante da CFEM declarada (`despesa_total_por_habitante`, `despesa_cfem_por_habitante` e os demais do SICONFI) usam a população da DCA, por exceção de 28/11/2026 à RN-IND-12. Não são comparáveis com estes.
 
+Outros quatro indicadores trazem o valor da **RI Carajás inteira** (RN-MOD-18): `investimento_pago_por_habitante_ri` e `despesa_funcao_<estágio>_por_habitante_ri`, com `nivel_territorial` = `RI`.
+
+- São a soma dos 12 municípios dividida pela soma da população deles, e não a média das razões municipais.
+- Ficam fora da série dos municípios, como `pib_per_capita_ri`, para não entrar em soma ou ranking.
+- O ano sem algum dos 12 sai `ausente`, com quem falta no `aviso` (RN-TER-02). O município com declaração mas sem linha na função conta como zero se a soma das suas funções fecha com o total, com o nome no `aviso`; na subfunção, conta como falta (RN-MOD-10, exceção de 28/12/2026).
+- O cálculo está em `publicacao/contas_prontas.py` (`por_habitante_da_ri`).
+
 ## A cadeia
 
 ```

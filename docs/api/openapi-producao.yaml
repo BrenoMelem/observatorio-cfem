@@ -803,12 +803,15 @@ paths:
           - despesa_funcao_empenhada
           - despesa_funcao_empenhada_percentual
           - despesa_funcao_empenhada_por_habitante
+          - despesa_funcao_empenhada_por_habitante_ri
           - despesa_funcao_liquidada
           - despesa_funcao_liquidada_percentual
           - despesa_funcao_liquidada_por_habitante
+          - despesa_funcao_liquidada_por_habitante_ri
           - despesa_funcao_paga
           - despesa_funcao_paga_percentual
           - despesa_funcao_paga_por_habitante
+          - despesa_funcao_paga_por_habitante_ri
           - despesa_nao_cfem_empenhada
           - despesa_nao_cfem_empenhada_por_habitante
           - despesa_nao_cfem_liquidada
@@ -825,6 +828,7 @@ paths:
           - investimento_pago
           - investimento_pago_media_ri
           - investimento_pago_por_habitante
+          - investimento_pago_por_habitante_ri
           - iptu
           - issqn
           - participacao_icms_na_ri
@@ -998,12 +1002,15 @@ paths:
           - despesa_funcao_empenhada
           - despesa_funcao_empenhada_percentual
           - despesa_funcao_empenhada_por_habitante
+          - despesa_funcao_empenhada_por_habitante_ri
           - despesa_funcao_liquidada
           - despesa_funcao_liquidada_percentual
           - despesa_funcao_liquidada_por_habitante
+          - despesa_funcao_liquidada_por_habitante_ri
           - despesa_funcao_paga
           - despesa_funcao_paga_percentual
           - despesa_funcao_paga_por_habitante
+          - despesa_funcao_paga_por_habitante_ri
           - despesa_nao_cfem_empenhada
           - despesa_nao_cfem_empenhada_por_habitante
           - despesa_nao_cfem_liquidada
@@ -1020,6 +1027,7 @@ paths:
           - investimento_pago
           - investimento_pago_media_ri
           - investimento_pago_por_habitante
+          - investimento_pago_por_habitante_ri
           - iptu
           - issqn
           - participacao_icms_na_ri

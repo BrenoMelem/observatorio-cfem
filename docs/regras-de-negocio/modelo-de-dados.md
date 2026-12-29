@@ -132,8 +132,12 @@ Estado: decidido em 30/10/2026 (RN-MOD-03 e RN-MOD-27): nomes em português, a p
 - **Regra:** Quando um município não tem linha no arquivo da fonte, a observação deve ser "ausente" e não deve ser convertida em zero.
 - **Motivo:** A falta de linha pode ser lacuna da extração, falta de repasse, ou município sem a atividade; só a investigação diz qual.
 - **Exemplo:** São Domingos do Araguaia (1507151) não teve linha no arquivo de arrecadação 2022–2026 nem no de distribuição 2007–2026; 11 dos 12 municípios tiveram linha (transcrito do relatório VAL-15/10; reproduzido em 25/10/2026: arquivos da ANM).
-- **Fonte:** VAL-15/10 §Matriz operacional (CFEM autuações), §Rodada adicional; CONSUMO §Validação complementar de 15/10/2026.
-- **Relacionadas:** RN-MOD-06, RN-CFE-09
+- **Exceção de 28/12/2026 (DECISÃO-MANTENEDOR), função sem linha na despesa por habitante da RI:** no valor da RI Carajás da despesa por função por habitante (RN-MOD-18), o município sem linha numa função de governo conta como zero, desde que duas condições valham no ano e no estágio da despesa: ele entregou a DCA, e a soma das funções que declarou é igual, ao centavo, ao total de despesa declarado por ele. O aviso do valor da RI diz quais municípios contaram como zero.
+  - **Por quê:** o total vem declarado na própria DCA; se a soma das funções o alcança, a função sem linha não esconde despesa. Nos 144 município-anos com DCA de 2013 a 2025, a soma fecha nos três estágios (reproduzido em 28/12/2026).
+  - **O que não muda:** a observação do próprio município continua ausente. Subfunção sem linha e município sem a DCA do ano continuam como falta, e o valor da RI fica ausente (RN-TER-02).
+  - **Limite:** o zero quer dizer que o município não declarou despesa naquela função; ele pode ter classificado o gasto em outra.
+- **Fonte:** VAL-15/10 §Matriz operacional (CFEM autuações), §Rodada adicional; CONSUMO §Validação complementar de 15/10/2026; DECISÃO-MANTENEDOR de 28/12/2026 (exceção da despesa por função por habitante da RI).
+- **Relacionadas:** RN-MOD-06, RN-MOD-18, RN-TER-02, RN-FNT-04, RN-CFE-09
 
 ### RN-MOD-11: Valor nulo só para ausente e não divulgado
 - **Status:** DECIDIDA
