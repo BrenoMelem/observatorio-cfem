@@ -15,7 +15,7 @@ from typing import Any
 
 import polars as pl
 
-from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.observacao import Observacao, natureza_calculada
 from observatorio.modelo.territorios import MUNICIPIOS
 from observatorio.publicacao.por_habitante import (
     AVISO_SEM_POPULACAO,
@@ -149,7 +149,7 @@ def _observacao(
         "mes": None,
         "valor": final,
         "unidade": conta.unidade,
-        "natureza_valor": "zero real" if final == 0 else "informado",
+        "natureza_valor": natureza_calculada(valor, final),
         "estado_validacao": "validado"
         if all(x["estado_validacao"] == "validado" for x in partes)
         else "provisório",
@@ -182,6 +182,8 @@ def _razoes(
         denominador = denominadores.get((codigo, ano))
         if denominador is None or Decimal(str(denominador["valor"])) <= 0:
             continue
+        if (numerador["mes_referencia"] or 12) != (denominador["mes_referencia"] or 12):
+            continue
         da_ri[ano].append((numerador, denominador))
         partes = [numerador, denominador]
         saida.append(
@@ -190,18 +192,28 @@ def _razoes(
                 Decimal(str(numerador["valor"])) / Decimal(str(denominador["valor"])) * 100,
                 partes,
                 (numerador["aviso"], denominador["aviso"]),
-                **(_territorio(numerador) | _parciais(partes) | campos),
+                **(
+                    _territorio(numerador)
+                    | _parciais(partes)
+                    | {"conta_contabil": numerador.get("conta_contabil")}
+                    | campos
+                ),
             )
         )
     for pares in da_ri.values():
-        if len(pares) != TODOS:
+        if len(pares) != TODOS or len({n["mes_referencia"] or 12 for n, _ in pares}) != 1:
             continue
         cima, baixo = [n for n, _ in pares], [d for _, d in pares]
         parciais = _parciais(cima)
         aviso = "Há município com o ano declarado só até o mês de referência" if parciais else None
+        contas = sorted({str(n["conta_contabil"]) for n in cima if n.get("conta_contabil")})
         saida.append(
             _observacao(
-                conta, _soma(cima) / _soma(baixo) * 100, [*cima, *baixo], (aviso,), **(RI | parciais | campos)
+                conta,
+                _soma(cima) / _soma(baixo) * 100,
+                [*cima, *baixo],
+                (aviso,),
+                **(RI | parciais | {"conta_contabil": ", ".join(contas) or None} | campos),
             )
         )
     return saida
@@ -291,9 +303,16 @@ def _por_habitante(
 
     Quem chama garante que `partes` está completa; o território diz de quem é a razão.
     """
-    if {x["municipio_id"] for x in populacao} != {x["municipio_id"] for x in partes}:
-        return _ausente(conta, partes, AVISO_SEM_POPULACAO, territorio, **campos)
+    municipios = {x["municipio_id"] for x in partes}
+    populacao = [x for x in populacao if x["municipio_id"] in municipios]
+    faltam = municipios - {x["municipio_id"] for x in populacao}
+    if faltam:
+        nomes = ", ".join(sorted(MUNICIPIOS[c] for c in faltam))
+        motivo = f"{AVISO_SEM_POPULACAO.rstrip('.')}: {nomes}"
+        return _ausente(conta, partes, motivo, territorio, **campos)
     total = _soma(populacao)
+    if total <= 0:
+        return _ausente(conta, [*partes, *populacao], "População total inválida", territorio, **campos)
     natureza = populacao[0]["aviso"] or f"Estimativa do IBGE para 1º de julho de {partes[0]['ano']}"
     return _observacao(
         conta,
@@ -317,14 +336,41 @@ def pib_per_capita_da_ri(tabelas: Tabelas) -> list[Observacao]:
     pessoas = _populacao_por_ano(tabelas)
     conta = _Conta(
         PIB_PER_CAPITA_RI,
-        UNIDADE,
+        "BRL nominal por habitante",
         "IBGE, PIB dos Municípios (soma dos 12) ÷ população do IBGE (soma dos 12)",
     )
-    return [
-        _por_habitante(conta, partes, pessoas.get(ano, []), RI, fator=MIL)
-        for ano, partes in sorted(pib.items())
-        if len(partes) == TODOS
-    ]
+    saida = []
+    for ano, partes in sorted(pib.items()):
+        populacao = pessoas.get(ano, [])
+        total = _soma(populacao)
+        faltam_pib = [
+            nome for codigo, nome in MUNICIPIOS.items() if codigo not in {x["municipio_id"] for x in partes}
+        ]
+        faltam_pop = [
+            nome
+            for codigo, nome in MUNICIPIOS.items()
+            if codigo not in {x["municipio_id"] for x in populacao}
+        ]
+        if faltam_pib or faltam_pop or total <= 0:
+            avisos = (
+                f"PIB indisponível para {', '.join(faltam_pib)}" if faltam_pib else None,
+                f"{AVISO_SEM_POPULACAO.rstrip('.')}: {', '.join(faltam_pop)}" if faltam_pop else None,
+                "População total inválida" if not faltam_pop and total <= 0 else None,
+            )
+            ausente = _observacao(conta, Decimal(0), [*partes, *populacao], avisos, **RI)
+            saida.append(ausente.model_copy(update={"valor": None, "natureza_valor": "ausente"}))
+            continue
+        natureza = populacao[0]["aviso"] or f"Estimativa do IBGE para 1º de julho de {ano}"
+        saida.append(
+            _observacao(
+                conta,
+                _soma(partes) * MIL / total,
+                [*partes, *populacao],
+                (f"População usada: {total:.0f} pessoas, soma dos 12 municípios", natureza),
+                **RI,
+            )
+        )
+    return saida
 
 
 def _contou_como_zero(zeros: list[Linha]) -> str | None:

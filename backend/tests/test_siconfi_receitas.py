@@ -205,6 +205,50 @@ def test_api_serve_conta_contabil_e_conferencia(
 PERCENTUAL = receitas.INDICADOR_PERCENTUAL_INVESTIMENTO
 
 
+@pytest.mark.parametrize(
+    ("marca_receita", "cota", "marca_ri", "marca_pa", "natureza"),
+    (
+        ("conferido", "0.01", "conferido", "sem referência", "zero arredondado"),
+        ("divergente", "0.00", "divergente", "divergente", "zero calculado"),
+    ),
+)
+def test_percentual_impostos_preserva_pior_marca_e_natureza(
+    tmp_path: Path, marca_receita: str, cota: str, marca_ri: str, marca_pa: str, natureza: str
+) -> None:
+    """RN-IND-14 e RN-MOD-06: a razão herda as duas marcas e distingue zero exato de arredondamento."""
+    lote = coletar(tmp_path)
+    lote = replace(
+        lote,
+        municipios_uf=tuple(sorted({"1500107", *MUNICIPIOS})),
+        impostos_uf={("1500107", ANO): (Decimal("0.00"), Decimal("1000.00"))},
+    )
+    valores = {
+        receitas.INDICADOR_IMPOSTOS: (Decimal(cota), "conferido"),
+        receitas.INDICADOR_BRUTA: (Decimal("1000.00"), marca_receita),
+    }
+    entradas = [
+        o.model_copy(
+            update={
+                "valor": valores[o.indicador][0],
+                "conferencia": valores[o.indicador][1],
+                "natureza_valor": "zero real" if valores[o.indicador][0] == 0 else "informado",
+            }
+        )
+        for o in lote.receitas
+        if o.indicador in valores and o.ano == ANO
+    ]
+    observacoes, _ = validacao.percentual_impostos(lote, entradas)
+    assert {
+        o.nivel_territorial: (o.conferencia, o.valor, o.natureza_valor)
+        for o in observacoes
+        if o.indicador == validacao.INDICADOR_PERCENTUAL_IMPOSTOS
+    } == {
+        "município": (marca_ri, Decimal("0.00"), natureza),
+        "RI": (marca_ri, Decimal("0.00"), natureza),
+        "estado": (marca_pa, Decimal("0.00"), natureza),
+    }
+
+
 def test_investimento_como_proporcao_da_despesa_amostra_real(tmp_path: Path) -> None:
     """RN-ENT-12 (06/12/2026): investimento pago ÷ despesa paga total sem intra (DCA I-D), Piçarra 2024."""
     id_ = json.loads((FIXTURES / "dca-id.json").read_text(encoding="utf-8"))["items"]

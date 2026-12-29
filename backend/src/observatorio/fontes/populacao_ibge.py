@@ -20,8 +20,9 @@ from decimal import Decimal
 from pathlib import Path
 from urllib.parse import quote
 
-from observatorio.fontes.pib_ibge import SINAIS, Buscar, Natureza, buscar_http
-from observatorio.fontes.tabela_populacao import ler_censo, ler_municipios, sem_acento
+from observatorio.fontes.pib_ibge import SINAIS, Buscar, Natureza
+from observatorio.fontes.pib_ibge import buscar_http as buscar_ibge
+from observatorio.fontes.tabela_populacao import LIMITE_DOWNLOAD, ler_censo, ler_municipios, sem_acento
 from observatorio.modelo.lote import LotePopulacao
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
@@ -68,6 +69,11 @@ FONTES_CENSITARIA = {
     2022: "IBGE, Censo Demográfico 2022, primeira apuração",
     2023: "IBGE, Relação da População dos Municípios enviada ao TCU em 2023",
 }
+
+
+def buscar_http(url: str) -> bytes:
+    """RN-VPU-04: limita a leitura da resposta antes de carregar os dados da população."""
+    return buscar_ibge(url, limite=LIMITE_DOWNLOAD)
 
 
 def _json(corpo: bytes, onde: str) -> object:

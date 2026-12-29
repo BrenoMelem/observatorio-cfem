@@ -117,6 +117,40 @@ def test_sem_os_demais_municipios_do_para_nao_ha_linha_do_estado(tmp_path: Path)
     assert "não calculado" in str(relatorio["anos"])
 
 
+def test_relatorio_icms_rastreia_denominador_e_motivos_por_municipio(tmp_path: Path) -> None:
+    """RN-ENT-12 e RN-VPU-06: o relatório reconstitui o denominador e distingue zero de cota não apurada."""
+    parauapebas, canaa = "1505536", "1502152"
+    sem_dca = "sem DCA Anexo I-C na API"
+    sem_conta = "sem a linha de ICMS na DCA Anexo I-C"
+    duplicada = "linhas repetidas com valores diferentes (RN-VPU-11)"
+    lote = replace(
+        coletar(tmp_path),
+        ausencias_receitas={(canaa, 2020, receitas.INDICADOR_ICMS): sem_conta},
+        icms_uf={
+            ("1500107", 2020): Decimal("0.00"),
+            ("1500206", 2020): Decimal("12.89"),
+            ("1500305", 2020): sem_dca,
+            ("1500347", 2020): duplicada,
+        },
+        municipios_uf=tuple(sorted({*MUNICIPIOS, "1500107", "1500206", "1500305", "1500347", "1500404"})),
+    )
+    _, relatorio = validacao.divisao_icms(lote, [_icms(parauapebas, 2020, "10.12")])
+    anos = relatorio["anos"]
+    assert isinstance(anos, dict)
+    ano = anos["2020"]
+    assert (ano["numerador_ri"], ano["denominador_pa"]) == ("10.12", "23.01")
+    assert ano["contribuicoes_ri"] == {parauapebas: "10.12"}
+    assert ano["contribuicoes_pa"] == {"1500107": "0.00", "1500206": "12.89", parauapebas: "10.12"}
+    assert canaa in ano["ri_sem_dca"] and ano["ausencias_ri"][canaa] == sem_conta
+    assert ano["pa_sem_valor"] == ["1500305", "1500347", "1500404"]
+    assert {c: ano["ausencias_pa"][c] for c in (canaa, *ano["pa_sem_valor"])} == {
+        canaa: sem_conta,
+        "1500305": sem_dca,
+        "1500347": duplicada,
+        "1500404": "cota-parte do ICMS não apurada neste lote",
+    }
+
+
 def test_nivel_estado_exige_territorio() -> None:
     """RN-MOD-03 (exceções de 15/12 e 19/12/2026): `estado` e `pais` vêm com o território e sem município."""
     base = _icms("1505536", 2020, "10.00").model_dump()

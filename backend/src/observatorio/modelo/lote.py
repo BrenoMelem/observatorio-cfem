@@ -20,6 +20,7 @@ class AcumuladoNacional:
     sem_foco: bool
     total: Decimal
     municipios: int
+    municipios_novos: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,10 @@ class Lote:
     detalhe: tuple[Observacao, ...] = ()
     acumulados: tuple[AcumuladoNacional, ...] = ()
     sem_municipio: dict[str, str] = field(default_factory=dict)
+    # Bases brutas de arrecadação para aplicar as frações antes de arredondar (RN-CFE-11, RN-CFE-26).
+    totais_municipais_exatos: dict[tuple[str, int, int], Decimal] = field(default_factory=dict)
+    totais_nacionais_exatos: dict[str, Decimal] = field(default_factory=dict)
+    totais_por_uf_exatos: dict[str, Decimal] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
