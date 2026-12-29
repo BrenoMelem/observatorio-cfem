@@ -76,7 +76,39 @@ Parauapebas e Canaã ficam fora de todas as médias. A média é simples, com ze
 
 ### Coleta do Brasil em partes
 
-`python -m observatorio.coleta siconfi-brasil --cache-brasil PASTA --prazo SEGUNDOS` (`backend/src/observatorio/fontes/siconfi_brasil.py`) avança um ciclo por mês, como o passo 2 do notebook: primeiro a triagem pela DCA I-C de todos os municípios de fora do Pará, nos anos encerrados; depois, para quem declarou CFEM em algum ano (ou cuja triagem falhou), a MSC de cada ano e a DCA I-E. Faz 4 consultas em paralelo, no máximo 4 por segundo, e para de começar municípios novos no prazo. O estado (`progresso.json`, `triagem/`, `municipios/`) fica na pasta e passa de uma execução à outra; um município cuja triagem falha em duas execuções passa à MSC por precaução. Falha na etapa MSC mantém o ciclo em andamento até haver resultado para todos os candidatos. Só um ciclo `completo` entra nas médias `_br`: `carregar` recusa um ciclo incompleto. As respostas inteiras não são guardadas, por tamanho; cada município registra a URL e o SHA-256 de cada resposta usada.
+`python -m observatorio.coleta siconfi-brasil --cache-brasil PASTA --prazo SEGUNDOS` (`backend/src/observatorio/fontes/siconfi_brasil.py`) avança um ciclo por mês, em duas etapas:
+
+1. **Triagem:** a DCA, Anexos I-C, I-D e I-E, de todos os municípios do país, em todos os anos encerrados desde 2013 (decisão de 28/12/2026; nenhum ano é congelado). Guarda as linhas da CFEM, os itens da receita, o investimento, a despesa total e a despesa por função.
+2. **MSC:** só de quem declarou CFEM em algum ano desde 2019 (ou cuja triagem falhou). A despesa por função vem da triagem, sem nova consulta.
+
+Faz 4 consultas em paralelo, no máximo 4 por segundo, e para de começar municípios novos no prazo. O estado (`progresso.json`, `triagem/`, `municipios/`) fica na pasta e passa de uma execução à outra; um município cuja triagem falha em duas execuções passa à MSC por precaução. Falha na etapa MSC mantém o ciclo em andamento até haver resultado para todos os candidatos. As respostas inteiras não são guardadas, por tamanho; cada município registra a URL e o SHA-256 de cada resposta usada.
+
+O ciclo serve a duas coletas, e as duas só usam um ciclo `completo`:
+
+| Quem usa | O que recebe |
+| --- | --- |
+| `siconfi`, médias `_br` | os municípios de fora do Pará, desde 2019, como antes (o Pará vem da coleta própria) |
+| `financas-brasil`, linhas do Brasil | todos os municípios, desde 2013 |
+
+**Versão do ciclo:** está em `VERSAO_CICLO` (3 desde 28/12/2026) e faz parte do nome da Release, `cache-siconfi-brasil-AAAA-MM-v3`. Assim, um ciclo novo não sobrescreve o completo de uma versão anterior, que continua valendo para as médias `_br` até o novo completar. Ao mudar o que o ciclo guarda, aumente a versão.
+
+### Linhas do Brasil nas finanças
+
+Investimento e despesa por função por habitante e a composição das receitas correntes do Brasil, desde 2013 (RN-ENT-12, RN-MOD-18).
+
+```bash
+uv run --project backend --extra coleta python -m observatorio.coleta financas-brasil --cache-brasil PASTA [--somente-se-mudou]
+```
+
+Não consulta o SICONFI: lê o ciclo completo e a população de todos os municípios (IBGE). O pacote parcial é próprio (`fonte-financas-brasil-*`), então uma falha aqui não atinge os outros indicadores. O código está em `financas_brasil.py`, em `fontes/`, `validacao/` e `publicacao/`.
+
+- **Valores por habitante:** soma ÷ soma de quem declarou. Quem não tem a DCA do ano sai dos dois lados.
+- **Função sem linha:** conta como zero se a soma das funções do município fecha com o total, como na RI (RN-MOD-10); se não fecha, ele sai dos dois lados naquela função.
+- **Composição:** a base são os municípios com a receita corrente e todas as partes, com partes que não passam da receita. A CFEM vem da MSC de dezembro e conta como zero para quem não está entre os candidatos do ciclo. De 2013 a 2018 não há CFEM nem `demais`.
+- **População:** a das linhas comparáveis (RN-IND-12). A soma dos municípios tem de ser igual ao total oficial do ano, senão o ano não sai. Em 2023 há uma diferença conhecida de 2.088 pessoas entre as duas tabelas do IBGE.
+- **Brasília e Fernando de Noronha** ficam fora da conta e da contagem: não entregam a DCA como município (o Distrito Federal a entrega como estado).
+- **Relatório** (`qualidade-financas-brasil.json`): a cobertura por ano, os motivos de quem ficou fora e os valores por habitante a mais de 10 vezes da mediana, com o peso no total do país. Nada é excluído por ser extremo.
+
 
 ## Receita corrente, cota-parte do ICMS e investimento
 
@@ -107,7 +139,7 @@ Mais três consultas por município e ano encerrado (a DCA, Anexo I-D, e o RREO 
 | `grupo` `municipios_br` | todos os do Brasil, Pará incluído | 2019 | idem; só com um ciclo completo da coleta do Brasil |
 | `grupo` da CFEM (`mineradores_pa`, `demais_ri`, `produtores_pa` etc.) | os mesmos membros das médias da CFEM declarada | 2019 | idem |
 
-Para isso, a coleta do Pará baixa a DCA I-D dos outros 132 municípios nos anos encerrados desde 2019, e a triagem da coleta do Brasil baixa a I-D de todos os municípios de fora do Pará, guardando só o par investimento e despesa. A versão do ciclo do Brasil passou a 2: um ciclo gravado antes, sem a I-D, recomeça.
+Para isso, a coleta do Pará baixa a DCA I-D dos outros 132 municípios nos anos encerrados desde 2019, e a triagem da coleta do Brasil baixa a I-D de todos os municípios de fora do Pará, guardando só o par investimento e despesa. Desde 28/12/2026 essa triagem inclui o Pará, mas as médias `_br` continuam a usar a coleta própria do Pará.
 
 Código: `backend/src/observatorio/fontes/siconfi_receitas.py` (extração e referências) e `conferir_receitas` e `percentual_investimento` em `validacao/siconfi.py` (marca, percentual e médias).
 
@@ -219,7 +251,9 @@ curl -o despesa.csv "http://127.0.0.1:8090/api/v1/dimensoes/economica.csv?catego
 
 `.github/workflows/coletar-siconfi.yml` roda no dia 5 de cada mês (RN-TMP-02, exceções de 25/11 e 05/12/2026). Ele baixa o pacote parcial anterior do SICONFI (`fonte-siconfi-*`), o `distribuicao.csv.gz` da Release `anm-*` mais recente e o ciclo completo mais recente da coleta do Brasil (`cache-siconfi-brasil-*`, se houver), roda a coleta com `--somente-se-mudou` e, se o lote for aprovado, cria a Release `fonte-siconfi-AAAA-MM-DD-HHMM` com o pacote parcial (`publicado.tar.gz`), `qualidade-siconfi.json` e `siconfi-bruto.tar.gz` (as respostas da API, com o SHA-256 de cada uma em `indice.json`). Falha abre ou comenta a issue "Coleta do SICONFI falhou". `workflow_dispatch` com `forcar` coleta mesmo sem entrega nova.
 
-`.github/workflows/coletar-siconfi-brasil.yml` roda todo dia: baixa o estado do ciclo do mês da Release `cache-siconfi-brasil-AAAA-MM` (ou começa um ciclo novo), avança até 4 h e regrava `estado.tar.gz` e `progresso.json` na mesma Release. Um ciclo completo do mês não é refeito. Quando o ciclo completa, ele dispara `coletar-siconfi.yml`, que vê o ciclo novo e publica as médias `_br`. Falha abre ou comenta a issue "Coleta do SICONFI (Brasil) falhou".
+`.github/workflows/coletar-siconfi-brasil.yml` roda todo dia: baixa o estado do ciclo do mês da Release `cache-siconfi-brasil-AAAA-MM-v3` (ou começa um ciclo novo), avança até 4 h e regrava `estado.tar.gz` e `progresso.json` na mesma Release. Um ciclo completo do mês não é refeito. São de 7 a 9 execuções por ciclo (estimativa de 28/12/2026); um ciclo que não completa no mês é abandonado, e o do mês seguinte começa do zero. Quando completa, dispara `coletar-siconfi.yml`, que publica as médias `_br`, e `coletar-financas-brasil.yml`. Falha abre ou comenta a issue "Coleta do SICONFI (Brasil) falhou".
+
+`.github/workflows/coletar-financas-brasil.yml` publica as linhas do Brasil na Release `fonte-financas-brasil-*`. Roda quando o ciclo completa e no dia 16, caso a chamada falhe; sem ciclo completo com os dados desde 2013, termina sem erro e sem publicar. Falha abre ou comenta a issue "Coleta das finanças do Brasil falhou".
 
 Depois da coleta aprovada, `coletar-siconfi.yml` chama `publicar-pacote.yml` (`workflow_call`), o único que monta o pacote servido pela API: junta o último pacote parcial de cada fonte (`python -m observatorio.coleta montar --parcial PASTA ...`) e cria a Release `pacote-AAAA-MM-DD-HHMM`. Cada fonte parte só do parcial dela, então uma não apaga a outra, e a montagem só roda com um parcial aprovado. Se a montagem reprova, o pacote anterior continua valendo (RN-VPU-03) e abre a issue "Montagem do pacote falhou". Também pode ser disparado à mão.
 

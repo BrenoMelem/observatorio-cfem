@@ -2,7 +2,7 @@
 # 05/12/2026; grupos _br) e para as linhas do Brasil nas finanças, desde 2013 (RN-ENT-12, decisão de 28/12/2026).
 # Um ciclo por mês, na Release cache-siconfi-brasil-AAAA-MM-vN (N é a versão do ciclo, `siconfi_brasil.etiqueta`): cada
 # execução diária baixa o estado do ciclo, avança até 4 h (triagem pela DCA I-C, I-D e I-E de todos os municípios,
-# depois a MSC de quem declarou CFEM) e regrava o estado na mesma Release. São cerca de 9 execuções por ciclo. Ciclo
+# depois a MSC de quem declarou CFEM) e regrava o estado na mesma Release. São de 7 a 9 execuções por ciclo. Ciclo
 # completo do mês não é refeito; ao completar, dispara coletar-siconfi.yml (médias _br) e coletar-financas-brasil.yml.
 # Enquanto o ciclo do mês não completa, os dois continuam com o último ciclo completo (RN-VPU-03).
 # Falha abre uma issue, ou comenta na aberta. Guia: docs/guias/pipeline-siconfi.md.
