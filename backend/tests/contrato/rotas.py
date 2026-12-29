@@ -4,6 +4,7 @@
 JSON = (
     ("/saude", "/saude"),
     ("/api/v1/indicadores/status", "/api/v1/indicadores/status"),
+    ("/api/v1/indicadores/valor-real", "/api/v1/indicadores/valor-real"),
     ("/api/v1/dimensoes/{dimensao}", "/api/v1/dimensoes/social"),
     ("/api/v1/dimensoes/{dimensao}", "/api/v1/dimensoes/economica"),
     ("/api/v1/dimensoes/{dimensao}", "/api/v1/dimensoes/economica?periodicidade=anual"),

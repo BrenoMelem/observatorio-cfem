@@ -13,6 +13,7 @@ from observatorio.api.dtos.resumo import RespostaResumo, Resumo
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.dimensoes import RespostaGrande, ler_pacote
 from observatorio.api.services.resumo import RESUMIVEIS, Pedido, resumir
+from observatorio.modelo.valor_real import SUFIXO, nominal_de
 
 router = APIRouter(prefix="/api/v1", tags=["resumos"])
 
@@ -26,7 +27,13 @@ ERROS: dict[int | str, dict[str, object]] = {
 def _pedido(
     indicador: Annotated[
         str,
-        Path(description="Indicador com série anual.", json_schema_extra={"enum": list(RESUMIVEIS)}),
+        Path(
+            description=(
+                "Indicador com série anual. Com o sufixo `_real`, o indicador em reais nominais vem corrigido pelo IPCA, e a "
+                "variação desconta a inflação (RN-MOD-28); o que não é em reais nominais responde 422."
+            ),
+            json_schema_extra={"anyOf": [{"enum": list(RESUMIVEIS)}, {"pattern": f"^[a-z_]+{SUFIXO}$"}]},
+        ),
     ],
     municipio_id: Annotated[
         list[str] | None,
@@ -50,15 +57,17 @@ def _pedido(
     ] = False,
 ) -> Pedido:
     """Filtros comuns ao JSON e ao CSV; erro de filtro responde antes da leitura do pacote."""
-    if indicador not in RESUMIVEIS:
+    nominal = nominal_de(indicador) or indicador
+    if nominal not in RESUMIVEIS:
         raise HTTPException(404, "Indicador sem resumo")
     pedido = Pedido(
-        indicador=indicador,
+        indicador=nominal,
         municipios=tuple(dict.fromkeys(municipio_id or ())),
         categoria=categoria,
         ano_inicio=ano_inicio,
         ano_fim=ano_fim,
         somar_municipios=somar_municipios,
+        real=nominal != indicador,
     )
     if erro := pedido.conferir():
         raise HTTPException(422, erro)

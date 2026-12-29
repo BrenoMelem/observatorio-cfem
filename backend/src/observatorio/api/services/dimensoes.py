@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -14,7 +15,14 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-from observatorio.api.dtos.publicacao import Metadados, Observacao, RespostaDimensao, StatusIndicador
+from observatorio.api.dtos.publicacao import (
+    Metadados,
+    Observacao,
+    RespostaDimensao,
+    StatusDaConsulta,
+    StatusIndicador,
+    ValorReal,
+)
 from observatorio.api.repositories.publicacao import (
     PublicacaoInvalida,
     conferir_versao,
@@ -24,9 +32,12 @@ from observatorio.api.repositories.publicacao import (
     populacao_publicada,
     resolver_pacote,
 )
+from observatorio.api.services import valor_real
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.modelo.territorios import MINERADORES_DO_PARA_SEM_FOCO
 from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO, MESES_AUSENTES_NO_ARQUIVO
+from observatorio.modelo.valor_real import AVISO_PIB, DO_PIB, SUFIXO, Correcao, nominal_de, tem_valor_real
+from observatorio.modelo.valor_real import INDICADOR as IPCA
 
 MEDIAS_CFEM = (
     "cfem_arrecadada_media",
@@ -235,6 +246,7 @@ DIMENSOES = {
         *DESPESA_GRUPOS_RI,
         *MAIORES_MINERADORES,
         *FINANCAS_BRASIL,
+        IPCA,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -349,6 +361,7 @@ MOTIVOS = {
         FINANCAS_BRASIL,
         "Sai quando completar o primeiro ciclo mensal da coleta do Brasil com os dados desde 2013 (RN-ENT-12).",
     ),
+    IPCA: "Sai com a primeira coleta aprovada do IPCA (RN-MOD-28).",
     "atividade_principal_vab": (
         "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada das atividades (RN-FNT-02)."
     ),
@@ -431,6 +444,10 @@ class RespostaGrande(Exception):
     """O recorte passa de `MAX_LINHAS`; a mensagem diz como reduzi-lo."""
 
 
+class SemValorReal(ValueError):
+    """RN-MOD-28: pediram o `*_real` de um indicador que não o tem."""
+
+
 def conferir_tamanho(
     linhas: int, como: str = "peça menos `indicador` por vez ou filtre por `categoria`"
 ) -> None:
@@ -459,12 +476,15 @@ class Pacote:
     por_indicador: dict[str, list[Observacao]] = field(init=False, repr=False, compare=False)
     resumos: dict[str, "_Resumo"] = field(init=False, repr=False, compare=False, default_factory=dict)
     """Preenchido no primeiro uso de cada indicador (`_resumo`)."""
+    correcao: Correcao | None = field(init=False, repr=False, compare=False)
+    """O IPCA e a data-base (RN-MOD-28); nulo se o pacote não os traz."""
 
     def __post_init__(self) -> None:
         indice: dict[str, list[Observacao]] = defaultdict(list)
         for observacao in self.populacao:
             indice[observacao.indicador].append(observacao)
         object.__setattr__(self, "por_indicador", dict(indice))
+        object.__setattr__(self, "correcao", valor_real.ler_correcao(self.definicoes, self.por_indicador))
 
 
 _log = logging.getLogger(__name__)
@@ -659,10 +679,53 @@ def _chave_data(texto: str) -> datetime:
     return data if data.tzinfo else data.replace(tzinfo=UTC)
 
 
+def fora_da_dimensao(dimensao: str, indicadores: list[str] | None) -> list[str]:
+    """RN-MOD-28: o `*_real` pertence às dimensões do seu nominal."""
+    ids = DIMENSOES[dimensao]
+    return sorted(i for i in set(indicadores or ()) if i not in ids and nominal_de(i) not in ids)
+
+
+def _nominal(id_: str, pacote: Pacote) -> str | None:
+    """O nominal de um valor real, que não está gravado no pacote; nulo para os demais indicadores."""
+    return None if id_ in pacote.por_indicador else nominal_de(id_)
+
+
+def conferir_valor_real(nominal: str, pacote: Pacote) -> None:
+    """RN-MOD-28: recusa o valor real do que não é real nominal, pela unidade do manifesto."""
+    unidade = pacote.definicoes.get(nominal, {}).get("unidade")
+    if tem_valor_real(nominal, unidade):
+        return
+    motivo = (
+        "é média de vários meses ou anos somados, e o período de cada parcela não está nela"
+        if tem_valor_real("", unidade)
+        else f"a unidade é {unidade or 'desconhecida'}, e não reais nominais"
+    )
+    raise SemValorReal(f"{nominal} não tem valor real: {motivo} (RN-MOD-28)")
+
+
+def _resumo_real(nominal: str, pacote: Pacote) -> _Resumo:
+    """RN-ENT-04: o ano mais recente com valor real e a coleta mais nova entre o nominal e o IPCA."""
+    correcao = pacote.correcao
+    if correcao is None:
+        return _Resumo(None, None, None)
+    periodos = {(o.ano, o.mes) for o in pacote.por_indicador.get(nominal, []) if o.valor is not None}
+    ano = max((a for a, m in periodos if correcao.indice(a, m) is not None), default=None)
+    origem = _resumo(nominal, pacote)
+    datas = [d for d in (origem.atualizado_em, correcao.atualizado_em) if d]
+    return _Resumo(
+        ano_referencia=ano,
+        atualizado_em=max(datas, key=_chave_data, default=None) if ano else None,
+        edicao=f"{origem.edicao}; IPCA {correcao.edicao}" if ano else None,
+    )
+
+
 def _resumo(id_: str, pacote: Pacote) -> _Resumo:
     """RN-ENT-04: lê a série uma vez por pacote; o status de todos os indicadores levava 1,1 s por pedido."""
     if (pronto := pacote.resumos.get(id_)) is not None:
         return pronto
+    if (nominal := _nominal(id_, pacote)) is not None:
+        pacote.resumos[id_] = _resumo_real(nominal, pacote)
+        return pacote.resumos[id_]
     observacoes = pacote.por_indicador.get(id_, [])
     # Em ordem, para o desempate entre datas iguais escritas de formas diferentes não variar.
     datas = sorted({o.atualizado_em for o in observacoes if o.atualizado_em})
@@ -682,7 +745,7 @@ def _resumo(id_: str, pacote: Pacote) -> _Resumo:
 POSTERIORES_AO_MANIFESTO = {
     "pib_per_capita": "PIB per capita",
     "populacao_censitaria": "População do Censo 2022 e da relação de 2023",
-    **{i: f"`{i}`" for i in (*POR_HABITANTE_IBGE, *CONTAS_PRONTAS, *COMPLEMENTOS_CFEM)},
+    **{i: f"`{i}`" for i in (*POR_HABITANTE_IBGE, *CONTAS_PRONTAS, *COMPLEMENTOS_CFEM, IPCA)},
 }
 """Indicadores que podem faltar no manifesto de um pacote antigo, que continua legível (RN-VPU-03)."""
 
@@ -700,6 +763,12 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
             metodo="Sem descrição no pacote publicado.",
             limitacoes="O pacote publicado é anterior à inclusão desta série.",
         )
+    if id_ not in pacote.definicoes and (nominal := _nominal(id_, pacote)) is not None:
+        return Metadados(
+            fonte="Calculado pelo observatório",
+            metodo=f"Valor de `{nominal}` corrigido pelo IPCA (RN-MOD-28).",
+            limitacoes=valor_real.SEM_IPCA,
+        )
     definicao = pacote.definicoes[id_]
     return Metadados(
         fonte=str(definicao["fonte"]),
@@ -709,13 +778,52 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
     )
 
 
-def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
-    originais = pacote.por_indicador.get(id_, [])
+def par_do_valor_real(id_: str, pacote: Pacote) -> ValorReal | None:
+    """RN-MOD-28, RN-ENT-01: o nominal, o real e o rótulo, para o consumidor não deduzir nada do nome."""
+    nominal = _nominal(id_, pacote) or id_
+    if pacote.correcao is None or not tem_valor_real(
+        nominal, pacote.definicoes.get(nominal, {}).get("unidade")
+    ):
+        return None
+    return ValorReal(
+        indicador_nominal=nominal,
+        indicador_real=nominal + SUFIXO,
+        indice="IPCA",
+        data_base=f"{pacote.correcao.ano_base}-12",
+        rotulo=pacote.correcao.rotulo(nominal),
+    )
+
+
+def valores_reais(pacote: Pacote) -> list[ValorReal]:
+    """RN-MOD-28: o catálogo dos pares, na ordem do manifesto; vazio se o pacote não traz o IPCA."""
+    pares = (par_do_valor_real(id_, pacote) for id_ in pacote.definicoes if nominal_de(id_) is None)
+    return [par for par in pares if par is not None]
+
+
+def status_indicador(id_: str, pacote: Pacote) -> StatusDaConsulta:
+    return StatusDaConsulta(
+        **dict(_status(id_, pacote)),
+        valor_real=par_do_valor_real(id_, pacote),
+    )
+
+
+def _status(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
     resumo = _resumo(id_, pacote)
+    nominal = _nominal(id_, pacote)
+    originais = bool(pacote.por_indicador.get(id_)) or (
+        nominal is not None and resumo.ano_referencia is not None
+    )
+    if nominal is not None and pacote.correcao is None:
+        motivo_padrao = valor_real.SEM_IPCA
+    elif nominal is not None and pacote.por_indicador.get(nominal):
+        motivo_padrao = "Nenhum período do indicador tem o IPCA publicado (RN-MOD-28)."
     motivo = (
         None
         if originais
-        else (motivo_padrao or MOTIVOS.get(id_, "Não há lote homologado publicado para este indicador."))
+        else (
+            motivo_padrao
+            or MOTIVOS.get(nominal or id_, "Não há lote homologado publicado para este indicador.")
+        )
     )
     return StatusIndicador(
         indicador=id_,
@@ -730,15 +838,20 @@ def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None)
 def status_geral(pasta: Path | None = None, pacote: Pacote | None = None) -> list[StatusIndicador]:
     """Status de todos os indicadores do manifesto (RN-ENT-04), inclusive os que ainda não têm dimensão na API.
 
+    Os `*_real` não entram: a situação deles é a do nominal, e a lista está em `valores_reais` (RN-MOD-28).
+
     `pacote`: o já lido na mesma requisição, para não conferir os hashes duas vezes.
     """
     pacote = pacote or ler_pacote(pasta)
     mapeados = {id_ for ids in DIMENSOES.values() for id_ in ids}
     return [
-        status_indicador(
-            id_, pacote, None if id_ in mapeados else "Indicador do manifesto sem dimensão definida na API."
+        _status(
+            id_,
+            pacote,
+            None if id_ in mapeados else "Indicador do manifesto sem dimensão definida na API.",
         )
         for id_ in pacote.definicoes
+        if nominal_de(id_) is None
     ]
 
 
@@ -754,6 +867,22 @@ def validar_manifesto_dimensao(dimensao: str, pacote: Pacote) -> None:
         # Só os primeiros: com a dimensão inteira faltando, a lista passaria do tamanho de uma mensagem de erro.
         resto = f" e mais {len(faltantes) - 10}" if len(faltantes) > 10 else ""
         raise PublicacaoInvalida(f"Manifesto de indicadores sem: {', '.join(faltantes[:10])}{resto}")
+
+
+def nota_do_valor_real(pacote: Pacote, nominais: Iterable[str]) -> str:
+    """RN-MOD-17, RN-MOD-25, RN-MOD-28: o índice, o método, a data-base e o rótulo do PIB."""
+    correcao = pacote.correcao
+    if correcao is None:
+        return valor_real.SEM_IPCA
+    texto = (
+        f"Valor real (`*_real`, RN-MOD-28): reais de {correcao.data_base}, corrigidos pelo IPCA (IBGE, SIDRA 1737). O mês "
+        "usa o índice do próprio mês, e o ano, a média do índice no ano; por isso a soma dos meses não é igual ao total "
+        "anual, que vem pronto. Período sem o IPCA publicado, como o ano em aberto, sai ausente. O nominal continua no "
+        "indicador sem o sufixo: não misture os dois no mesmo eixo."
+    )
+    if any(id_.startswith(DO_PIB) for id_ in nominais):
+        texto += f" No PIB, é o poder de compra de {correcao.data_base} (IPCA), {AVISO_PIB}."
+    return texto
 
 
 def consultar(
@@ -773,16 +902,22 @@ def consultar(
     para o consumidor não baixar a dimensão inteira; indicador de fora da dimensão é erro (`ValueError`), e recorte
     acima de `MAX_LINHAS`, `RespostaGrande`.
     `pacote`: o já lido na mesma requisição, para não conferir os hashes duas vezes.
+    RN-MOD-28: o valor real (`<indicador>_real`) só sai se pedido pelo nome; sem `indicadores`, a resposta é a dos
+    nominais.
     """
-    fora = sorted(set(indicadores or ()) - set(DIMENSOES[dimensao]))
-    if fora:
+    if fora := fora_da_dimensao(dimensao, indicadores):
         raise ValueError(f"Indicador fora da dimensão {dimensao}: {', '.join(fora)}")
     pacote = pacote or ler_pacote(pasta)
     validar_manifesto_dimensao(dimensao, pacote)
     permitidos = tuple(id_ for id_ in DIMENSOES[dimensao] if not indicadores or id_ in indicadores)
-    todas = [o for id_ in permitidos for o in pacote.por_indicador.get(id_, [])]
+    corrigidos = tuple(id_ for id_ in DIMENSOES[dimensao] if id_ + SUFIXO in (indicadores or ()))
+    for nominal in corrigidos:
+        conferir_valor_real(nominal, pacote)
+    pedidos = (*permitidos, *(id_ + SUFIXO for id_ in corrigidos))
+    origens = dict.fromkeys((*permitidos, *corrigidos))
+    todas = [o for id_ in origens for o in pacote.por_indicador.get(id_, [])]
     # O filtro só afeta observações; status informa a publicação inteira, mesmo sem pontos no recorte.
-    linhas = [
+    recorte = [
         o
         for o in todas
         # RN-MOD-19: preço global não aparece no recorte municipal. A média de grupo
@@ -792,11 +927,13 @@ def consultar(
         and (ano_fim is None or o.ano <= ano_fim)
         and (categoria is None or o.categoria == categoria)
     ]
+    linhas = [o for o in recorte if o.indicador in permitidos] if corrigidos else recorte
+    a_corrigir = [o for o in recorte if o.indicador in corrigidos] if pacote.correcao else []
     # No anual, as séries mensais ainda encolhem: aqui contam só as linhas que passam como estão.
     conferir_tamanho(
-        len(linhas)
+        len(linhas) + len(a_corrigir)
         if periodicidade == "mensal"
-        else sum(1 for o in linhas if o.mes is None or o.indicador not in MENSAIS)
+        else sum(1 for o in (*linhas, *a_corrigir) if o.mes is None or o.indicador not in MENSAIS)
     )
     notas = [
         (
@@ -1037,10 +1174,15 @@ def consultar(
             "conferência com outra publicação. A CFEM e `demais` só saem desde 2019. O filtro de município esconde "
             "estas linhas."
         )
+    if corrigidos:
+        notas.append(nota_do_valor_real(pacote, corrigidos))
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)
-        notas.extend(avisos)
-        conferir_tamanho(len(linhas))
+        a_corrigir, avisos_dos_reais = agregar_anos(a_corrigir)
+        notas.extend(dict.fromkeys((*avisos, *avisos_dos_reais)))
+        conferir_tamanho(len(linhas) + len(a_corrigir))
+    if pacote.correcao:  # depois da soma do ano, para o total anual usar a média do índice (RN-MOD-28)
+        linhas += [valor_real.corrigir(o, pacote.correcao) for o in a_corrigir]
     lacunas = LACUNAS[dimensao].copy()
     lacunas.extend(
         f"{nome}: o pacote publicado é anterior à inclusão desta série."
@@ -1060,13 +1202,13 @@ def consultar(
             "ano_fim": ano_fim,
             "periodicidade": periodicidade,
             "categoria": categoria,
-            "indicador": ",".join(permitidos) if indicadores else None,
+            "indicador": ",".join(pedidos) if indicadores else None,
         },
         versao_dados=pacote.versao,
         notas=notas,
         dados=linhas,
-        status=[status_indicador(id_, pacote) for id_ in permitidos],
-        metadados={id_: _metadados(id_, pacote) for id_ in permitidos},
+        status=[status_indicador(id_, pacote) for id_ in pedidos],
+        metadados={id_: _metadados(id_, pacote) for id_ in pedidos},
         lacunas=lacunas,
     )
 
