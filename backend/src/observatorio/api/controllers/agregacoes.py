@@ -146,6 +146,10 @@ def _responder(request: Request, recorte: Recorte, formato: Literal["json", "csv
     if formato == "json":
         return Response(resposta.model_dump_json(), media_type="application/json", headers=cabecalhos)
     cabecalhos.update(cabecalho_indicadores_ausentes((resposta.status.indicador,), pacote))
+    if not resposta.dados:
+        consulta = str(request.query_params)
+        destino = f"{recorte.indicador}?{consulta}" if consulta else recorte.indicador
+        cabecalhos["Link"] = f'<{destino}>; rel="alternate"; type="application/json"'
     saida = io.StringIO()
     escritor = csv.DictWriter(
         saida, fieldnames=[*Agregado.model_fields, "metodo", "limitacoes"], delimiter=";"
@@ -167,7 +171,13 @@ def _responder(request: Request, recorte: Recorte, formato: Literal["json", "csv
         200: {
             "description": "As mesmas somas do JSON, em UTF-8 com BOM e ponto e vírgula, com fonte, método e limitações.",
             "content": {"text/csv": {"schema": {"type": "string"}}},
-            "headers": {CABECALHO_AUSENTES: DESCRICAO_AUSENTES},
+            "headers": {
+                CABECALHO_AUSENTES: DESCRICAO_AUSENTES,
+                "Link": {
+                    "description": "Com o CSV vazio, aponta para o JSON do mesmo recorte com notas e cobertura.",
+                    "schema": {"type": "string"},
+                },
+            },
         },
         **ERROS,
     },

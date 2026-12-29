@@ -323,3 +323,29 @@ def test_rotas_json_csv_e_etag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     assert linha["municipios_com_valor"] == "3"
     assert linha["fonte"] and linha["edicao_fonte"] and linha["metodo"] and linha["limitacoes"]
     assert cliente.get("/api/v1/agregacoes/pib").status_code == 404
+
+
+def test_csv_vazio_aponta_para_cobertura_do_mesmo_recorte(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
+) -> None:
+    """RN-ENT-05, RN-CFE-07: a exportação vazia leva à cobertura sem criar uma linha de valor."""
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path))
+    publicar(Resultado(True, tuple(_arrecadada()), (), {}), tmp_path, manifesto)
+    cliente = TestClient(app)
+    rota = "/api/v1/agregacoes/cfem_arrecadada"
+    consulta = f"ano_inicio=2020&ano_inicio=2024&ano_fim=2024&municipio_id={SAO_DOMINGOS}"
+    resposta = cliente.get(f"{rota}.csv?{consulta}")
+
+    assert resposta.status_code == 200
+    assert "X-Indicadores-Ausentes" not in resposta.headers
+    leitor = csv.DictReader(io.StringIO(resposta.text.lstrip("\ufeff")), delimiter=";")
+    assert leitor.fieldnames and "valor" in leitor.fieldnames and list(leitor) == []
+    assert (
+        resposta.headers["Link"] == f'<cfem_arrecadada?{consulta}>; rel="alternate"; type="application/json"'
+    )
+
+    json_resposta = resposta.links["alternate"]["url"]
+    cobertura = cliente.get(f"/api/v1/agregacoes/{json_resposta}").json()
+    assert cobertura["dados"] == []
+    assert cobertura["filtros"]["ano_inicio"] == 2024
+    assert [municipio["meses"] for municipio in cobertura["meses_ausentes"]] == [list(range(1, 13))]

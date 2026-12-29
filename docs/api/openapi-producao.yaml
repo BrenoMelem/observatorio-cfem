@@ -526,6 +526,10 @@ paths:
               description: IDs separados por vírgula das séries solicitadas ausentes no manifesto do pacote publicado.
               schema:
                 type: string
+            Link:
+              description: Com o CSV vazio, aponta para o JSON do mesmo recorte com notas e cobertura.
+              schema:
+                type: string
         '404':
           description: Indicador sem agregação.
           content:
