@@ -37,6 +37,15 @@ MEDIAS_CFEM = (
     "cfem_cota_municipal_regra_atual_media",
     "cfem_cota_municipal_regra_atual_media_acumulada",
 )
+MEDIAS_DO_PERIODO = (
+    "cfem_arrecadada_media_periodo",
+    "cfem_cota_municipal_media_periodo",
+    "cfem_cota_municipal_regra_atual_media_periodo",
+)
+MEDIA_POR_SUBSTANCIA = "cfem_arrecadada_media_substancia"
+POSICOES = ("cfem_arrecadada_posicao", "cfem_arrecadada_municipios_no_ranking")
+COMPLEMENTOS_CFEM = (*MEDIAS_DO_PERIODO, MEDIA_POR_SUBSTANCIA, *POSICOES)
+"""Saem da coleta da CFEM arrecadada desde 28/12/2026; um parcial anterior não os tem."""
 AUTUACOES = ("cfem_autuada", "cfem_autuacao", "cfem_autuada_media")
 POR_HABITANTE_IBGE = (
     "cfem_arrecadada_por_habitante",
@@ -109,6 +118,7 @@ DIMENSOES = {
         "cfem_cota_municipal_media_acumulada",
         "cfem_cota_municipal_regra_atual_media",
         "cfem_cota_municipal_regra_atual_media_acumulada",
+        *COMPLEMENTOS_CFEM,
         "cfem_autuada",
         "cfem_autuacao",
         "cfem_autuada_media",
@@ -186,6 +196,10 @@ MOTIVOS = {
     "cfem_arrecadada": "Lote da API CFEM sem homologação demonstrada para esta camada (RN-VPU-10).",
     "cfem_arrecadada_detalhada": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-28).",
     **dict.fromkeys(MEDIAS_CFEM, "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-27)."),
+    **dict.fromkeys(
+        COMPLEMENTOS_CFEM,
+        "O pacote publicado vem de uma coleta da CFEM arrecadada anterior a esta série; ela sai com a próxima aprovada.",
+    ),
     **dict.fromkeys(AUTUACOES, "Sai com a primeira coleta aprovada das autuações da ANM (RN-CFE-13)."),
     "cfem_recebida": (
         "Distribuição da CFEM da ANM sem publicação homologada nesta camada (RN-CFE-10, RN-CFE-12): falta a "
@@ -778,6 +792,28 @@ def consultar(
             "ano em aberto entram só os meses fechados, até `mes_referencia`, como provisória. O filtro de município "
             "esconde as médias."
         )
+    if any(o.indicador in MEDIAS_DO_PERIODO for o in todas):
+        notas.append(
+            "Médias de vários anos somados (`*_media_periodo`, RN-CFE-27): `ano` é o último ano do período, e o primeiro "
+            "vem na `categoria`, depois do denominador, por exemplo `com_registro.2015`. O denominador conta uma vez só o "
+            "município com registro em vários anos: não some nem tire a média das anuais para chegar a ela. O filtro "
+            "de anos vale para o último ano do período."
+        )
+    if any(o.indicador == MEDIA_POR_SUBSTANCIA for o in todas):
+        notas.append(
+            "Médias por substância (`cfem_arrecadada_media_substancia`, RN-CFE-27, RN-CFE-28): a substância vem na "
+            "`categoria`, depois do denominador, por exemplo `com_registro.FERRO`. Só as que algum município da RI já "
+            "teve. Em `com_registro`, o denominador é o de municípios com registro da substância. Sem referência "
+            "externa: nenhuma tabela da ANM por substância foi capturada."
+        )
+    if any(o.indicador in POSICOES for o in todas):
+        notas.append(
+            "Posição pela CFEM arrecadada (`cfem_arrecadada_posicao`): `valor` é a posição do município no ano, e a "
+            "`categoria`, o ranking (`para` ou `brasil`); empate tem a mesma posição (1, 1, 3). O número de municípios no "
+            "ranking está em `cfem_arrecadada_municipios_no_ranking`, no nível `estado` ou `pais`, que o filtro de "
+            "município esconde. A do Pará coincide com a tabela da ANM; a ordem dos municípios do Brasil não tem "
+            "referência capturada. No ano em aberto, vai até `mes_referencia` e é provisória."
+        )
     if any(o.indicador in AUTUACOES for o in todas):
         notas.append(
             "Autuações da CFEM (ANM, RN-CFE-13 a RN-CFE-18): valor do auto de cobrança, não é valor pago nem devido, e "
@@ -898,6 +934,11 @@ def consultar(
         conferir_tamanho(len(linhas))
     lacunas = LACUNAS[dimensao].copy()
     lacunas.extend(f"{id_}: {_MOTIVO_AUSENTE}" for id_ in permitidos if id_ not in pacote.definicoes)
+    lacunas.extend(
+        f"`{id_}`: {MOTIVOS[id_]}"
+        for id_ in COMPLEMENTOS_CFEM
+        if id_ in permitidos and id_ in pacote.definicoes and not pacote.por_indicador.get(id_)
+    )
     return RespostaDimensao(
         filtros={
             "dimensao": dimensao,

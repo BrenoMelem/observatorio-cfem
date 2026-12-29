@@ -73,6 +73,54 @@
     "estrategia": "recalculado",
     "municipios_comparacao": []
   },
+  "cfem_arrecadada_media_periodo": {
+    "nome": "CFEM arrecadada: média por município da RI, do Pará e do Brasil, em vários anos somados",
+    "bloco": "Mineração",
+    "fonte": "ANM, CFEM_Arrecadacao.csv",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "metodo": "Soma da arrecadação dos anos do período na RI, no Pará ou no Brasil, dividida pelo número de municípios com registro em algum ano do período ou pelo total de municípios, com e sem Parauapebas e Canaã dos Carajás, arredondada ao centavo. `ano` é o último ano do período, e o primeiro vem na `categoria`, por exemplo `com_registro.2015`. O número de municípios usado está em `municipios_na_media`.",
+    "limitacoes": "Não é a soma nem a média das médias anuais: um município com registro em vários anos conta uma vez só. Períodos que terminam em anos diferentes não se somam nem formam uma série. O período só sai se a média de cada um dos seus anos puder ser publicada, e leva a pior marca de `conferencia` entre eles (RN-VPU-07). Compara municípios muito diferentes: poucos concentram a arrecadação, e a média fica longe do município típico. O gráfico deve declarar o denominador em uso (RN-CFE-27). Os totais de 12 municípios na RI, 144 no Pará e 5.570 no Brasil são fixos. As linhas do arquivo sem código de município válido ficam fora das médias. Com o ano em aberto, a soma vai até o último mês fechado dele (`mes_referencia`) e sai provisória (RN-CFE-06). Valores nominais, de anos diferentes, sem descontar a inflação.",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "cfem_arrecadada_media_substancia": {
+    "nome": "CFEM arrecadada por substância: média por município da RI, do Pará e do Brasil",
+    "bloco": "Mineração",
+    "fonte": "ANM, CFEM_Arrecadacao.csv",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "metodo": "Soma da arrecadação da substância no ano na RI, no Pará ou no Brasil, dividida pelo número de municípios com registro dela ou pelo total de municípios, com e sem Parauapebas e Canaã dos Carajás, arredondada ao centavo. A substância é agrupada sem o prefixo MINÉRIO DE (RN-CFE-28) e vem na `categoria`, por exemplo `com_registro.FERRO`. O número de municípios usado está em `municipios_na_media`.",
+    "limitacoes": "Só as substâncias que algum município da RI já teve; as demais do país não são publicadas. Sem referência externa: nenhuma tabela da ANM por substância foi capturada (`conferencia` = `sem referência`); na RI, a soma das substâncias fecha com o total do ano. Só sai no ano em que a média do total sai. Em `com_registro`, o denominador é o de municípios com registro da substância, menor que o da média do total; com poucos municípios, a média diz pouco: veja `municipios_na_media`. As médias de substâncias diferentes não se somam. Compara municípios muito diferentes: poucos concentram a arrecadação, e a média fica longe do município típico. O gráfico deve declarar o denominador em uso (RN-CFE-27). Os totais de 12 municípios na RI, 144 no Pará e 5.570 no Brasil são fixos. As linhas do arquivo sem código de município válido ficam fora das médias. Só o prefixo MINÉRIO DE é agrupado; outros nomes equivalentes ficam separados. No ano em aberto entram só os meses fechados, e a média sai provisória (RN-CFE-06). Valores nominais.",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "cfem_arrecadada_posicao": {
+    "nome": "CFEM arrecadada: posição do município no Pará e no Brasil",
+    "bloco": "Mineração",
+    "fonte": "ANM, CFEM_Arrecadacao.csv",
+    "unidade": "posição",
+    "frequencia": "anual",
+    "metodo": "Posição de cada município da RI pela CFEM arrecadada no ano, do maior para o menor valor, entre todos os municípios com registro no Pará (`categoria` = `para`) e no Brasil (`brasil`). Empate tem a mesma posição, e a seguinte é pulada (1, 1, 3). O tamanho do ranking está em `cfem_arrecadada_municipios_no_ranking`.",
+    "limitacoes": "A posição é uma ordem, não um valor: não se soma nem se tira média, e uma mudança pode vir dos outros municípios. O tamanho do ranking muda a cada ano. Município sem registro no ano não tem posição. A do Pará só sai se coincidir com a da tabela da ANM por município. A do Brasil só sai no ano em que o total nacional confere em 1% com a ANM, mas a ordem dos municípios do país não foi conferida com outra publicação (`conferencia` = `sem referência`). No ano em aberto entram só os meses fechados, e a posição sai provisória (RN-CFE-06). O arquivo da ANM pode ser revisado, e a posição de anos antigos pode mudar. Valores nominais.",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "cfem_arrecadada_municipios_no_ranking": {
+    "nome": "CFEM arrecadada: municípios com registro no Pará e no Brasil",
+    "bloco": "Mineração",
+    "fonte": "ANM, CFEM_Arrecadacao.csv",
+    "unidade": "municípios",
+    "frequencia": "anual",
+    "metodo": "Número de municípios com CFEM arrecadada no ano no Pará (`territorio_id` 15) e no Brasil (`territorio_id` 1): o tamanho do ranking de `cfem_arrecadada_posicao` e o denominador `com_registro` de `cfem_arrecadada_media`.",
+    "limitacoes": "Conta os municípios que têm registro no arquivo da ANM, e não todos os que têm mineração. No ano em aberto entram só os meses fechados, e o número sai provisório (RN-CFE-06). A conferência é a de `cfem_arrecadada_posicao`.",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
   "cfem_cota_municipal_media": {
     "nome": "Cota municipal estimada: média por município da RI, do Pará e do Brasil",
     "bloco": "Mineração",
@@ -97,6 +145,18 @@
     "estrategia": "recalculado",
     "municipios_comparacao": []
   },
+  "cfem_cota_municipal_media_periodo": {
+    "nome": "Cota municipal estimada: média por município da RI, do Pará e do Brasil, em vários anos somados",
+    "bloco": "Mineração",
+    "fonte": "ANM, CFEM_Arrecadacao.csv",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "metodo": "Soma da arrecadação dos anos do período na RI, no Pará ou no Brasil, cada ano vezes a cota do município produtor pela lei dele (65% até 2017, 60% desde 2018), dividida pelo número de municípios com registro em algum ano do período ou pelo total de municípios, com e sem Parauapebas e Canaã dos Carajás, arredondada ao centavo. `ano` é o último ano do período, e o primeiro vem na `categoria`, por exemplo `com_registro.2015`. O número de municípios usado está em `municipios_na_media`.",
+    "limitacoes": "Estimativa pela lei (RN-CFE-26), não é o valor repassado. Não é a soma nem a média das médias anuais: um município com registro em vários anos conta uma vez só. Períodos que terminam em anos diferentes não se somam nem formam uma série. O período só sai se a média de cada um dos seus anos puder ser publicada, e leva a pior marca de `conferencia` entre eles (RN-VPU-07). Compara municípios muito diferentes: poucos concentram a arrecadação, e a média fica longe do município típico. O gráfico deve declarar o denominador em uso (RN-CFE-27). Os totais de 12 municípios na RI, 144 no Pará e 5.570 no Brasil são fixos. As linhas do arquivo sem código de município válido ficam fora das médias. Com o ano em aberto, a soma vai até o último mês fechado dele (`mes_referencia`) e sai provisória (RN-CFE-06). Valores nominais, de anos diferentes, sem descontar a inflação.",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
   "cfem_cota_municipal_regra_atual_media": {
     "nome": "Cota municipal estimada pela regra atual (simulação): média por município da RI, do Pará e do Brasil",
     "bloco": "Mineração",
@@ -117,6 +177,18 @@
     "frequencia": "mensal",
     "metodo": "Média de `cfem_arrecadada_media_acumulada` vezes a cota de 60% da Lei 13.540/2017 em todos os anos, com um só arredondamento, ao centavo. O denominador é o mesmo (campos `categoria` e `municipios_na_media`).",
     "limitacoes": "Simulação (RN-CFE-26): antes de 2018 a cota era de 65%. Não é o valor repassado. É acumulada: os meses não se somam. Compara municípios muito diferentes: poucos concentram a arrecadação, e a média fica longe do município típico. O denominador `com_registro` ignora os municípios sem CFEM e dá uma média maior que a de `todos`; o gráfico deve declarar qual está em uso (RN-CFE-27). Os totais de 12 municípios na RI, 144 no Pará e 5.570 no Brasil são fixos. As linhas do arquivo sem código de município válido ficam fora das médias do Pará e do Brasil, e a soma delas está no relatório de qualidade. A média da RI usa a soma da CFEM arrecadada publicada. O numerador do ano fechado confere em 1% com a tabela da ANM por estado: no Brasil, o ano que não confere fica fora; no Pará, a conferência só informa (campo `conferencia`, RN-VPU-07). Valores nominais. No ano em aberto a média sai provisória, até o último mês fechado (RN-CFE-06).",
+    "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "cfem_cota_municipal_regra_atual_media_periodo": {
+    "nome": "Cota municipal na simulação da regra atual: média por município da RI, do Pará e do Brasil, em vários anos somados",
+    "bloco": "Mineração",
+    "fonte": "ANM, CFEM_Arrecadacao.csv",
+    "unidade": "BRL nominal",
+    "frequencia": "anual",
+    "metodo": "Soma da arrecadação dos anos do período na RI, no Pará ou no Brasil, vezes 60%, a cota da Lei 13.540/2017 em todos os anos, dividida pelo número de municípios com registro em algum ano do período ou pelo total de municípios, com e sem Parauapebas e Canaã dos Carajás, arredondada ao centavo. `ano` é o último ano do período, e o primeiro vem na `categoria`, por exemplo `com_registro.2015`. O número de municípios usado está em `municipios_na_media`.",
+    "limitacoes": "Simulação (RN-CFE-26), não é o valor repassado nem o devido antes de 2018. Não é a soma nem a média das médias anuais: um município com registro em vários anos conta uma vez só. Períodos que terminam em anos diferentes não se somam nem formam uma série. O período só sai se a média de cada um dos seus anos puder ser publicada, e leva a pior marca de `conferencia` entre eles (RN-VPU-07). Compara municípios muito diferentes: poucos concentram a arrecadação, e a média fica longe do município típico. O gráfico deve declarar o denominador em uso (RN-CFE-27). Os totais de 12 municípios na RI, 144 no Pará e 5.570 no Brasil são fixos. As linhas do arquivo sem código de município válido ficam fora das médias. Com o ano em aberto, a soma vai até o último mês fechado dele (`mes_referencia`) e sai provisória (RN-CFE-06). Valores nominais, de anos diferentes, sem descontar a inflação.",
     "licenca": "Fonte ANM; verificar condições de redistribuição antes de publicação externa.",
     "estrategia": "recalculado",
     "municipios_comparacao": []

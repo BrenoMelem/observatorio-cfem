@@ -509,12 +509,16 @@ paths:
             type: string
           - type: 'null'
           description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
-            uma (RN-CFE-27). A opção diz o denominador da média. Exige `agrupar=ano`, um município por linha e,
-            na estimativa, `categoria=municipio`.
+            uma (RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`,
+            a de janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância
+            por linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`;
+            não aceita titular, `agrupar=mes` nem recorte que não comece em janeiro.
           title: Comparar Media
         description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
-          uma (RN-CFE-27). A opção diz o denominador da média. Exige `agrupar=ano`, um município por linha e, na
-          estimativa, `categoria=municipio`.
+          uma (RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`, a
+          de janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância
+          por linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`; não
+          aceita titular, `agrupar=mes` nem recorte que não comece em janeiro.
       responses:
         '200':
           description: As mesmas somas do JSON, em UTF-8 com BOM e ponto e vírgula, com fonte, método e limitações.
@@ -734,12 +738,16 @@ paths:
             type: string
           - type: 'null'
           description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
-            uma (RN-CFE-27). A opção diz o denominador da média. Exige `agrupar=ano`, um município por linha e,
-            na estimativa, `categoria=municipio`.
+            uma (RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`,
+            a de janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância
+            por linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`;
+            não aceita titular, `agrupar=mes` nem recorte que não comece em janeiro.
           title: Comparar Media
         description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
-          uma (RN-CFE-27). A opção diz o denominador da média. Exige `agrupar=ano`, um município por linha e, na
-          estimativa, `categoria=municipio`.
+          uma (RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`, a
+          de janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância
+          por linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`; não
+          aceita titular, `agrupar=mes` nem recorte que não comece em janeiro.
       responses:
         '200':
           description: Successful Response
@@ -783,6 +791,8 @@ paths:
           - cfem_arrecadada
           - cfem_arrecadada_detalhada
           - cfem_arrecadada_media
+          - cfem_arrecadada_media_substancia
+          - cfem_arrecadada_municipios_no_ranking
           - cfem_arrecadada_por_habitante
           - cfem_autuada
           - cfem_autuada_media
@@ -986,6 +996,8 @@ paths:
           - cfem_arrecadada
           - cfem_arrecadada_detalhada
           - cfem_arrecadada_media
+          - cfem_arrecadada_media_substancia
+          - cfem_arrecadada_municipios_no_ranking
           - cfem_arrecadada_por_habitante
           - cfem_autuada
           - cfem_autuada_media

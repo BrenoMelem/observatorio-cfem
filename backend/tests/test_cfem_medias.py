@@ -10,15 +10,37 @@ import pytest
 from fastapi.testclient import TestClient
 
 from observatorio.fontes.cfem_arrecadacao import CABECALHO, converter
-from observatorio.modelo.lote import Lote, Resultado
+from observatorio.modelo.lote import AcumuladoNacional, Lote, Resultado
 from observatorio.modelo.observacao import Observacao
 from observatorio.publicacao.pacote import publicar
+from observatorio.validacao import cfem_posicao
 from observatorio.validacao.cfem import ReferenciaNacional
 from observatorio.validacao.cfem_estimada import ReferenciaEstadual
-from observatorio.validacao.cfem_medias import INDICADOR, INDICADOR_ACUMULADA, INDICADORES, acrescentar
+from observatorio.validacao.cfem_medias import (
+    INDICADOR,
+    INDICADOR_ACUMULADA,
+    INDICADOR_SUBSTANCIA,
+    INDICADORES,
+    acrescentar,
+)
 
 PARAUAPEBAS, MARABA, AIMORES = ("1505536", "PA"), ("1504208", "PA"), ("3101102", "MG")
 SEM_MUNICIPIO = ("0", "")
+
+
+def _converter(
+    pasta: Path, linhas: list[tuple[str, str, tuple[str, str], str, str]], registros: dict[str, int]
+) -> Lote:
+    """Lê um CSV sintético no layout da ANM: ano, mês, município, valor e substância."""
+    saida = io.StringIO()
+    escritor = csv.writer(saida, quoting=csv.QUOTE_ALL)
+    escritor.writerow(CABECALHO)
+    for ano, mes, (codigo, uf), valor, substancia in linhas:
+        campos = [ano, mes, "1", "2020", "PJ", "33592510000154", substancia, uf, codigo, "X", "0", "t"]
+        escritor.writerow([*campos, valor, "2020-01-01"])
+    caminho = pasta / "sintetico.csv"
+    caminho.write_bytes(saida.getvalue().encode("latin-1"))
+    return replace(converter(caminho, pasta / "bruto"), registros_mensais=registros)
 
 
 def _lote(
@@ -33,15 +55,7 @@ def _lote(
     if aberto:
         linhas += [("2021", str(m), PARAUAPEBAS, "7,00") for m in (1, 2, 3)]
         registros |= {"2021:1": 100, "2021:2": 100, "2021:3": 10}
-    saida = io.StringIO()
-    escritor = csv.writer(saida, quoting=csv.QUOTE_ALL)
-    escritor.writerow(CABECALHO)
-    for ano, mes, (codigo, uf), valor in linhas:
-        campos = [ano, mes, "1", "2020", "PJ", "33592510000154", "FERRO", uf, codigo, "X", "0", "t"]
-        escritor.writerow([*campos, valor, "2020-01-01"])
-    caminho = pasta / "sintetico.csv"
-    caminho.write_bytes(saida.getvalue().encode("latin-1"))
-    return replace(converter(caminho, pasta / "bruto"), registros_mensais=registros)
+    return _converter(pasta, [(*linha, "FERRO") for linha in linhas], registros)
 
 
 def _nacional(valor: str) -> ReferenciaNacional:
@@ -199,7 +213,7 @@ def test_ano_aberto_so_meses_fechados(tmp_path: Path) -> None:
     medias, _ = _medias(_lote(tmp_path, aberto=True))
     aberto = [o for o in medias if o.ano == 2021]
     assert {o.estado_validacao for o in aberto} == {"provisório"}
-    assert {(o.nivel_territorial, o.conferencia) for o in aberto} == {
+    assert {(o.nivel_territorial, o.conferencia) for o in aberto if o.indicador == INDICADOR} == {
         ("RI", "conferido"),
         ("RI", "sem referência"),
         ("estado", "sem referência"),
@@ -232,6 +246,178 @@ def test_brasil_trava_e_para_informa(tmp_path: Path) -> None:
     }
     fora = relatorio["fora_da_publicacao"]
     assert isinstance(fora, list) and len(fora) == 1 and "Brasil 2020" in fora[0]
+
+
+def _tres_anos(pasta: Path) -> Lote:
+    """2017 e 2018 inteiros e 2019 aberto, até fevereiro. Os municípios mudam de um ano para o outro."""
+    linhas = [(str(a), str(m), PARAUAPEBAS, "100,00", "FERRO") for a in (2017, 2018) for m in range(1, 13)]
+    linhas += [
+        ("2017", "5", MARABA, "60,00", "MINÉRIO DE COBRE"),
+        ("2017", "6", AIMORES, "40,00", "BAUXITA"),  # nenhum dos 12 tem
+        ("2018", "5", MARABA, "30,00", "COBRE"),
+        ("2018", "7", AIMORES, "10,00", "COBRE"),
+        ("2019", "1", ("3106200", "MG"), "8,00", "FERRO"),
+        ("2019", "2", PARAUAPEBAS, "2,00", "FERRO"),
+        ("2019", "3", ("3550308", "SP"), "5,00", "FERRO"),  # março ainda não fechou
+    ]
+    registros = {f"{a}:{m}": 100 for a in (2017, 2018) for m in range(1, 13)}
+    return _converter(pasta, linhas, registros | {"2019:1": 100, "2019:2": 100, "2019:3": 10})
+
+
+def _dos_tres_anos(lote: Lote, brasil_2018: str = "1240.00") -> list[Observacao]:
+    referencias = [
+        ReferenciaNacional.model_validate(_referencia(valor) | {"ano": ano})
+        for ano, valor in ((2017, "1300.00"), (2018, brasil_2018))
+    ]
+    resultado = acrescentar(Resultado(True, lote.observacoes, (), {}), lote, referencias, [])
+    return [o for o in resultado.observacoes if o.indicador in INDICADORES]
+
+
+def test_media_de_varios_anos_conta_o_municipio_uma_vez(tmp_path: Path) -> None:
+    """RN-CFE-27, RN-MOD-17: soma do período ÷ municípios distintos com registro nele, e não a soma das anuais."""
+    medias = _dos_tres_anos(_tres_anos(tmp_path))
+    obtido = {
+        (o.territorio_id, o.categoria, o.ano): (o.valor, o.municipios_na_media)
+        for o in medias
+        if o.indicador == "cfem_arrecadada_media_periodo"
+    }
+    # 2017 e 2018: 1.300 + 1.240, com 3 municípios nos dois anos.
+    assert obtido[("1", "com_registro.2017", 2018)] == (Decimal("846.67"), 3)
+    # Até fevereiro de 2019 entra Belo Horizonte, mas não São Paulo, que só tem março.
+    assert obtido[("1", "com_registro.2017", 2019)] == (Decimal("637.50"), 4)  # 2.550 ÷ 4
+    assert obtido[("1", "com_registro.2019", 2019)] == (Decimal("5.00"), 2)
+    assert obtido[("1", "todos_sem_foco.2017", 2019)] == (Decimal("0.03"), 5568)
+    assert obtido[(None, "com_registro_sem_foco.2017", 2019)] == (Decimal("90.00"), 1)
+    # O período de um ano só é a média anual.
+    anuais = {
+        (o.territorio_id, f"{o.categoria}.{o.ano}", o.ano): (o.valor, o.municipios_na_media)
+        for o in medias
+        if o.indicador == INDICADOR
+    }
+    assert anuais and all(obtido[c] == v for c, v in anuais.items())
+    aberto = next(o for o in medias if o.categoria == "com_registro.2017" and o.ano == 2019)
+    assert (aberto.estado_validacao, aberto.mes, aberto.mes_referencia) == ("provisório", None, 2)
+    assert aberto.aviso and "até o mês 2" in aberto.aviso
+    assert aberto.categoria_nome and aberto.categoria_nome.endswith("de 2017 a 2019")
+
+
+def test_cota_do_periodo_usa_a_lei_de_cada_ano(tmp_path: Path) -> None:
+    """RN-CFE-25, RN-CFE-26: 65% em 2017 e 60% em 2018; na simulação, 60% nos dois. A fonte cita as duas leis."""
+    medias = _dos_tres_anos(_tres_anos(tmp_path))
+    (lei,), (simulada,) = (
+        [
+            o
+            for o in medias
+            if (o.indicador, o.territorio_id, o.categoria, o.ano) == (i, "15", "com_registro.2017", 2018)
+        ]
+        for i in ("cfem_cota_municipal_media_periodo", "cfem_cota_municipal_regra_atual_media_periodo")
+    )
+    assert lei.valor == Decimal("778.50")  # (1.260 × 65% + 1.230 × 60%) ÷ 2
+    assert simulada.valor == Decimal("747.00")
+    assert "13.540/2017" in lei.fonte and lei.fonte.count(";") >= 1
+
+
+def test_ano_fora_da_publicacao_tira_os_periodos_que_o_contem(tmp_path: Path) -> None:
+    """RN-CFE-12, RN-VPU-07: sem 2018 no Brasil, sobram os períodos de 2017 e de 2019; o Pará não muda."""
+    medias = _dos_tres_anos(_tres_anos(tmp_path), brasil_2018="9999.00")
+    periodos = {
+        (o.territorio_id, o.categoria, o.ano)
+        for o in medias
+        if o.indicador == "cfem_arrecadada_media_periodo" and o.categoria and o.categoria.startswith("todos.")
+    }
+    assert {p for p in periodos if p[0] == "1"} == {("1", "todos.2017", 2017), ("1", "todos.2019", 2019)}
+    assert ("15", "todos.2017", 2019) in periodos
+
+
+def test_media_por_substancia(tmp_path: Path) -> None:
+    """RN-CFE-28: soma "MINÉRIO DE COBRE" e "COBRE"; só as substâncias dos 12; sem referência (RN-VPU-07)."""
+    medias = [o for o in _dos_tres_anos(_tres_anos(tmp_path)) if o.indicador == INDICADOR_SUBSTANCIA]
+    obtido = {(o.territorio_id, o.categoria, o.ano): (o.valor, o.municipios_na_media) for o in medias}
+    assert {o.categoria.partition(".")[2] for o in medias if o.categoria} == {"FERRO", "COBRE"}
+    assert obtido[("1", "com_registro.COBRE", 2017)] == (Decimal("60.00"), 1)
+    assert obtido[("1", "com_registro.COBRE", 2018)] == (Decimal("20.00"), 2)
+    assert obtido[(None, "todos.COBRE", 2018)] == (Decimal("2.50"), 12)
+    assert obtido[("1", "com_registro.FERRO", 2019)] == (Decimal("5.00"), 2)
+    assert (
+        "15",
+        "com_registro_sem_foco.FERRO",
+        2017,
+    ) not in obtido  # só Parauapebas tem: sem município, sem média
+    assert {o.conferencia for o in medias} == {"sem referência"}
+
+
+def test_substancias_da_ri_fecham_com_o_total(tmp_path: Path) -> None:
+    """RN-CFE-28: na RI, o ano em que a soma das substâncias não dá o total fica fora, com o motivo."""
+    lote = _tres_anos(tmp_path)
+
+    def estragar(a: AcumuladoNacional) -> AcumuladoNacional:
+        errado = (a.territorio_id, a.ano, a.substancia, a.sem_foco) == ("RI", 2017, "COBRE", False)
+        return replace(a, total=a.total + 1) if errado else a
+
+    lote = replace(lote, acumulados_substancia=tuple(estragar(a) for a in lote.acumulados_substancia))
+    resultado = acrescentar(Resultado(True, lote.observacoes, (), {}), lote, [], [])
+    anos = {
+        o.ano
+        for o in resultado.observacoes
+        if o.indicador == INDICADOR_SUBSTANCIA and o.nivel_territorial == "RI"
+    }
+    assert anos == {2018, 2019}
+    relatorio = resultado.relatorio["cfem_medias"]
+    assert isinstance(relatorio, dict)
+    assert relatorio["por_substancia"]["fora_da_publicacao"][0].startswith("RI 2017")
+
+
+def test_posicao_no_para_e_no_brasil(tmp_path: Path) -> None:
+    """RN-ENT-01, RN-CFE-06, RN-VPU-07: a do Pará só sai igual à da ANM; a do Brasil, no ano que confere no total."""
+    lote = _tres_anos(tmp_path)
+    referencias = [
+        ReferenciaNacional.model_validate(_referencia(valor) | {"ano": ano})
+        for ano, valor in ((2017, "1300.00"), (2018, "9999.00"))
+    ]
+    com_medias = acrescentar(Resultado(True, lote.observacoes, (), {}), lote, referencias, [])
+    certo = {PARAUAPEBAS[0]: 1, MARABA[0]: 2}
+    resultado = cfem_posicao.acrescentar(com_medias, lote, {2017: (certo, 2), 2018: (certo, 3)})
+    novas = [o for o in resultado.observacoes if o.indicador in cfem_posicao.INDICADORES]
+    posicoes = {
+        (o.categoria, o.ano, o.municipio_nome): (o.valor, o.conferencia, o.estado_validacao, o.mes_referencia)
+        for o in novas
+        if o.indicador == cfem_posicao.INDICADOR
+    }
+    assert posicoes == {
+        ("para", 2017, "Parauapebas"): (1, "conferido", "validado", None),
+        ("para", 2017, "Marabá"): (2, "conferido", "validado", None),
+        ("brasil", 2017, "Parauapebas"): (1, "sem referência", "validado", None),
+        ("brasil", 2017, "Marabá"): (2, "sem referência", "validado", None),
+        # 2018: o tamanho difere no Pará e o total difere no Brasil. 2019, aberto: só até fevereiro.
+        ("para", 2019, "Parauapebas"): (1, "sem referência", "provisório", 2),
+        ("brasil", 2019, "Parauapebas"): (2, "sem referência", "provisório", 2),
+    }
+    tamanhos = {
+        (o.territorio_id, o.ano): o.valor for o in novas if o.indicador == cfem_posicao.INDICADOR_TAMANHO
+    }
+    assert tamanhos == {("15", 2017): 2, ("1", 2017): 3, ("15", 2019): 1, ("1", 2019): 2}
+    relatorio = resultado.relatorio["cfem_posicao"]
+    assert isinstance(relatorio, dict)
+    assert relatorio["fora_da_publicacao"] == [
+        "Pará 2018: 2 municípios no arquivo e 3 na tabela da ANM (modo trava, RN-VPU-07)"
+    ]
+
+
+def test_posicao_com_empate(tmp_path: Path) -> None:
+    """RN-ENT-01: valores iguais têm a mesma posição, e a seguinte é pulada (1, 1, 3)."""
+    linhas = [
+        ("2020", "1", m, v, "FERRO") for m, v in ((PARAUAPEBAS, "5,00"), (AIMORES, "5,00"), (MARABA, "4,00"))
+    ]
+    lote = _converter(tmp_path, linhas, {"2020:1": 1})
+    do_ano = {
+        (p.territorio_id, p.municipio_id): (p.posicao, p.municipios) for p in lote.posicoes if p.mes == 12
+    }
+    assert do_ano == {
+        ("15", PARAUAPEBAS[0]): (1, 2),
+        ("15", MARABA[0]): (2, 2),
+        ("1", PARAUAPEBAS[0]): (1, 3),
+        ("1", MARABA[0]): (3, 3),
+    }
 
 
 def test_lote_reprovado_nao_tem_media(tmp_path: Path) -> None:
