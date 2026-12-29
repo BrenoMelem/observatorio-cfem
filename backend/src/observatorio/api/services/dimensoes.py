@@ -979,7 +979,7 @@ def consultar(
             "CFEM como produtores no último ano completo da distribuição da ANM, sem Parauapebas e Canaã dos Carajás; a "
             "lista está no `metodo` dos metadados (RN-TER-09). A conta é a da RI, soma dos dez ÷ população "
             "dos dez (RN-MOD-18), e o ano sem algum deles sai ausente, com o nome no `aviso`. Marabá está na RI e no "
-            "grupo. Não são `mineradores_pa` nem `mineradores_br`. O filtro de município esconde estas linhas."
+            "grupo. Não são `mineradores_pa` nem `mineradores_br`. O filtro de município não esconde estas linhas."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

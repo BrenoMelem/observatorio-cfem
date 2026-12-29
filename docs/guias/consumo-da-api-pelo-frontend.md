@@ -239,7 +239,7 @@ Há duas famílias, com populações diferentes:
 - **Não é** `mineradores_br` nem `mineradores_pa`, que são outros municípios, em média simples e com outra população. Não ponha as duas no mesmo gráfico.
 - Marabá está também na RI: as duas linhas não são conjuntos separados.
 - Valem as mesmas leituras da linha da RI: ano sem algum dos 10 vem nulo, função sem linha conta como zero com aviso, e quase todas as subfunções ficam sem valor.
-- O filtro `municipio_id` esconde a linha do grupo.
+- O filtro `municipio_id` **não** esconde a linha do grupo.
 
 #### A linha do Brasil no PIB per capita
 
