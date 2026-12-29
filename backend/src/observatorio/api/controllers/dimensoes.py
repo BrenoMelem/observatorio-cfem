@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.responses import Response
 
 from observatorio.api.controllers.comum import CACHE_CONTROL, etag_da_resposta, nao_mudou, texto_seguro
-from observatorio.api.dtos.publicacao import Erro, ErroFiltro, RespostaDimensao, StatusIndicador
+from observatorio.api.dtos.publicacao import Erro, ErroFiltro, RespostaDimensao, StatusIndicador, ValorReal
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.dimensoes import (
     DIMENSOES,
@@ -21,6 +21,7 @@ from observatorio.api.services.dimensoes import (
     ler_pacote,
     status_geral,
     validar_manifesto_dimensao,
+    valores_reais,
 )
 
 router = APIRouter(prefix="/api/v1")
@@ -269,7 +270,10 @@ def dimensao(
     responses={503: ERROS[503]},
 )
 def indicadores_status(request: Request, response: Response) -> list[StatusIndicador] | Response:
-    """Lista cada indicador do manifesto, publicado ou não, com o motivo da ausência (RN-ENT-04)."""
+    """Lista cada indicador do manifesto, publicado ou não, com o motivo da ausência (RN-ENT-04).
+
+    Os `*_real` estão em `/indicadores/valor-real`, com o nominal de cada um (RN-MOD-28).
+    """
     pacote = _pacote()
     etag = etag_da_resposta(request, pacote)
     if (sem_mudanca := nao_mudou(request, etag)) is not None:
@@ -279,3 +283,25 @@ def indicadores_status(request: Request, response: Response) -> list[StatusIndic
         return status_geral(pacote=pacote)
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
+
+
+@router.get(
+    "/indicadores/valor-real",
+    response_model=list[ValorReal],
+    tags=["indicadores"],
+    summary="Quais indicadores têm versão real, e qual é ela",
+    responses={503: ERROS[503]},
+)
+def indicadores_valor_real(request: Request, response: Response) -> list[ValorReal] | Response:
+    """O par nominal e real de cada indicador em reais, com o índice, a data-base e o rótulo prontos (RN-MOD-28).
+
+    Serve ao botão que alterna entre os dois: troque o nome do indicador na mesma consulta. O indicador que não está em
+    nenhum par não tem versão real. Lista vazia: o pacote publicado não traz o IPCA. O mesmo par vem em
+    `status[].valor_real` das dimensões e em `status.valor_real` das agregações e dos resumos.
+    """
+    pacote = _pacote()
+    etag = etag_da_resposta(request, pacote)
+    if (sem_mudanca := nao_mudou(request, etag)) is not None:
+        return sem_mudanca
+    response.headers["ETag"], response.headers["Cache-Control"] = etag, CACHE_CONTROL
+    return valores_reais(pacote)

@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from observatorio.api.dtos.publicacao import StatusIndicador
+from observatorio.api.dtos.publicacao import StatusDaConsulta
 
 
 class Resumo(BaseModel):
@@ -61,4 +61,4 @@ class RespostaResumo(BaseModel):
     versao_dados: str | None = Field(description="Versão do pacote publicado lido (hash).")
     notas: list[str] = Field(description="Avisos de leitura.")
     dados: list[Resumo]
-    status: StatusIndicador
+    status: StatusDaConsulta

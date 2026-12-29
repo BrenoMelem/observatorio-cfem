@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from observatorio.api.dtos.publicacao import StatusIndicador
+from observatorio.api.dtos.publicacao import StatusDaConsulta
 
 
 class Agregado(BaseModel):
@@ -141,4 +141,4 @@ class RespostaAgregacao(BaseModel):
         description="Em ordem de período e categoria e, dentro deles, do maior valor."
     )
     meses_ausentes: list[MesesAusentes] = Field(description="Os meses que faltam nas somas (RN-CFE-07).")
-    status: StatusIndicador
+    status: StatusDaConsulta

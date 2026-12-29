@@ -13,6 +13,7 @@ __all__ = [
     "Observacao",
     "RespostaDimensao",
     "Saude",
+    "StatusDaConsulta",
     "StatusIndicador",
     "ValorReal",
 ]
@@ -64,6 +65,12 @@ class StatusIndicador(BaseModel):
     atualizado_em: str | None = Field(
         default=None, description="Data ISO 8601 da coleta mais recente publicada."
     )
+    metadados: Metadados
+
+
+class StatusDaConsulta(StatusIndicador):
+    """A situação de um indicador na resposta que traz os valores dele, com o par nominal e real (RN-MOD-28)."""
+
     valor_real: ValorReal | None = Field(
         default=None,
         description=(
@@ -71,7 +78,6 @@ class StatusIndicador(BaseModel):
             "em reais nominais, a série já soma vários meses ou anos numa linha, ou o pacote não traz o IPCA."
         ),
     )
-    metadados: Metadados
 
 
 class RespostaDimensao(BaseModel):
@@ -88,7 +94,7 @@ class RespostaDimensao(BaseModel):
             "Lista vazia não significa valor zero (RN-CFE-07)."
         )
     )
-    status: list[StatusIndicador] = Field(description="Situação de cada indicador da dimensão.")
+    status: list[StatusDaConsulta] = Field(description="Situação de cada indicador da dimensão.")
     metadados: dict[str, Metadados] = Field(description="Proveniência de cada indicador da dimensão.")
     lacunas: list[str] = Field(description="Temas da dimensão que ainda não têm publicação homologada.")
 

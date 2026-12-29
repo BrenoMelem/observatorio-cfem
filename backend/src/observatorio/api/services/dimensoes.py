@@ -19,6 +19,7 @@ from observatorio.api.dtos.publicacao import (
     Metadados,
     Observacao,
     RespostaDimensao,
+    StatusDaConsulta,
     StatusIndicador,
     ValorReal,
 )
@@ -793,7 +794,20 @@ def par_do_valor_real(id_: str, pacote: Pacote) -> ValorReal | None:
     )
 
 
-def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
+def valores_reais(pacote: Pacote) -> list[ValorReal]:
+    """RN-MOD-28: o catálogo dos pares, na ordem do manifesto; vazio se o pacote não traz o IPCA."""
+    pares = (par_do_valor_real(id_, pacote) for id_ in pacote.definicoes if nominal_de(id_) is None)
+    return [par for par in pares if par is not None]
+
+
+def status_indicador(id_: str, pacote: Pacote) -> StatusDaConsulta:
+    return StatusDaConsulta(
+        **dict(_status(id_, pacote)),
+        valor_real=par_do_valor_real(id_, pacote),
+    )
+
+
+def _status(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
     resumo = _resumo(id_, pacote)
     nominal = _nominal(id_, pacote)
     originais = bool(pacote.por_indicador.get(id_)) or (
@@ -817,7 +831,6 @@ def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None)
         motivo=motivo,
         ano_referencia=resumo.ano_referencia,
         atualizado_em=resumo.atualizado_em,
-        valor_real=par_do_valor_real(id_, pacote),
         metadados=_metadados(id_, pacote),
     )
 
@@ -825,19 +838,20 @@ def status_indicador(id_: str, pacote: Pacote, motivo_padrao: str | None = None)
 def status_geral(pasta: Path | None = None, pacote: Pacote | None = None) -> list[StatusIndicador]:
     """Status de todos os indicadores do manifesto (RN-ENT-04), inclusive os que ainda não têm dimensão na API.
 
+    Os `*_real` não entram: a situação deles é a do nominal, e a lista está em `valores_reais` (RN-MOD-28).
+
     `pacote`: o já lido na mesma requisição, para não conferir os hashes duas vezes.
     """
     pacote = pacote or ler_pacote(pasta)
     mapeados = {id_ for ids in DIMENSOES.values() for id_ in ids}
     return [
-        status_indicador(
+        _status(
             id_,
             pacote,
-            None
-            if {id_, nominal_de(id_)} & mapeados
-            else "Indicador do manifesto sem dimensão definida na API.",
+            None if id_ in mapeados else "Indicador do manifesto sem dimensão definida na API.",
         )
         for id_ in pacote.definicoes
+        if nominal_de(id_) is None
     ]
 
 
