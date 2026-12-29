@@ -123,7 +123,7 @@ def test_herda_categoria_conferencia_e_aviso() -> None:
         "4.4",
     )
     assert (primeira.aviso or "").startswith("Mudança na classificação contábil. População usada: 86629")
-    assert (por_categoria["total"].valor, por_categoria["total"].natureza_valor) == (0, "zero real")
+    assert (por_categoria["total"].valor, por_categoria["total"].natureza_valor) == (0, "zero arredondado")
     assert "arredondado a zero" in (por_categoria["total"].aviso or "")
     assert (por_categoria["99"].valor, por_categoria["99"].natureza_valor) == (None, "ausente")
 

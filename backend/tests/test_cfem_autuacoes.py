@@ -143,3 +143,25 @@ def test_coleta_publica_pode_encolher_e_serve_na_api(
     ruim.write_bytes(b"outra coisa\n")
     assert executar_cfem_autuacoes(ruim)["situacao"] == "reprovado"
     assert (publicado / "pacote.json").read_bytes() == ponteiro
+
+
+def test_edicao_integral_pode_retirar_todas_as_autuacoes_da_ri(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
+) -> None:
+    """RN-CFE-15: uma edição válida sem eventos regionais retira os eventos regionais anteriores."""
+    publicado = tmp_path / "publicado"
+    monkeypatch.setenv("OBS_DATA_DIR", str(tmp_path / "dados"))
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(publicado))
+    monkeypatch.setenv("OBS_MANIFESTO", str(manifesto))
+    assert executar_cfem_autuacoes(ARQUIVO)["situacao"] == "aprovado"
+    cabecalho, *linhas = ARQUIVO.read_bytes().splitlines()
+    fora_da_ri = (b'"NOVA LIMA"', b'"BARCARENA"')
+    nova_edicao = tmp_path / "sem-eventos-na-ri.csv"
+    nova_edicao.write_bytes(
+        b"\n".join([cabecalho, *(linha for linha in linhas if any(n in linha for n in fora_da_ri))])
+    )
+    assert executar_cfem_autuacoes(nova_edicao)["situacao"] == "aprovado"
+    assert set(json.loads((publicado / "pacote.json").read_bytes())["indicadores"]) == {"cfem_autuada_media"}
+    resposta = TestClient(app).get("/api/v1/dimensoes/economica", params={"indicador": "cfem_autuacao"})
+    assert resposta.status_code == 200
+    assert resposta.json()["dados"] == []

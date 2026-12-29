@@ -20,6 +20,12 @@ ULTIMO_ANO_SEM_DIGITO = 2006
 GRAFIAS = {"1502954": ("Eldorado dos Carajás",)}
 """Grafias que o IBGE usou além da oficial: Eldorado dos Carajás, nas tabelas até 2015."""
 TABELA_CENSO = "tabela_2_1_{uf}.xlsx"
+LIMITE_DOWNLOAD = 32 * 1024 * 1024
+LIMITE_XLSX_DESCOMPACTADO = 128 * 1024 * 1024
+LIMITE_ABAS = 40
+LIMITE_LINHAS = 10_000
+LIMITE_COLUNAS = 100
+LIMITE_CELULAS = 2_000_000
 
 Linhas = list[tuple[object, ...]]
 
@@ -36,30 +42,88 @@ def _abas(corpo: bytes, onde: str) -> dict[str, Linhas]:
             from openpyxl import load_workbook
 
             livro = load_workbook(io.BytesIO(corpo), read_only=True, data_only=True)
-            return {aba.title: [tuple(r) for r in aba.iter_rows(values_only=True)] for aba in livro}
+            try:
+                _conferir_abas(len(livro.worksheets), onde)
+                abas: dict[str, Linhas] = {}
+                celulas = 0
+                for aba in livro.worksheets:
+                    if (aba.max_row or 0) > LIMITE_LINHAS or (aba.max_column or 0) > LIMITE_COLUNAS:
+                        raise ValueError(f"População: dimensões acima do limite em {onde} (RN-VPU-04)")
+                    # A dimensão informada no cabeçalho pode ser imprecisa, então a leitura também é limitada.
+                    linhas: Linhas = []
+                    aba.reset_dimensions()
+                    for i, linha in enumerate(aba.iter_rows(values_only=True), 1):
+                        celulas += len(linha)
+                        if i > LIMITE_LINHAS or len(linha) > LIMITE_COLUNAS or celulas > LIMITE_CELULAS:
+                            raise ValueError(f"População: dimensões acima do limite em {onde} (RN-VPU-04)")
+                        linhas.append(linha)
+                    abas[aba.title] = linhas
+                return abas
+            finally:
+                livro.close()
         import xlrd
 
-        antigo = xlrd.open_workbook(file_contents=corpo)
-        return {a.name: [tuple(a.row_values(i)) for i in range(a.nrows)] for a in antigo.sheets()}
+        antigo = xlrd.open_workbook(file_contents=corpo, on_demand=True)
+        try:
+            _conferir_abas(antigo.nsheets, onde)
+            abas_xls: dict[str, Linhas] = {}
+            celulas = 0
+            for indice in range(antigo.nsheets):
+                aba_xls = antigo.sheet_by_index(indice)
+                celulas += aba_xls.nrows * aba_xls.ncols
+                if (
+                    aba_xls.nrows > LIMITE_LINHAS
+                    or aba_xls.ncols > LIMITE_COLUNAS
+                    or celulas > LIMITE_CELULAS
+                ):
+                    raise ValueError(f"População: dimensões acima do limite em {onde} (RN-VPU-04)")
+                abas_xls[aba_xls.name] = [tuple(aba_xls.row_values(i)) for i in range(aba_xls.nrows)]
+                antigo.unload_sheet(indice)
+            return abas_xls
+        finally:
+            antigo.release_resources()
+    except ValueError:
+        raise
     except Exception as erro:
         raise ValueError(f"População: planilha ilegível em {onde} (RN-VPU-04)") from erro
 
 
+def _conferir_abas(quantidade: int, onde: str) -> None:
+    if not 1 <= quantidade <= LIMITE_ABAS:
+        raise ValueError(f"População: quantidade de abas fora do limite em {onde} (RN-VPU-04)")
+
+
 def _planilha(corpo: bytes, onde: str, membro: str | None = None) -> bytes:
     """O xls ou xlsx de dentro do zip; um xlsx também é zip e volta como está."""
+    if len(corpo) > LIMITE_DOWNLOAD:
+        raise ValueError(f"População: arquivo acima do limite em {onde} (RN-VPU-04)")
     if corpo[:4] != b"PK\x03\x04":
         return corpo
     try:
         with ZipFile(io.BytesIO(corpo)) as pacote:
             if "[Content_Types].xml" in pacote.namelist():
+                if sum(item.file_size for item in pacote.infolist()) > LIMITE_XLSX_DESCOMPACTADO:
+                    raise ValueError(f"População: XLSX descompactado acima do limite em {onde} (RN-VPU-04)")
                 return corpo
-            nomes = [
-                n for n in pacote.namelist() if n.endswith((".xls", ".xlsx")) and (not membro or n == membro)
+            planilhas = [
+                item
+                for item in pacote.infolist()
+                if item.filename.endswith((".xls", ".xlsx")) and (not membro or item.filename == membro)
             ]
-            if len(nomes) != 1:
-                raise ValueError(f"População: {len(nomes)} planilhas no zip de {onde} (RN-VPU-04)")
-            return pacote.read(nomes[0])
-    except BadZipFile as erro:
+            if len(planilhas) != 1:
+                raise ValueError(f"População: {len(planilhas)} planilhas no zip de {onde} (RN-VPU-04)")
+            if planilhas[0].file_size > LIMITE_DOWNLOAD:
+                raise ValueError(f"População: planilha no zip acima do limite em {onde} (RN-VPU-04)")
+            planilha = pacote.read(planilhas[0])
+        # Inspeciona também o ZIP interno, pois um dos formatos de planilha é o XLSX.
+        if planilha[:4] == b"PK\x03\x04":
+            with ZipFile(io.BytesIO(planilha)) as interno:
+                if "[Content_Types].xml" not in interno.namelist():
+                    raise ValueError(f"População: planilha no zip ilegível em {onde} (RN-VPU-04)")
+                if sum(item.file_size for item in interno.infolist()) > LIMITE_XLSX_DESCOMPACTADO:
+                    raise ValueError(f"População: XLSX descompactado acima do limite em {onde} (RN-VPU-04)")
+        return planilha
+    except (BadZipFile, OSError, RuntimeError) as erro:
         raise ValueError(f"População: zip ilegível em {onde} (RN-VPU-04)") from erro
 
 
@@ -138,7 +202,13 @@ def ler_censo(corpo: bytes, onde: str, municipios: Mapping[str, str] = MUNICIPIO
     for codigo_uf, uf in _ufs(municipios).items():
         abas = _abas(_planilha(corpo, onde, TABELA_CENSO.format(uf=uf)), onde)
         linhas = next(iter(abas.values()))
-        if len(linhas) < 5 or linhas[2][1] != "2022" or linhas[3][1] != "População residente (Pessoas)":
+        if (
+            len(linhas) < 5
+            or len(linhas[2]) < 2
+            or len(linhas[3]) < 2
+            or linhas[2][1] != "2022"
+            or linhas[3][1] != "População residente (Pessoas)"
+        ):
             raise ValueError(f"População: cabeçalho inesperado em {onde} (RN-VPU-04)")
         nomes = {
             f"{sem_acento(nome)} ({uf.lower()})": codigo
@@ -146,10 +216,14 @@ def ler_censo(corpo: bytes, onde: str, municipios: Mapping[str, str] = MUNICIPIO
             if codigo.startswith(codigo_uf)
         }
         for linha in linhas[4:]:
+            if not linha:
+                continue
             codigo = nomes.get(sem_acento(linha[0]))
             if codigo is None:
                 continue
             if codigo in valores:
                 raise ValueError(f"População: {codigo} repetido em {onde} (RN-FNT-19)")
+            if len(linha) < 2:
+                raise ValueError(f"População: coluna da população ausente em {onde}, {codigo} (RN-VPU-04)")
             valores[codigo] = _inteiro(linha[1], f"{onde}, {codigo}")
     return _conferir(valores, onde, municipios)

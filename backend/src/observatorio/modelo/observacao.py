@@ -6,6 +6,29 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+NaturezaValor = Literal[
+    "informado",
+    "zero real",
+    "zero calculado",
+    "zero arredondado",
+    "ausente",
+    "não divulgado",
+    "não aplicável",
+]
+ZEROS = frozenset({"zero real", "zero calculado", "zero arredondado"})
+TERRITORIOS = {"estado": ("15", "Pará"), "pais": ("1", "Brasil")}
+
+
+def natureza_calculada(
+    valor_exato: Decimal, valor_publicado: Decimal, *, zero_da_fonte: bool = False
+) -> NaturezaValor:
+    """RN-MOD-06: distingue o zero informado pela fonte do resultado de um cálculo."""
+    if valor_publicado != 0:
+        return "informado"
+    if valor_exato != 0:
+        return "zero arredondado"
+    return "zero real" if zero_da_fonte else "zero calculado"
+
 
 class Observacao(BaseModel):
     """Uma observação no esquema comum (RN-MOD-03): um valor de um indicador num território e período."""
@@ -53,12 +76,12 @@ class Observacao(BaseModel):
     valor: Decimal | float | None = Field(
         description=(
             'Valor do indicador. Dinheiro sai como texto decimal (por exemplo, "120784171.37") para não '
-            "perder centavos (RN-CFE-11). Nulo quando a natureza não é `informado` nem `zero real`."
+            "perder centavos (RN-CFE-11). Nulo quando a natureza indica um valor indisponível."
         )
     )
     unidade: str = Field(description="Unidade do valor, por exemplo `BRL nominal` ou `pessoas`.")
-    natureza_valor: Literal["informado", "zero real", "ausente", "não divulgado", "não aplicável"] = Field(
-        description="Distingue zero real de ausência; ausência nunca vira zero (RN-MOD-12)."
+    natureza_valor: NaturezaValor = Field(
+        description="Distingue zero explícito, calculado ou arredondado de um valor indisponível (RN-MOD-06/12)."
     )
     estado_validacao: Literal["validado", "provisório"] = Field(
         description=(
@@ -219,8 +242,8 @@ class Observacao(BaseModel):
             raise ValueError("Valor deve ser finito")
         if self.natureza_valor == "informado" and (self.valor is None or self.valor == 0):
             raise ValueError("Valor informado deve ser diferente de zero")
-        if self.natureza_valor == "zero real" and self.valor != 0:
-            raise ValueError("Zero real exige valor zero")
+        if self.natureza_valor in ZEROS and self.valor != 0:
+            raise ValueError("A natureza de zero exige valor zero")
         if self.natureza_valor in {"ausente", "não divulgado", "não aplicável"} and self.valor is not None:
             raise ValueError("Valor indisponível deve ser nulo")
         if self.mes is not None and not 1 <= self.mes <= 12:
@@ -244,15 +267,28 @@ class Observacao(BaseModel):
             raise ValueError("Os níveis estado e país e o campo territorio_id vêm juntos (RN-MOD-03)")
         if (self.territorio_id is None) != (self.territorio_nome is None):
             raise ValueError("Território e nome do território vêm juntos")
+        if (
+            self.nivel_territorial in TERRITORIOS
+            and (self.territorio_id, self.territorio_nome) != TERRITORIOS[self.nivel_territorial]
+        ):
+            raise ValueError("Código e nome incompatíveis com o nível territorial (RN-MOD-03)")
         if self.nivel_territorial in {"estado", "pais"} and (self.municipio_id or self.municipio_nome):
             raise ValueError("Estado e país não levam município (RN-MOD-03)")
         if (self.categoria is None) != (self.categoria_nome is None):
             raise ValueError("Categoria e nome da categoria vêm juntos")
         if len({self.substancia is None, self.titular_id is None, self.titular_nome is None}) != 1:
             raise ValueError("Substância, titular e nome do titular vêm juntos (RN-MOD-03)")
+        if (self.substancia is not None) != (
+            self.indicador in {"cfem_arrecadada_detalhada", "cfem_autuacao"}
+        ):
+            raise ValueError(
+                "Identificação de substância e titular só vale no detalhe e nas autuações (RN-MOD-03)"
+            )
         if self.processo_cobranca is None and any(
             v is not None
             for v in (self.numero_auto, self.processo_minerario, self.ano_publicacao, self.mes_publicacao)
         ):
             raise ValueError("Os campos da autuação exigem o processo de cobrança (RN-CFE-13)")
+        if (self.processo_cobranca is not None) != (self.indicador == "cfem_autuacao"):
+            raise ValueError("Processo de cobrança obrigatório e exclusivo em autuações (RN-CFE-13)")
         return self

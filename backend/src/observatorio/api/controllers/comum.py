@@ -2,6 +2,7 @@
 
 import hashlib
 import uuid
+from collections.abc import Iterable
 
 from fastapi import Request
 from fastapi.responses import Response
@@ -12,6 +13,17 @@ _INSTANCIA = uuid.uuid4().hex
 """Muda a cada partida da API: um deploy que altere o formato da resposta não reaproveita o ETag antigo."""
 CACHE_CONTROL = "no-cache"
 """O navegador guarda a resposta, mas sempre pergunta antes de usá-la (decisão do mantenedor de 09/12/2026)."""
+CABECALHO_AUSENTES = "X-Indicadores-Ausentes"
+DESCRICAO_AUSENTES: dict[str, object] = {
+    "description": "IDs separados por vírgula das séries solicitadas ausentes no manifesto do pacote publicado.",
+    "schema": {"type": "string"},
+}
+
+
+def cabecalho_indicadores_ausentes(indicadores: Iterable[str], pacote: Pacote) -> dict[str, str]:
+    """RN-ENT-04: informa no CSV a ausência sem inventar observações para indicadores novos."""
+    ausentes = sorted(set(indicadores) - pacote.definicoes.keys())
+    return {CABECALHO_AUSENTES: ",".join(ausentes)} if ausentes else {}
 
 
 def etag_da_resposta(request: Request, pacote: Pacote) -> str:
@@ -31,5 +43,7 @@ def nao_mudou(request: Request, etag: str) -> Response | None:
 
 
 def texto_seguro(valor: object) -> object:
-    """Texto que uma planilha leria como fórmula ganha um apóstrofo."""
-    return "'" + valor if isinstance(valor, str) and valor.startswith(("=", "+", "-", "@")) else valor
+    """RN-ENT-05: protege células textuais sem alterar os números do CSV."""
+    if isinstance(valor, str) and valor.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + valor
+    return valor

@@ -8,15 +8,14 @@ As autuações (`cfem_autuada`) entram pela mesma rota, mas são eventos, sem m�
 processo de cobrança, e o que falta são anos e municípios sem autuação, nunca zero (RN-MOD-10).
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Context, Decimal
+from decimal import ROUND_HALF_UP, Context, Decimal, localcontext
 from typing import Literal
 
 from observatorio.api.dtos.agregacao import Agregado, MesesAusentes, RespostaAgregacao
 from observatorio.api.dtos.publicacao import Observacao
-from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.dimensoes import (
     CFEM_DETALHADA,
     CFEM_RECEBIDA,
@@ -25,9 +24,10 @@ from observatorio.api.services.dimensoes import (
     Pacote,
     conferir_tamanho,
     status_indicador,
+    validar_manifesto_indicadores,
 )
 from observatorio.modelo.territorios import MUNICIPIOS
-from observatorio.modelo.totais_anuais import MESES_AUSENTES_NO_ARQUIVO
+from observatorio.modelo.totais_anuais import meses_tolerados
 
 Grupo = Literal["periodo", "ano", "mes", "municipio", "categoria", "substancia", "titular"]
 Base = Literal["recorte", "ri", "para", "brasil"]
@@ -142,7 +142,7 @@ class _Soma:
     partes: list[Observacao] = field(default_factory=list)
 
     def somar(self, observacao: Observacao) -> None:
-        self.valor += Decimal(str(observacao.valor))
+        self.valor = PRECISAO.add(self.valor, Decimal(str(observacao.valor)))
         self.provisoria |= observacao.estado_validacao != "validado"
         self.partes.append(observacao)
 
@@ -256,6 +256,10 @@ def _meses_do_ano(meses: Iterable[int]) -> str:
     return ", ".join(map(str, ordenados))
 
 
+def _anos_e_meses(anos: dict[int, set[int]]) -> str:
+    return "; ".join(f"{ano}, meses {_meses_do_ano(meses)}" for ano, meses in sorted(anos.items()))
+
+
 class _Cobertura:
     """RN-CFE-06, RN-CFE-07: que meses a RI e cada município têm publicados, por ano e categoria.
 
@@ -311,19 +315,32 @@ class _Cobertura:
         anos = [a for a, _ in self._anos(periodo)]
         return (anos[0], anos[-1]) if anos else None
 
-    def ultimo_mes(self, periodo: Periodo) -> int | None:
-        anos = self._anos(periodo)
-        if not anos:
-            return None
-        pedidos = {periodo[1]} if periodo[1] is not None else set(self.meses)
-        return max(self.da_ri[anos[-1]] & pedidos, default=None)
+    def aviso_do_detalhe(
+        self, periodo: Periodo, municipio: str | None, partes: Iterable[Observacao]
+    ) -> str | None:
+        """RN-CFE-07 e RN-MOD-10: a falta de uma linha no detalhe não explica por que ela está ausente."""
+        _, mes, _ = periodo
+        pedidos = {mes} if mes is not None else set(self.meses)
+        municipios = (municipio,) if municipio else self.municipios
+        publicados: dict[int, set[int]] = {}
+        for ano, categoria in self._anos(periodo):
+            meses = {m for codigo in municipios for m in self.do_municipio.get((ano, categoria, codigo), ())}
+            publicados[ano] = meses & pedidos
+        for o in partes:
+            if o.mes is not None and o.ano in publicados:
+                publicados[o.ano].discard(o.mes)
+        if faltam := {ano: meses for ano, meses in publicados.items() if meses}:
+            return (
+                f"Sem linha no detalhe pedido em meses com arrecadação publicada: {_anos_e_meses(faltam)}. "
+                "A falta de linha não permite identificar a causa e não conta como zero."
+            )
+        return None
 
 
 def _aviso(ausentes: list[MesesAusentes], sem_publicacao: dict[int, set[int]]) -> str | None:
     partes = []
     if sem_publicacao:
-        meses = "; ".join(f"{ano}, meses {_meses_do_ano(m)}" for ano, m in sorted(sem_publicacao.items()))
-        partes.append(f"Soma parcial: sem publicação em {meses}.")
+        partes.append(f"Soma parcial: sem publicação em {_anos_e_meses(sem_publicacao)}.")
     if ausentes:
         quantos: dict[str, int] = defaultdict(int)
         for item in ausentes:
@@ -413,14 +430,15 @@ class _Medias:
             if media is None or not media.valor:
                 continue
             campos[f"media_{territorio}"] = Decimal(str(media.valor))
-            campos[f"vezes_media_{territorio}"] = (valor / campos[f"media_{territorio}"]).quantize(
-                Decimal("0.01"), ROUND_HALF_UP, PRECISAO
-            )
+            with localcontext(PRECISAO):
+                campos[f"vezes_media_{territorio}"] = (valor / campos[f"media_{territorio}"]).quantize(
+                    Decimal("0.01"), ROUND_HALF_UP
+                )
             provisoria |= media.estado_validacao != "validado"
         return campos, provisoria
 
 
-def _anos_nao_somaveis(indicador: str, por_mes: list[Observacao], pedidos: set[int]) -> set[int]:
+def _anos_nao_somaveis(indicador: str, edicao: list[Observacao], pedidos: set[int]) -> set[int]:
     """RN-CFE-08: anos da CFEM recebida sem soma de meses.
 
     São 2022 e 2023, em que o mês é o do lançamento, e o ano fechado em que um mês pedido falta no arquivo inteiro
@@ -428,13 +446,14 @@ def _anos_nao_somaveis(indicador: str, por_mes: list[Observacao], pedidos: set[i
     """
     if indicador != CFEM_RECEBIDA:
         return set()
-    meses: dict[tuple[int, str | None], set[int]] = defaultdict(set)
-    abertos = {o.ano for o in por_mes if o.estado_validacao != "validado"}
-    for o in por_mes:
-        meses[(o.ano, o.categoria)].add(o.mes or 0)
-    fora = {ano for ano, _ in meses} & MES_DO_LANCAMENTO
-    for (ano, _), presentes in meses.items():
-        toleradas = MESES_AUSENTES_NO_ARQUIVO.get((indicador, ano), frozenset())
+    meses: dict[int, set[int]] = defaultdict(set)
+    abertos = {o.ano for o in edicao if o.estado_validacao != "validado"}
+    for o in edicao:
+        if o.mes is not None:
+            meses[o.ano].add(o.mes)
+    fora = meses.keys() & MES_DO_LANCAMENTO
+    for ano, presentes in meses.items():
+        toleradas = meses_tolerados(edicao) if ano == 2025 else frozenset()
         if ano not in abertos and pedidos - presentes - toleradas:
             fora.add(ano)
     return fora
@@ -511,8 +530,8 @@ def _notas(
         )
     if recorte.indicador == CFEM_RECEBIDA:
         notas.append(
-            "CFEM recebida: `produtor` e `afetado` nunca se somam (RN-CFE-10). O total de 2025 não tem julho e não "
-            "serve para comparar anos (RN-CFE-08)."
+            "CFEM recebida: `produtor` e `afetado` nunca se somam (RN-CFE-10). Quando julho de 2025 estiver ausente "
+            "na edição, o total parcial tem aviso de cobertura (RN-CFE-08)."
         )
     if anos_fora:
         notas.append(
@@ -552,12 +571,16 @@ def _notas(
 
 def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
     """RN-TER-02, RN-CFE-05: soma o recorte por grupo e calcula a participação de cada um na base."""
+    with localcontext(PRECISAO):
+        return _agregar(recorte, pacote)
+
+
+def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
     if erro := recorte.conferir():
         raise ValueError(erro)
     usado = DETALHES[recorte.indicador] if recorte.detalhado else recorte.indicador
     eventos = recorte.indicador == AUTUADA
-    if usado not in pacote.definicoes:
-        raise PublicacaoInvalida(f"Manifesto de indicadores sem: {usado}")
+    validar_manifesto_indicadores(dict.fromkeys((recorte.indicador, usado)), pacote)
     agrupar = set(recorte.agrupar)
 
     def no_periodo(o: Observacao) -> bool:
@@ -573,7 +596,8 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
     ]
     anos_fora: set[int] = set()
     if not {"ano", "mes"} <= agrupar:
-        anos_fora = _anos_nao_somaveis(usado, por_mes, set(recorte.meses))
+        anos_fora = _anos_nao_somaveis(usado, pacote.por_indicador.get(usado, []), set(recorte.meses))
+        anos_fora &= {o.ano for o in por_mes}
         por_mes = [o for o in por_mes if o.ano not in anos_fora]
     sem_municipio = [
         o
@@ -584,6 +608,11 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
     do_recorte = [o for o in sem_municipio if not recorte.municipios or o.municipio_id in recorte.municipios]
 
     somas = _somar(do_recorte, agrupar)
+    quantidade = Counter(chave[0] for chave in somas)
+    conferir_tamanho(
+        sum(min(n, recorte.limite) if recorte.limite is not None else n for n in quantidade.values()),
+        "use `limite`, um período menor ou menos campos em `agrupar`",
+    )
     posicoes = _posicoes(recorte, somas, sem_municipio)
     bases = _bases(recorte, todas, do_recorte, sem_municipio)
     sem_base = _sem_anos_diferentes(recorte, bases, sem_municipio)
@@ -599,9 +628,50 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         ausentes = cobertura.ausentes(periodo, municipio)
         sem_publicacao = cobertura.sem_publicacao(periodo)
         primeira = soma.partes[0]
-        ultimo_mes = cobertura.ultimo_mes(periodo)
+        meses_dos_anos: dict[int, set[int]] = defaultdict(set)
+        for o in soma.partes:
+            if o.mes is not None:
+                meses_dos_anos[o.ano].add(o.mes)
+        ultimo_ano = max(o.ano for o in soma.partes)
+        meses_somados = meses_dos_anos.get(ultimo_ano, set())
+        ultimo_mes = max(meses_somados, default=None)
+        anos = cobertura.anos(periodo)
+        comparavel = (
+            ultimo_mes is not None
+            and anos is not None
+            and anos[1] == ultimo_ano
+            and meses_somados == set(range(1, ultimo_mes + 1))
+            and all(meses_dos_anos.get(a) == set(range(1, 13)) for a in range(anos[0], ultimo_ano))
+        )
         comparacao, media_provisoria = medias.comparar(
-            soma.valor, cobertura.anos(periodo), ultimo_mes, primeira.substancia
+            soma.valor, anos, ultimo_mes if comparavel else None, primeira.substancia
+        )
+        if (
+            base is not None
+            and recorte.base in TERRITORIO_DA_BASE
+            and {o.ano for o in base.partes} != {o.ano for o in soma.partes}
+        ):
+            base = None
+        base_aberta = bool(base and base.provisoria and not soma.provisoria)
+        aviso_provisorio = "A soma inclui observações provisórias." if soma.provisoria else None
+        aviso_base = "A base inclui observações provisórias." if base_aberta else None
+        aviso_detalhe = (
+            cobertura.aviso_do_detalhe(periodo, municipio, soma.partes)
+            if recorte.detalhado and not eventos
+            else None
+        )
+        avisos = dict.fromkeys(
+            a
+            for a in (
+                autuacoes.aviso(soma, periodo[0], municipio)
+                if autuacoes
+                else _aviso(ausentes, sem_publicacao),
+                aviso_provisorio,
+                aviso_base,
+                aviso_detalhe,
+                *(o.aviso for o in soma.partes if not autuacoes),
+            )
+            if a
         )
         por_periodo[periodo].append(
             Agregado(
@@ -617,7 +687,13 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
                 titular_nome=primeira.titular_nome if titular else None,
                 valor=soma.valor,
                 unidade=primeira.unidade,
-                natureza_valor="zero real" if soma.valor == 0 else "informado",
+                natureza_valor=(
+                    "informado"
+                    if soma.valor != 0
+                    else "zero real"
+                    if all(o.natureza_valor == "zero real" for o in soma.partes)
+                    else "zero calculado"
+                ),
                 valor_base=base.valor if base else None,
                 resto_da_base=base.valor - soma.valor if base else None,
                 participacao=(soma.valor / base.valor * 100).quantize(
@@ -628,12 +704,11 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
                 estado_validacao="provisório"
                 if soma.provisoria or media_provisoria or (base is not None and base.provisoria)
                 else "validado",
-                parcial=soma.provisoria if autuacoes else bool(sem_publicacao),
+                parcial=bool(sem_publicacao or soma.provisoria or base_aberta),
                 ultimo_mes=ultimo_mes,
+                municipios_com_valor=len({o.municipio_id for o in soma.partes if o.municipio_id}),
                 municipios_com_meses_ausentes=len({a.municipio_id for a in ausentes}),
-                aviso=autuacoes.aviso(soma, periodo[0], municipio)
-                if autuacoes
-                else _aviso(ausentes, sem_publicacao),
+                aviso=" ".join(avisos) or None,
                 fonte="; ".join(sorted({o.fonte for o in soma.partes})),
                 edicao_fonte="; ".join(sorted({o.edicao_fonte for o in soma.partes if o.edicao_fonte}))
                 or None,
@@ -658,6 +733,8 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
             o.valor is None and o.municipio_id in (recorte.municipios or MUNICIPIOS) for o in todas
         )
         notas += _notas_das_autuacoes(autuacoes, sem_valor, not dados)
+    elif recorte.detalhado and (aviso := cobertura.aviso_do_detalhe((None, None, None), None, do_recorte)):
+        notas.append(aviso)
     categorias = sorted({c for _, c in cobertura.da_ri}, key=lambda c: c or "")
     return RespostaAgregacao(
         filtros={
