@@ -99,7 +99,13 @@ Canaã dos Carajás e Parauapebas são os municípios de foco do observatório.
 - **Grupo dos valores por habitante (DECISÃO-MANTENEDOR de 28/12/2026):** na comparação do PIB per capita, do investimento pago e da despesa por função por habitante (RN-IND-10), o grupo é formado pelos 10 municípios que mais recebem CFEM pelo padrão acima, depois de retirar Parauapebas (1505536) e Canaã dos Carajás (1502152). A lista é fixa, a do último ano com os 12 meses, e vale para toda a série; não há um ranking por ano. Marabá, que é da RI Carajás, entra no grupo se estiver entre os 10.
   - **Lista em 28/12/2026 (ano de 2024):** Conceição do Mato Dentro, Congonhas, Itabirito, Itabira, Nova Lima, Mariana, São Gonçalo do Rio Abaixo, Ouro Preto e Belo Vale, em Minas Gerais, e Marabá, no Pará (reproduzido em 28/12/2026 no arquivo de distribuição de 27/12/2026).
   - **Não é** o grupo `mineradores_pa` nem o `mineradores_br` da CFEM declarada (RN-CFE-24), que são outros municípios e médias simples.
-- **Fonte:** DECISÕES §Bloco 3; BLOCOS §Bloco 3; DECISÃO-MANTENEDOR de 10/11/2026 (padrão de N e do período) e de 28/12/2026 (grupo dos valores por habitante).
+- **Mineradores do Pará (DECISÃO-MANTENEDOR de 28/12/2026):** é minerador do Pará cada um dos 10 municípios do estado que mais geraram CFEM na soma dos anos de 2015 a 2024, pela arrecadação da ANM (município de origem da produção, RN-CFE-02), e não pela CFEM recebida. A lista é fixa e vale para toda a série, inclusive antes de 2015.
+  - **Lista:** Parauapebas (1505536), Canaã dos Carajás (1502152), Marabá (1504208), Paragominas (1505502), Curionópolis (1502772), Oriximiná (1505304), Itaituba (1503606), Juruti (1503903), Terra Santa (1507979) e Ipixuna do Pará (1503457).
+  - **Na média do Pará,** Parauapebas e Canaã dos Carajás ficam fora, porque a linha serve para compará-los com os demais (como na RN-TER-13): são 8 municípios.
+  - **Na RI Carajás,** os mineradores são os que estão na lista, os 4 com Parauapebas e Canaã dos Carajás incluídos; os não mineradores são os outros 8 da RI (RN-MOD-18).
+  - **Motivo:** não há definição oficial de "município minerador". A lei fala em município onde ocorre a produção, sem valor mínimo, e contar todo município com arrecadação daria 73 em 2024, vários só com areia, argila ou água mineral. Ver as [Notas de evidência](#notas-de-evidência).
+  - **Não é** o grupo `mineradores_pa` da CFEM declarada (RN-CFE-24), que continua só na comparação do gasto da CFEM.
+- **Fonte:** DECISÕES §Bloco 3; BLOCOS §Bloco 3; DECISÃO-MANTENEDOR de 10/11/2026 (padrão de N e do período) e de 28/12/2026 (grupo dos valores por habitante; mineradores do Pará).
 - **Relacionadas:** RN-CFE-10, RN-IND-10, RN-MOD-18, RN-TER-13
 
 ### RN-TER-10: Nota sobre a criação de Canaã dos Carajás em 1994
@@ -134,3 +140,12 @@ Canaã dos Carajás e Parauapebas são os municípios de foco do observatório.
 - **Exceções:** Não muda RN-TER-01 nem RN-TER-02: os indicadores regionais continuam somando os 12 municípios. A comparação do gasto da CFEM (RN-CFE-24, decisão de 28/11/2026) publica a média dos "demais municípios da RI", sem Parauapebas e Canaã, com esse rótulo e com o nível territorial `grupo` (RN-MOD-03): não é um indicador da RI. Quando o Product Backlog fala em "os dois municípios" (PB-06, PB-22), refere-se a este destaque, não a um recorte da carga (DECISÃO-MANTENEDOR de 17/11/2026, conflito B2 de [pendencias.md](pendencias.md)).
 - **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026 e de 17/11/2026 (leitura do backlog); `obcefem_api`, README e `app/dominio.py`.
 - **Relacionadas:** RN-TER-01, RN-TER-02, RN-CFE-27
+
+## Notas de evidência
+
+Evidência datada que sustenta ou qualifica as regras acima. Nenhuma nota muda o status da regra. Ordem: a das regras.
+
+#### RN-TER-09: Municípios de comparação são configuráveis
+
+- **Evidência de 28/12/2026 (arrecadação da ANM, soma de 2015 a 2024 dos municípios do Pará; reproduzido em 28/12/2026):** 90 municípios tiveram arrecadação no período, e os 10 da lista somam 99,06% do valor. O 10º, Ipixuna do Pará, tem 0,52% (R$ 112,2 milhões) e o 11º, Água Azul do Norte, 0,16% (R$ 35,2 milhões). Os mesmos 10 saem somando 2014 a 2023 ou 2016 a 2025. Dos 10, os da RI Carajás são os 4 que a página do `obcefem` cita.
+- **Como outros tratam (consulta de 28/12/2026):** a Lei 8.001/1990, art. 2º, § 2º, distribui a parcela de 60% aos municípios "onde ocorrer a produção". Enríquez e Ferraz (*Mineração: dinâmicas socioeconômicas no Pará*, 2023) contam como minerador todo município com recolhimento de CFEM, 63 em 2020, e analisam os 10 maiores, com 99,3% da arrecadação daquele ano. A FAPESPA (Boletim da Mineração Paraense 2025) lista os 10 principais de 2024, com Água Azul do Norte no lugar de Ipixuna do Pará.
