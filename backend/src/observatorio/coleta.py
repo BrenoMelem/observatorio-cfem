@@ -36,6 +36,10 @@ Baixa o PIB, a população, a despesa por função e o investimento dos dez muni
 Parauapebas e Canaã dos Carajás, e publica só os valores por habitante do grupo (RN-TER-09, RN-MOD-18). A lista é a de
 `data/maiores-mineradores.json`, conferida com a distribuição da ANM.
 
+Uso: python -m observatorio.coleta financas-brasil --cache-brasil pasta-do-ciclo [--somente-se-mudou]
+Calcula as linhas do Brasil no investimento, na despesa por função e na composição da receita (RN-ENT-12, RN-MOD-18),
+com um ciclo completo da coleta do Brasil e a população de todos os municípios. Não consulta o SICONFI.
+
 Uso: python -m observatorio.coleta cfem-autuacoes --arquivo autuacao.csv.gz [--origem URL] [--somente-se-mudou]
 Lê as autuações da CFEM (RN-CFE-13), sem referência externa, e publica os eventos, a série anual e as médias.
 
@@ -63,6 +67,7 @@ from observatorio import config
 from observatorio.fontes import (
     anm_autuacao,
     cfem_recebida,
+    financas_brasil,
     maiores_mineradores,
     pib_ibge,
     pink_sheet,
@@ -74,16 +79,20 @@ from observatorio.fontes import (
 )
 from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo, sha256_csv
 from observatorio.fontes.referencia_anm import extrair_estado, ler_captura, ranking_municipal
+from observatorio.modelo.financas_brasil import INDICADORES as INDICADORES_FINANCAS_BRASIL
+from observatorio.modelo.lote import Resultado
 from observatorio.modelo.maiores_mineradores import INDICADORES as INDICADORES_MINERADORES
 from observatorio.modelo.maiores_mineradores import GrupoMineradores
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.modelo.referencia_populacao import ReferenciaPopulacao, ReferenciaPopulacaoGrupo
+from observatorio.publicacao import financas_brasil as contas_brasil
 from observatorio.publicacao import maiores_mineradores as contas_mineradores
 from observatorio.publicacao.montagem import montar
 from observatorio.publicacao.pacote import publicar
 from observatorio.validacao import cfem_autuacoes, cfem_detalhe, cfem_estimada, cfem_medias, cfem_posicao
 from observatorio.validacao import cfem_recebida as validacao_recebida
+from observatorio.validacao import financas_brasil as validacao_brasil
 from observatorio.validacao import maiores_mineradores as validacao_mineradores
 from observatorio.validacao import pib_ibge as validacao_pib
 from observatorio.validacao import pink_sheet as validacao_pink_sheet
@@ -865,6 +874,93 @@ def executar_maiores_mineradores(
     }
 
 
+def executar_financas_brasil(
+    ciclo: Path,
+    somente_se_mudou: bool = False,
+    buscar: pib_ibge.Buscar = pib_ibge.buscar_http,
+    referencia: Path | None = None,
+) -> dict[str, object]:
+    """RN-ENT-12, RN-MOD-18, RN-VPU-06: as linhas do Brasil nas finanças, a partir de um ciclo completo.
+
+    Com `somente_se_mudou`, termina em `sem_mudanca` se o ciclo, a população e a referência são os publicados.
+    """
+    configuracao = config.carregar()
+    qualidade = configuracao.dados_dir / "qualidade"
+    qualidade.mkdir(parents=True, exist_ok=True)
+    execucao = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex[:8]
+    relatorio: dict[str, object] = {"execucao": execucao, "situacao": "reprovado"}
+    pasta_bruta = configuracao.dados_dir / "bruto" / "financas-brasil" / execucao
+    try:
+        progresso = financas_brasil.abrir_ciclo(ciclo)
+        corpo = (referencia or REFERENCIA_POPULACAO).read_bytes()
+        oficiais = ReferenciaPopulacao.model_validate_json(corpo)
+        populacao = financas_brasil.coletar_populacao(pasta_bruta, siconfi_brasil.PRIMEIRO_ANO, buscar)
+        edicao: dict[str, object] = {
+            "versao_tratamento": contas_brasil.VERSAO_TRATAMENTO,
+            "ciclo": progresso.ciclo,
+            "ciclo_iniciado_em": progresso.iniciado_em,
+            "ciclo_atualizado_em": progresso.atualizado_em,
+            "populacao": dict(populacao.arquivos),
+            "referencia": hashlib.sha256(corpo).hexdigest(),
+        }
+        anterior = _relatorio_publicado(configuracao.publicado_dir, "qualidade-financas-brasil.json")
+        if somente_se_mudou and anterior is not None and anterior.get("edicao") == edicao:
+            relatorio.update(
+                situacao="sem_mudanca",
+                motivo="Ciclo, população e referência iguais aos publicados (RN-TMP-02)",
+            )
+        else:
+            conferidos, fora = validacao_brasil.conferir_populacao(populacao, oficiais)
+            somas = contas_brasil.Somas(
+                replace(populacao, municipios={a: populacao.municipios[a] for a in conferidos})
+            )
+            for codigo, anos in financas_brasil.ler_municipios(ciclo, progresso):
+                somas.acrescentar(codigo, {a: f for a, f in anos.items() if a in conferidos})
+            somas.fechar()
+            observacoes = tuple(
+                contas_brasil.calcular(
+                    somas, f"SICONFI, ciclo {progresso.ciclo} da coleta do Brasil", progresso.atualizado_em
+                )
+            )
+            erros = [f"{i}: nenhum ano publicável" for i in INDICADORES_FINANCAS_BRASIL]
+            erros = [e for e in erros if not any(e.startswith(f"{o.indicador}:") for o in observacoes)]
+            relatorio.update(
+                situacao="reprovado" if erros else "aprovado",
+                indicadores=list(INDICADORES_FINANCAS_BRASIL),
+                edicao=edicao,
+                ciclo=progresso.resumo(ciclo),
+                conferencia={"populacao": {"anos_conferidos": conferidos, "anos_fora": fora}},
+                cobertura=contas_brasil.cobertura(somas, observacoes),
+                falhas_da_triagem=progresso.falhas_triagem,
+                extremos=contas_brasil.extremos(somas),
+                publicadas=_contagem(observacoes),
+                bruto=str(pasta_bruta),
+                erros=erros,
+            )
+            if not erros:
+                relatorio["versao_pacote"] = publicar(
+                    Resultado(True, observacoes, (), dict(relatorio)),
+                    configuracao.publicado_dir,
+                    configuracao.manifesto,
+                    qualidade="qualidade-financas-brasil.json",
+                    indicadores_da_fonte=frozenset(INDICADORES_FINANCAS_BRASIL),
+                )
+    except (OSError, ValueError) as erro:
+        relatorio.update(
+            situacao="reprovado",
+            erros=[str(erro)],
+            pendencia="Cálculo falhou; publicação anterior preservada (RN-VPU-03)",
+        )
+    finally:
+        caminho_relatorio = qualidade / f"financas-brasil-{execucao}.json"
+        caminho_relatorio.write_text(json.dumps(relatorio, ensure_ascii=False, indent=2), encoding="utf-8")
+    campos = ("situacao", "publicadas", "conferencia", "cobertura", "erros", "versao_pacote")
+    return {c: relatorio.get(c) for c in campos} | {
+        "relatorio": str(caminho_relatorio),
+        "bruto": str(pasta_bruta),
+    }
+
+
 def _contagem(observacoes: tuple[Observacao, ...]) -> dict[str, dict[str, int]]:
     """RN-VPU-06: por indicador, quantos pontos têm valor e quantos saem ausentes."""
     saida: dict[str, dict[str, int]] = {}
@@ -949,6 +1045,7 @@ def main() -> int:
             "pib",
             "populacao",
             "maiores-mineradores",
+            "financas-brasil",
             "montar",
         ],
     )
@@ -981,7 +1078,7 @@ def main() -> int:
         "--cache-brasil",
         type=Path,
         help="SICONFI: pasta de um ciclo completo da coleta do Brasil, para as médias _br (RN-CFE-24); "
-        "siconfi-brasil: a pasta do ciclo a avançar",
+        "siconfi-brasil: a pasta do ciclo a avançar; financas-brasil: a de um ciclo completo",
     )
     parser.add_argument(
         "--prazo", type=float, default=4 * 3600, help="siconfi-brasil: segundos de coleta nesta execução"
@@ -1013,8 +1110,8 @@ def main() -> int:
         parser.error("--distribuicao-anm vale só para o SICONFI e os maiores mineradores")
     if args.autuacao is not None and args.fonte != "cfem":
         parser.error("--autuacao vale só para a CFEM arrecadada")
-    if args.cache_brasil is not None and args.fonte not in ("siconfi", "siconfi-brasil"):
-        parser.error("--cache-brasil vale só para o SICONFI")
+    if args.cache_brasil is not None and args.fonte not in ("siconfi", "siconfi-brasil", "financas-brasil"):
+        parser.error("--cache-brasil vale só para o SICONFI e as finanças do Brasil")
     if args.fonte == "siconfi-brasil":
         if args.cache_brasil is None:
             parser.error("siconfi-brasil exige --cache-brasil (a pasta do ciclo)")
@@ -1029,6 +1126,14 @@ def main() -> int:
         ):
             parser.error("a população só aceita --referencias e --somente-se-mudou")
         resumo = executar_populacao(args.referencias or REFERENCIA_POPULACAO, args.somente_se_mudou)
+        print(json.dumps(resumo, ensure_ascii=False))
+        return 0 if resumo["situacao"] in {"aprovado", "sem_mudanca"} else 1
+    if args.fonte == "financas-brasil":
+        if args.cache_brasil is None:
+            parser.error("financas-brasil exige --cache-brasil (a pasta de um ciclo completo)")
+        resumo = executar_financas_brasil(
+            args.cache_brasil, args.somente_se_mudou, referencia=args.referencias
+        )
         print(json.dumps(resumo, ensure_ascii=False))
         return 0 if resumo["situacao"] in {"aprovado", "sem_mudanca"} else 1
     if args.fonte == "maiores-mineradores":

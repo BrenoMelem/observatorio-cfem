@@ -135,6 +135,10 @@
   "linhas": 7547,
   "mensal": false
  },
+ "despesa_funcao_empenhada_por_habitante_brasil": {
+  "linhas": 377,
+  "mensal": false
+ },
  "despesa_funcao_empenhada_por_habitante_grupos_ri": {
   "linhas": 2568,
   "mensal": false
@@ -159,6 +163,10 @@
   "linhas": 7523,
   "mensal": false
  },
+ "despesa_funcao_liquidada_por_habitante_brasil": {
+  "linhas": 377,
+  "mensal": false
+ },
  "despesa_funcao_liquidada_por_habitante_grupos_ri": {
   "linhas": 2562,
   "mensal": false
@@ -181,6 +189,10 @@
  },
  "despesa_funcao_paga_por_habitante": {
   "linhas": 7504,
+  "mensal": false
+ },
+ "despesa_funcao_paga_por_habitante_brasil": {
+  "linhas": 377,
   "mensal": false
  },
  "despesa_funcao_paga_por_habitante_grupos_ri": {
@@ -257,6 +269,10 @@
  },
  "investimento_pago_por_habitante": {
   "linhas": 144,
+  "mensal": false
+ },
+ "investimento_pago_por_habitante_brasil": {
+  "linhas": 13,
   "mensal": false
  },
  "investimento_pago_por_habitante_maiores_mineradores": {
@@ -349,6 +365,10 @@
  },
  "percentual_na_receita_corrente": {
   "linhas": 1218,
+  "mensal": false
+ },
+ "percentual_na_receita_corrente_brasil": {
+  "linhas": 105,
   "mensal": false
  },
  "percentual_setor_no_vab": {
