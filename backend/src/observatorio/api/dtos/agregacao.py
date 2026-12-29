@@ -12,7 +12,7 @@ class Agregado(BaseModel):
     """Uma soma de observações publicadas. Os campos do grupo que não foi pedido em `agrupar` vêm nulos."""
 
     indicador: str = Field(
-        description="Indicador somado; com substância ou titular, `cfem_arrecadada_detalhada`."
+        description="Indicador somado; com substância ou titular, `cfem_arrecadada_detalhada` ou `cfem_autuacao`."
     )
     ano: int | None = Field(description="Ano, se agrupado por `ano`.")
     mes: int | None = Field(description="Mês, se agrupado por `mes`.")
@@ -46,21 +46,26 @@ class Agregado(BaseModel):
     parcial: bool = Field(
         description=(
             "Verdadeiro se a soma ou a base inclui observações provisórias (RN-CFE-06) ou se algum mês pedido "
-            "não tem publicação em nenhum município da RI (RN-CFE-08)."
+            "não tem publicação em nenhum município da RI (RN-CFE-08). As autuações do ano da coleta são provisórias."
         )
     )
     ultimo_mes: int | None = Field(
-        description="Último mês efetivamente incluído no valor, no ano mais recente da soma."
+        description="Último mês efetivamente incluído no valor, no ano mais recente da soma. Nulo nas autuações."
     )
     municipios_com_valor: int = Field(
         description="Municípios distintos que compõem o valor, incluindo zeros informados."
     )
     municipios_com_meses_ausentes: int = Field(
-        description="Municípios do recorte sem linha em algum mês publicado para a RI; ver `meses_ausentes`."
+        description="Municípios do recorte sem linha em algum mês publicado para a RI; ver `meses_ausentes`. "
+        "Sempre 0 nas autuações, que não têm mês."
     )
     aviso: str | None = Field(
-        description="Ressalvas de cobertura, inclusive meses com arrecadação geral e sem linha no detalhe pedido."
+        description=(
+            "Ressalvas de cobertura, inclusive meses com arrecadação geral e sem linha no detalhe pedido. "
+            "Nas autuações, informa que os valores são de cobrança (RN-CFE-17) e cobre anos e municípios sem autuação."
+        )
     )
+
     fonte: str
     edicao_fonte: str | None
     atualizado_em: str | None
@@ -85,6 +90,23 @@ class Agregado(BaseModel):
     )
     vezes_media_brasil: Decimal | None = Field(
         default=None, description="`valor` ÷ `media_brasil`, com 2 casas: quantas vezes a média do Brasil."
+    )
+    posicao: int | None = Field(
+        default=None,
+        description=(
+            "Posição pelo `valor`, do maior para o menor, no mesmo período e categoria; não muda com `limite`. "
+            "Valores iguais têm a mesma posição (1, 1, 3) e saem em ordem de código. Com `base=ri` e agrupado por "
+            "`municipio`, é a posição na RI, mesmo com filtro de município; senão, entre as linhas da consulta. Só "
+            "existe ao agrupar por `municipio`, `substancia` ou `titular`."
+        ),
+        examples=[1],
+    )
+    conferencia: str | None = Field(
+        default=None,
+        description=(
+            "A pior marca de conferência entre as observações somadas (RN-VPU-07); nula se não trazem marca. Nas "
+            "autuações, `sem referência`."
+        ),
     )
 
 

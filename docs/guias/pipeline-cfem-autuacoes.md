@@ -49,8 +49,8 @@ uv run --project backend python -m observatorio.coleta cfem-autuacoes \
 Com `--somente-se-mudou`, termina em `sem_mudanca` se o arquivo é o do pacote publicado.
 
 - **Consulta:** `/api/v1/dimensoes/economica?indicador=cfem_autuacao` (e `.csv`).
-- **Ranking de titulares e de substâncias:** a rota de agregação não cobre as autuações; as linhas de `cfem_autuacao`
-  trazem os campos.
+- **Total, participação e ranking por município, substância e titular:** `/api/v1/agregacoes/cfem_autuada`
+  ([agregacoes-cfem.md](agregacoes-cfem.md#autuações)).
 
 ## No GitHub Actions
 

@@ -278,6 +278,193 @@ def test_cfem_recebida_segue_as_excecoes(manifesto: Path) -> None:
     }
 
 
+COBRANCA = "Valor do auto de cobrança, não é pagamento."
+
+
+def _autuacoes(somas: Iterable[tuple[str, int, str]]) -> list[Observacao]:
+    """A série por município, uma autuação por soma (titular alternado) e a linha da RI, que não pode ser somada."""
+    itens: list[Observacao] = []
+    por_ano: dict[int, Decimal] = {}
+    for i, (municipio, ano, valor) in enumerate(somas):
+        comuns: dict[str, object] = {
+            "conferencia": "sem referência",
+            "aviso": COBRANCA,
+            "estado_validacao": "provisório" if ano == 2026 else "validado",
+        }
+        titular = VALE if i % 2 == 0 else OUTRO
+        evento = {
+            "processo_cobranca": f"48000.{i + 1:06}/{ano}-00",
+            "titular_id": titular,
+            "titular_nome": f"=EMPRESA {titular}",
+            "substancia": "FERRO",
+        }
+        itens.append(_obs("cfem_autuada", municipio, ano, None, valor, **comuns))
+        itens.append(_obs("cfem_autuacao", municipio, ano, None, valor, **comuns, **evento))
+        por_ano[ano] = por_ano.get(ano, Decimal(0)) + Decimal(valor)
+    for ano, total in por_ano.items():
+        itens.append(
+            _obs(
+                "cfem_autuada",
+                None,
+                ano,
+                None,
+                str(total),
+                nivel_territorial="RI",
+                conferencia="sem referência",
+            )
+        )
+    return itens
+
+
+AUTUADAS = (
+    (PARAUAPEBAS, 2016, "60.00"),
+    (CANAA, 2016, "30.00"),
+    (PICARRA, 2016, "30.00"),
+    (CANAA, 2019, "80.00"),
+    (PARAUAPEBAS, 2026, "0.00"),
+)
+
+
+def test_ranking_das_autuacoes(manifesto: Path) -> None:
+    """RN-ENT-01, RN-CFE-13: posição, participação sobre a RI e total; a linha da RI não entra em dobro."""
+    pacote = _pacote(manifesto, _autuacoes(AUTUADAS))
+    recorte = Recorte("cfem_autuada", ("municipio",), ano_fim=2019)
+    dados = agregar(recorte, pacote).dados
+    assert [(a.posicao, a.municipio_id, a.valor, a.participacao, a.resto_da_base) for a in dados] == [
+        (1, CANAA, Decimal(110), Decimal("55.0000"), Decimal(90)),
+        (2, PARAUAPEBAS, Decimal(60), Decimal("30.0000"), Decimal(140)),
+        (3, PICARRA, Decimal(30), Decimal("15.0000"), Decimal(170)),
+    ]
+    assert {a.valor_base for a in dados} == {Decimal(200)}
+    assert {(a.conferencia, a.estado_validacao, a.parcial, a.ultimo_mes) for a in dados} == {
+        ("sem referência", "validado", False, None)
+    }
+    totais = agregar(Recorte("cfem_autuada"), pacote).dados
+    assert [(a.ano, a.valor, a.posicao) for a in totais] == [
+        (2016, Decimal(120), None),
+        (2019, Decimal(80), None),
+        (2026, Decimal(0), None),
+    ]
+
+
+def test_empate_tem_a_mesma_posicao(manifesto: Path) -> None:
+    """RN-ENT-01: empate divide a posição, sai em ordem de código e não depende da ordem das linhas nem do limite."""
+    somas = (*AUTUADAS, (SAO_DOMINGOS, 2016, "10.00"))
+    recorte = Recorte("cfem_autuada", ("ano", "municipio"), ano_fim=2016)
+    esperado = [(1, PARAUAPEBAS), (2, CANAA), (2, PICARRA), (4, SAO_DOMINGOS)]
+    for linhas in (_autuacoes(somas), _autuacoes(somas)[::-1]):
+        dados = agregar(recorte, _pacote(manifesto, linhas)).dados
+        assert [(a.posicao, a.municipio_id) for a in dados] == esperado
+    maiores = agregar(
+        Recorte("cfem_autuada", ("ano", "municipio"), ano_fim=2016, limite=2), _pacote(manifesto, linhas)
+    ).dados
+    assert [(a.posicao, a.municipio_id) for a in maiores] == esperado[:2]
+
+
+def test_posicao_na_ri_com_filtro_de_municipio(manifesto: Path) -> None:
+    """RN-ENT-01: com `base=ri`, a posição e a participação são na RI; com `recorte`, entre os pedidos."""
+    pacote = _pacote(manifesto, _autuacoes(AUTUADAS) + _arrecadada())
+    pedido = {"agrupar": ("municipio",), "municipios": (PARAUAPEBAS,), "ano_fim": 2019}
+    (na_ri,) = agregar(Recorte("cfem_autuada", base="ri", **pedido), pacote).dados  # type: ignore[arg-type]
+    assert (na_ri.posicao, na_ri.participacao) == (2, Decimal(30))
+    (so_ele,) = agregar(Recorte("cfem_autuada", **pedido), pacote).dados  # type: ignore[arg-type]
+    assert (so_ele.posicao, so_ele.participacao) == (1, Decimal(100))
+    arrecadada = agregar(
+        Recorte("cfem_arrecadada", ("ano", "municipio"), base="ri", municipios=(PICARRA,)), pacote
+    ).dados
+    assert [(a.ano, a.posicao, a.conferencia) for a in arrecadada] == [(2024, 2, None)]
+
+
+def test_ano_e_municipio_sem_autuacao_ficam_ausentes(manifesto: Path) -> None:
+    """RN-MOD-10, RN-CFE-17: sem linha e sem zero, com aviso que fala de autuação, e não de meses."""
+    pacote = _pacote(manifesto, _autuacoes(AUTUADAS))
+    resposta = agregar(Recorte("cfem_autuada", ("municipio",), ano_fim=2030), pacote)
+    canaa = next(a for a in resposta.dados if a.municipio_id == CANAA)
+    assert canaa.aviso == (
+        f"{COBRANCA} Anos sem autuação no arquivo da ANM, que não contam como zero: 2017 a 2018, 2020 a 2026."
+        " A base inclui observações provisórias."
+    )
+    assert canaa.parcial
+    assert SAO_DOMINGOS not in {a.municipio_id for a in resposta.dados}
+    assert resposta.meses_ausentes == []
+    assert any("em nenhum dos anos" in n and "São Domingos do Araguaia" in n for n in resposta.notas)
+    assert any("em: 2017 a 2018, 2020 a 2025." in n for n in resposta.notas)
+    total = agregar(Recorte("cfem_autuada", ano_inicio=2019, ano_fim=2019), pacote).dados[0]
+    assert total.aviso is not None and "Municípios sem autuação" in total.aviso
+    assert "São Domingos do Araguaia" in total.aviso and "Canaã" not in total.aviso
+    assert all("Mês" not in n and "meses" not in n for n in resposta.notas)
+
+    vazia = agregar(Recorte("cfem_autuada", ("municipio",), ano_inicio=2020, ano_fim=2025), pacote)
+    assert vazia.dados == [] and any("ausente e não zero" in n for n in vazia.notas)
+
+
+def test_pacote_sem_autuacoes_nao_diz_que_nao_houve(manifesto: Path) -> None:
+    """RN-MOD-10: sem a fonte no pacote, a nota não afirma que os municípios não têm autuação."""
+    resposta = agregar(Recorte("cfem_autuada", ano_inicio=2015), _pacote(manifesto, _arrecadada()))
+    assert resposta.dados == [] and "ainda não tem autuações" in resposta.notas[-1]
+    assert not any("sem autuação no arquivo da ANM em" in n for n in resposta.notas)
+
+
+def test_zero_e_valor_nulo_na_autuacao(manifesto: Path) -> None:
+    """RN-MOD-10, RN-MOD-11: o zero informado tem linha e não divide; o nulo fica fora, e a nota diz quantos."""
+    itens = _autuacoes(AUTUADAS)
+    itens.append(
+        _obs("cfem_autuada", CANAA, 2026, None, "1.00", estado_validacao="provisório").model_copy(
+            update={"valor": None, "natureza_valor": "ausente"}
+        )
+    )
+    resposta = agregar(
+        Recorte("cfem_autuada", ("ano", "municipio"), ano_inicio=2026), _pacote(manifesto, itens)
+    )
+    (zero,) = resposta.dados
+    assert (zero.valor, zero.participacao, zero.natureza_valor) == (Decimal(0), None, "zero real")
+    assert (zero.estado_validacao, zero.parcial) == ("provisório", True)
+    assert zero.aviso is not None and "Ainda pode receber autuações: 2026." in zero.aviso
+    assert any("Fora da soma" in n and "1 observações" in n for n in resposta.notas)
+
+
+def test_titulares_autuados(manifesto: Path) -> None:
+    """RN-CFE-13, RN-CFE-18: o ranking por titular sai dos eventos, com nome, posição e participação."""
+    pacote = _pacote(manifesto, _autuacoes(AUTUADAS))
+    resposta = agregar(Recorte("cfem_autuada", ("titular",), ano_fim=2019), pacote)
+    assert [(a.posicao, a.titular_id, a.valor, a.participacao) for a in resposta.dados] == [
+        (1, OUTRO, Decimal(110), Decimal(55)),
+        (2, VALE, Decimal(90), Decimal(45)),
+    ]
+    assert resposta.dados[0].titular_nome == f"=EMPRESA {OUTRO}"
+    assert resposta.dados[0].indicador == resposta.status.indicador == "cfem_autuacao"
+
+
+def test_autuacoes_json_e_csv_iguais(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
+) -> None:
+    """RN-CFE-11, RN-ENT-05: o CSV traz os mesmos números do JSON, a ressalva e as limitações."""
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path))
+    publicar(Resultado(True, tuple(_autuacoes(AUTUADAS)), (), {}), tmp_path, manifesto)
+    cliente = TestClient(app)
+    for grupo in ("municipio", "titular", "substancia"):
+        params = {"agrupar": ["ano", grupo]}
+        dados = cliente.get("/api/v1/agregacoes/cfem_autuada", params=params).json()["dados"]
+        texto = cliente.get("/api/v1/agregacoes/cfem_autuada.csv", params=params).text
+        linhas = list(csv.DictReader(io.StringIO(texto.lstrip("\ufeff")), delimiter=";"))
+        campos = (
+            "ano",
+            "municipio_id",
+            "titular_id",
+            "valor",
+            "valor_base",
+            "participacao",
+            "posicao",
+            "aviso",
+        )
+        assert len(dados) == len(linhas) > 0
+        for do_json, do_csv in zip(dados, linhas, strict=True):
+            assert {c: "" if do_json[c] is None else str(do_json[c]) for c in campos} == {
+                c: do_csv[c] for c in campos
+            }
+            assert "RN-CFE-17" in do_csv["limitacoes"] and do_csv["conferencia"] == "sem referência"
+
+
 @pytest.mark.parametrize(
     ("consulta", "motivo"),
     [
@@ -295,6 +482,11 @@ def test_cfem_recebida_segue_as_excecoes(manifesto: Path) -> None:
         ("cfem_arrecadada?comparar_media=todos&agrupar=substancia", "sem substância nem titular"),
         ("cfem_estimada?comparar_media=todos&categoria=estado", "`categoria=municipio`"),
         ("cfem_recebida?comparar_media=todos&categoria=produtor", "só existe na arrecadação"),
+        ("cfem_autuada?agrupar=mes", "sem mês (RN-CFE-13)"),
+        ("cfem_autuada?mes_fim=6", "sem mês (RN-CFE-13)"),
+        ("cfem_autuada?categoria=produtor", "não tem categoria"),
+        ("cfem_autuada?base=para", "estimativa pela lei"),
+        ("cfem_autuada?comparar_media=todos&agrupar=ano&agrupar=municipio", "só existe na arrecadação"),
     ],
 )
 def test_filtro_incompativel_responde_422(consulta: str, motivo: str) -> None:

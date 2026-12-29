@@ -122,7 +122,10 @@ Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. E
 | Série mensal | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=mes&agrupar=municipio&ano_inicio=2024&{foco}` | **Pronto.** Mês em lançamento não é publicado; destaque os `provisório` |
 | Município × ano (calor) e tabela | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&ano_inicio=2015&ano_fim=2025` | **Pronto.** A linha de total é a primeira consulta desta tabela |
 | Maiores titulares | `agregacoes/cfem_arrecadada?agrupar=titular&limite=10&ano_inicio=2025&ano_fim=2025&municipio_id=1505536` | **Pronto.** `titular_nome` pode faltar; mostre então o CNPJ |
-| Autuações por ano | `dimensoes/economica?indicador=cfem_autuada` | **Parcial:** município e RI por ano, sem ranking nem participação |
+| Autuações por ano, total da RI | `agregacoes/cfem_autuada?ano_inicio=2015&ano_fim=2026` | **Pronto.** Ano sem autuação não tem linha: deixe o vazio, sem zero |
+| Autuações: ranking dos municípios | `agregacoes/cfem_autuada?agrupar=municipio&ano_inicio=2015&ano_fim=2026` | **Pronto:** `posicao`, `participacao` e `valor_base` (o total). Município sem autuação não aparece na lista; `notas` diz quais |
+| Autuações: participação na região, por ano | `agregacoes/cfem_autuada?agrupar=ano&agrupar=municipio&base=ri&ano_inicio=2015&ano_fim=2026&{foco}` | **Pronto** |
+| Autuações: maiores titulares | `agregacoes/cfem_autuada?agrupar=titular&limite=10&ano_inicio=2015&ano_fim=2026&{foco}` | **Pronto.** Diga que é cobrança sujeita a recurso (RN-CFE-17) |
 | Autuações: médias | `dimensoes/economica?indicador=cfem_autuada_media&categoria=com_registro` | **Pronto** |
 | Autuações: cada auto, com substância e titular | `dimensoes/economica?indicador=cfem_autuacao` | **Pronto** como lista |
 
@@ -136,7 +139,8 @@ Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. E
 | Itens no ranking | `limite` |
 | Somar "minério de X" com "X" | já vem somado; não há como separar |
 | Titular pessoa física ou jurídica | não existe na API |
-| Filtros nas médias e nas autuações | não existem: as médias não separam substância, titular nem recorte que não comece em janeiro |
+| Filtros nas autuações | período em anos, `municipio_id`, `substancia` e `titular_id`. Autuação não tem mês: `mes_inicio`, `mes_fim` e `agrupar=mes` respondem 422 |
+| Filtros nas médias | não existem: as médias não separam substância, titular nem recorte que não comece em janeiro |
 
 Valor autuado é o do auto de cobrança, não é pagamento, e a ANM pode alterá-lo. Não some com a arrecadação.
 
@@ -272,6 +276,7 @@ Decisão do mantenedor de 26/12/2026 (RN-ENT-01): o front-end e o assistente nã
 | --- | --- |
 | Soma do período inteiro, da CFEM | `agregacoes/...?agrupar=periodo` |
 | Quantas vezes a média | `agregacoes/...&comparar_media=com_registro` |
+| Posição no ranking e participação, também das autuações | `posicao` e `participacao`, em `agregacoes/...?agrupar=municipio`. Com `base=ri`, a posição é na RI mesmo filtrando as duas cidades |
 | Pará menos a RI | `resto_da_base`, em `agregacoes/...?base=para` |
 | Índice do PIB, parte no PIB da RI, PIB per capita da RI | `pib_indice`, `participacao_municipio_no_pib_ri`, `pib_per_capita_ri` |
 | Média anual dos preços | `preco_minerio_ferro_spot_media_anual`, `preco_cobre_media_anual` |
@@ -298,7 +303,7 @@ Como ler:
 - Médias dos mineradores para o PIB per capita, e médias da RI e dos mineradores para o investimento e a despesa por habitante com a população do IBGE.
 - "Quantas vezes a média" para vários anos somados: existe por ano.
 - Médias da CFEM por substância, por titular ou para um recorte que não comece em janeiro.
-- Ranking e participação das autuações; filtro de titular pessoa física ou jurídica.
+- Filtro de titular pessoa física ou jurídica.
 - Posição do município no ranking nacional da CFEM.
 - CFEM declarada antes de 2019; transferências do SUS e do FUNDEB.
 

@@ -3,6 +3,9 @@
 Decisões D1, D2 e D9 de 23/12/2026 do plano das páginas da CFEM e, de 24/12/2026, as exceções de RN-CFE-05: o
 município com meses ausentes entra na soma com aviso, e o ano em aberto é somado como parcial. O resultado herda o
 pior estado de validação das partes.
+
+As autuações (`cfem_autuada`) entram pela mesma rota, mas são eventos, sem mês (RN-CFE-13): a soma é por ano do
+processo de cobrança, e o que falta são anos e municípios sem autuação, nunca zero (RN-MOD-10).
 """
 
 from collections import Counter, defaultdict
@@ -29,7 +32,10 @@ Grupo = Literal["periodo", "ano", "mes", "municipio", "categoria", "substancia",
 Base = Literal["recorte", "ri", "para", "brasil"]
 Media = Literal["com_registro", "todos", "com_registro_sem_foco", "todos_sem_foco"]
 
-AGREGAVEIS = ("cfem_arrecadada", CFEM_RECEBIDA, *sorted(ESTIMADAS))
+AUTUADA = "cfem_autuada"
+DETALHES = {"cfem_arrecadada": CFEM_DETALHADA, AUTUADA: "cfem_autuacao"}
+"""Onde estão a substância e o titular de cada indicador; nos demais, eles não existem."""
+AGREGAVEIS = ("cfem_arrecadada", CFEM_RECEBIDA, *sorted(ESTIMADAS), AUTUADA)
 COM_CATEGORIA = ESTIMADAS | {CFEM_RECEBIDA}
 TERRITORIO_DA_BASE = {"para": "15", "brasil": "1"}
 MEDIA_DE = {
@@ -79,8 +85,10 @@ class Recorte:
             return "mes_inicio maior que mes_fim"
         if "periodo" in self.agrupar and {"ano", "mes"} & set(self.agrupar):
             return "`periodo` soma todos os anos numa linha: não agrupe também por `ano` ou `mes`"
-        if self.detalhado and self.indicador != "cfem_arrecadada":
-            return "Substância e titular só existem na cfem_arrecadada"
+        if self.detalhado and self.indicador not in DETALHES:
+            return "Substância e titular só existem na cfem_arrecadada e na cfem_autuada"
+        if self.indicador == AUTUADA and ("mes" in self.agrupar or len(self.meses) != 12):
+            return "Autuação é um evento, sem mês (RN-CFE-13): não agrupe por `mes` nem recorte os meses"
         com_categoria = self.categoria is not None or "categoria" in self.agrupar
         if self.indicador in COM_CATEGORIA and not com_categoria:
             return "Categorias diferentes não se somam: filtre por `categoria` ou agrupe por ela"
@@ -120,10 +128,104 @@ class _Soma:
 
 Periodo = tuple[int | None, int | None, str | None]
 """Ano e mês, quando agrupados, e a categoria: a base da participação nunca mistura categorias."""
+Chave = tuple[Periodo, str | None, str | None, str | None]
+"""O período e, quando agrupados, o município, a substância e o titular de uma linha da resposta."""
 
 
 def _periodo(o: Observacao, agrupar: Iterable[str]) -> Periodo:
     return (o.ano if "ano" in agrupar else None, o.mes if "mes" in agrupar else None, o.categoria)
+
+
+def _somar(observacoes: Iterable[Observacao], agrupar: Iterable[str]) -> dict[Chave, _Soma]:
+    somas: dict[Chave, _Soma] = defaultdict(_Soma)
+    for o in observacoes:
+        chave = (
+            _periodo(o, agrupar),
+            o.municipio_id if "municipio" in agrupar else None,
+            o.substancia if "substancia" in agrupar else None,
+            o.titular_id if "titular" in agrupar else None,
+        )
+        somas[chave].somar(o)
+    return somas
+
+
+def _posicoes(recorte: Recorte, somas: dict[Chave, _Soma], da_ri: list[Observacao]) -> dict[Chave, int]:
+    """RN-ENT-01: a posição de cada linha no seu período e categoria, antes do `limite`.
+
+    Valores iguais têm a mesma posição, e a seguinte é pulada (1, 1, 3). Por município e com base que não seja o
+    recorte, a posição é entre todos os municípios da RI, mesmo que a consulta peça só alguns.
+    """
+    if not {"municipio", "substancia", "titular"} & set(recorte.agrupar):
+        return {}
+    if recorte.municipios and recorte.base != "recorte" and "municipio" in recorte.agrupar:
+        somas = _somar(da_ri, recorte.agrupar)
+    valores: dict[Periodo, list[Decimal]] = defaultdict(list)
+    for chave, soma in somas.items():
+        valores[chave[0]].append(soma.valor)
+    primeira: dict[tuple[Periodo, Decimal], int] = {}
+    for periodo, do_periodo in valores.items():
+        for posicao, valor in enumerate(sorted(do_periodo, reverse=True), start=1):
+            primeira.setdefault((periodo, valor), posicao)
+    return {chave: primeira[(chave[0], soma.valor)] for chave, soma in somas.items()}
+
+
+def _conferencia(partes: Iterable[Observacao]) -> str | None:
+    """RN-VPU-07: a pior marca entre as observações somadas; nula se nenhuma traz marca."""
+    marcas = {o.conferencia for o in partes}
+    return next((m for m in ("divergente", "sem referência", "conferido") if m in marcas), None)
+
+
+def _faixas(anos: Iterable[int]) -> str:
+    """Anos em texto, com os seguidos juntos: `2020, 2022 a 2025`."""
+    faixas: list[list[int]] = []
+    for ano in sorted(anos):
+        if faixas and ano == faixas[-1][-1] + 1:
+            faixas[-1].append(ano)
+        else:
+            faixas.append([ano])
+    return ", ".join(str(f[0]) if len(f) == 1 else f"{f[0]} a {f[-1]}" for f in faixas)
+
+
+class _CoberturaDasAutuacoes:
+    """RN-CFE-13, RN-MOD-10: que anos e municípios da consulta não têm autuação no arquivo da ANM.
+
+    Como em `_Cobertura`, usa a série por município, sem o filtro de substância e titular.
+    """
+
+    def __init__(self, serie: Iterable[Observacao], recorte: Recorte) -> None:
+        validas = [o for o in serie if o.municipio_id]
+        self.municipios = recorte.municipios or tuple(MUNICIPIOS)
+        self.do_municipio: dict[str, set[int]] = defaultdict(set)
+        for o in validas:
+            self.do_municipio[o.municipio_id or ""].add(o.ano)
+        anos = {o.ano for o in validas}
+        coleta = max(
+            (int(o.atualizado_em[:4]) for o in validas if o.atualizado_em), default=max(anos, default=0)
+        )
+        primeiro = recorte.ano_inicio if recorte.ano_inicio is not None else min(anos, default=coleta + 1)
+        ultimo = coleta if recorte.ano_fim is None else min(recorte.ano_fim, coleta)
+        self.pedidos = set(range(primeiro, ultimo + 1))
+        """Vai até o ano da coleta: do que vem depois dela, o arquivo não diz nada."""
+
+    def anos_sem(self, municipio: str | None = None) -> set[int]:
+        codigos = (municipio,) if municipio else self.municipios
+        return self.pedidos - {a for c in codigos for a in self.do_municipio.get(c, set())}
+
+    def municipios_sem(self, anos: set[int]) -> list[str]:
+        return [MUNICIPIOS[c] for c in self.municipios if not anos & self.do_municipio.get(c, set())]
+
+    def aviso(self, soma: _Soma, ano: int | None, municipio: str | None) -> str:
+        """A ressalva da cobrança (RN-CFE-17), o ano que ainda recebe autuações e o que não tem autuação."""
+        partes = sorted({o.aviso for o in soma.partes if o.aviso})
+        if abertos := {o.ano for o in soma.partes if o.estado_validacao != "validado"}:
+            partes.append(f"Ainda pode receber autuações: {_faixas(abertos)}.")
+        if ano is None and (anos := self.anos_sem(municipio)):
+            partes.append(f"Anos sem autuação no arquivo da ANM, que não contam como zero: {_faixas(anos)}.")
+        if municipio is None and (sem := self.municipios_sem(self.pedidos if ano is None else {ano})):
+            partes.append(
+                f"Municípios sem autuação no arquivo da ANM, que não contam como zero: {', '.join(sem)}."
+            )
+        return " ".join(partes)
 
 
 def _meses_do_ano(meses: Iterable[int]) -> str:
@@ -321,13 +423,57 @@ def _anos_nao_somaveis(indicador: str, edicao: list[Observacao], pedidos: set[in
     return fora
 
 
+def _notas_das_autuacoes(autuacoes: _CoberturaDasAutuacoes, sem_valor: int, vazia: bool) -> list[str]:
+    """RN-CFE-02, RN-CFE-11, RN-CFE-13 a RN-CFE-17, RN-VPU-07: o que ler junto com as somas das autuações."""
+    notas = [
+        (
+            "Autuação é cobrança, não receita: não é valor pago nem devido e nunca se soma à CFEM arrecadada nem à "
+            "recebida (RN-CFE-02, RN-CFE-17). A ANM pode alterar ou cancelar uma autuação. Sem conferência externa: "
+            "`conferencia` = `sem referência` (RN-VPU-07)."
+        ),
+        (
+            "O ano é o do processo de cobrança, não o de publicação (RN-CFE-14, RN-CFE-16). São poucas autuações por "
+            "ano, e uma só pode decidir a posição e a participação."
+        ),
+        (
+            "Por município e ano, a soma é a de `cfem_autuada`; por substância ou titular, a das linhas de "
+            "`cfem_autuacao`. Cada uma foi arredondada ao centavo antes desta soma: os totais das duas, e o da linha "
+            "da RI em `cfem_autuada`, podem diferir em centavos (RN-CFE-11)."
+        ),
+    ]
+    if not autuacoes.do_municipio:
+        return [*notas, "O pacote ainda não tem autuações: isto não diz se houve ou não; ver `status`."]
+    if vazia:
+        notas.append(
+            "Nenhuma soma para esta consulta: sem autuação com valor, ausente e não zero (RN-MOD-10)."
+        )
+    if anos := autuacoes.anos_sem():
+        notas.append(
+            f"Sem autuação no arquivo da ANM, nos municípios da consulta, em: {_faixas(anos)}. Esses anos não têm "
+            "linha e não são zero (RN-MOD-10)."
+        )
+    if autuacoes.pedidos and (sem := autuacoes.municipios_sem(autuacoes.pedidos)):
+        notas.append(
+            f"Municípios da consulta sem autuação no arquivo da ANM em nenhum dos anos: {', '.join(sem)}. Não têm "
+            "linha e não são zero (RN-MOD-10)."
+        )
+    if sem_valor:
+        notas.append(f"Fora da soma, por não terem valor no pacote: {sem_valor} observações (RN-MOD-11).")
+    return notas
+
+
 def _notas(
     recorte: Recorte, bases: dict[Periodo, _Soma], anos_fora: set[int], sem_base: list[int]
 ) -> list[str]:
     notas = [
         (
             "Somas calculadas pelo observatório sobre os municípios da RI Carajás (RN-TER-02), só com observações "
-            "publicadas. Mês sem linha não conta como zero: `aviso` e `meses_ausentes` dizem o que falta."
+            "publicadas. "
+        )
+        + (
+            "Ano ou município sem autuação não tem linha e não conta como zero: `aviso` diz quais."
+            if recorte.indicador == AUTUADA
+            else "Mês sem linha não conta como zero: `aviso` e `meses_ausentes` dizem o que falta."
         ),
         "`participacao` é o valor sobre `valor_base`: "
         + {
@@ -378,7 +524,8 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
 def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
     if erro := recorte.conferir():
         raise ValueError(erro)
-    usado = CFEM_DETALHADA if recorte.detalhado else recorte.indicador
+    usado = DETALHES[recorte.indicador] if recorte.detalhado else recorte.indicador
+    eventos = recorte.indicador == AUTUADA
     validar_manifesto_indicadores(dict.fromkeys((recorte.indicador, usado)), pacote)
     agrupar = set(recorte.agrupar)
 
@@ -390,7 +537,9 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         )
 
     todas = [o for o in pacote.por_indicador.get(usado, []) if no_periodo(o)]
-    por_mes = [o for o in todas if o.municipio_id and o.mes in recorte.meses and o.valor is not None]
+    por_mes = [
+        o for o in todas if o.municipio_id and (eventos or o.mes in recorte.meses) and o.valor is not None
+    ]
     anos_fora: set[int] = set()
     if not {"ano", "mes"} <= agrupar:
         anos_fora = _anos_nao_somaveis(usado, pacote.por_indicador.get(usado, []), set(recorte.meses))
@@ -404,28 +553,23 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
     ]
     do_recorte = [o for o in sem_municipio if not recorte.municipios or o.municipio_id in recorte.municipios]
 
-    somas: dict[tuple[Periodo, str | None, str | None, str | None], _Soma] = defaultdict(_Soma)
-    for o in do_recorte:
-        chave = (
-            _periodo(o, agrupar),
-            o.municipio_id if "municipio" in agrupar else None,
-            o.substancia if "substancia" in agrupar else None,
-            o.titular_id if "titular" in agrupar else None,
-        )
-        somas[chave].somar(o)
+    somas = _somar(do_recorte, agrupar)
     quantidade = Counter(chave[0] for chave in somas)
     conferir_tamanho(
         sum(min(n, recorte.limite) if recorte.limite is not None else n for n in quantidade.values()),
         "use `limite`, um período menor ou menos campos em `agrupar`",
     )
+    posicoes = _posicoes(recorte, somas, sem_municipio)
     bases = _bases(recorte, todas, do_recorte, sem_municipio)
     sem_base = _sem_anos_diferentes(recorte, bases, sem_municipio)
     medias = _Medias.ler(recorte, pacote)
     serie = pacote.por_indicador.get(recorte.indicador, [])
     cobertura = _Cobertura((o for o in serie if no_periodo(o) and o.ano not in anos_fora), recorte)
+    autuacoes = _CoberturaDasAutuacoes(serie, recorte) if eventos else None
 
     por_periodo: dict[Periodo, list[Agregado]] = defaultdict(list)
-    for (periodo, municipio, substancia, titular), soma in somas.items():
+    for chave, soma in somas.items():
+        periodo, municipio, substancia, titular = chave
         base = bases.get(periodo)
         ausentes = cobertura.ausentes(periodo, municipio)
         sem_publicacao = cobertura.sem_publicacao(periodo)
@@ -447,16 +591,20 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         aviso_provisorio = "A soma inclui observações provisórias." if soma.provisoria else None
         aviso_base = "A base inclui observações provisórias." if base_aberta else None
         aviso_detalhe = (
-            cobertura.aviso_do_detalhe(periodo, municipio, soma.partes) if recorte.detalhado else None
+            cobertura.aviso_do_detalhe(periodo, municipio, soma.partes)
+            if recorte.detalhado and not eventos
+            else None
         )
         avisos = dict.fromkeys(
             a
             for a in (
-                _aviso(ausentes, sem_publicacao),
+                autuacoes.aviso(soma, periodo[0], municipio)
+                if autuacoes
+                else _aviso(ausentes, sem_publicacao),
                 aviso_provisorio,
                 aviso_base,
                 aviso_detalhe,
-                *(o.aviso for o in soma.partes),
+                *(o.aviso for o in soma.partes if not autuacoes),
             )
             if a
         )
@@ -501,6 +649,8 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
                 or None,
                 atualizado_em=max((o.atualizado_em for o in soma.partes if o.atualizado_em), default=None),
                 versao_tratamento="; ".join(sorted({o.versao_tratamento for o in soma.partes})),
+                posicao=posicoes.get(chave),
+                conferencia=_conferencia(soma.partes),
                 **comparacao,
             )
         )
@@ -513,7 +663,12 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         dados.extend(itens[: recorte.limite])
     conferir_tamanho(len(dados), "use `limite`, um período menor ou menos campos em `agrupar`")
     notas = _notas(recorte, bases, anos_fora, sem_base)
-    if recorte.detalhado and (aviso := cobertura.aviso_do_detalhe((None, None, None), None, do_recorte)):
+    if autuacoes:
+        sem_valor = sum(
+            o.valor is None and o.municipio_id in (recorte.municipios or MUNICIPIOS) for o in todas
+        )
+        notas += _notas_das_autuacoes(autuacoes, sem_valor, not dados)
+    elif recorte.detalhado and (aviso := cobertura.aviso_do_detalhe((None, None, None), None, do_recorte)):
         notas.append(aviso)
     categorias = sorted({c for _, c in cobertura.da_ri}, key=lambda c: c or "")
     return RespostaAgregacao(
