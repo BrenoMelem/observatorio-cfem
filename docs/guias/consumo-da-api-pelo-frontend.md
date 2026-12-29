@@ -20,6 +20,7 @@ Com um pacote válido anterior às contas prontas, as séries disponíveis conti
 ## Convenções deste guia
 
 - As consultas começam com `/api/v1/`. O mesmo caminho com `.csv` antes do `?` baixa as mesmas linhas, com fonte, método e limitações (RN-ENT-05).
+- Um CSV vazio de `/agregacoes` traz apenas os nomes das colunas. O cabeçalho HTTP `Link` indica o JSON do mesmo recorte com `rel="alternate"`, para consultar as notas de leitura e a cobertura, como `meses_ausentes`. Resolva o endereço relativo à URL da resposta CSV.
 - `{foco}` é `municipio_id=1505536&municipio_id=1502152` (Parauapebas e Canaã dos Carajás).
 - `{demais}` são os outros dez municípios da RI: `municipio_id=` com 1501576, 1501758, 1502772, 1502954, 1504208, 1505494, 1505635, 1507151, 1507458 e 1507508, repetido para cada um.
 - Os anos nas consultas são exemplos; troque pelos do filtro da tela.
