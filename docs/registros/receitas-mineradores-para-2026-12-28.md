@@ -49,6 +49,7 @@ Nas partes que já têm valor com os 8 (2018 e 2019), a mudança vai de 0,04 a 1
 - **Recálculo independente:** um script que não importa o produto leu as mesmas respostas do SICONFI e refez a conta. Os 95 valores são iguais, e as 10 ausências também. Foi ele que mostrou o caso de Itaituba, que a primeira versão do código lia como zero.
 - **Marca:** nenhuma linha é `conferido`. O RREO dos 6 municípios de fora da RI não é baixado, e a linha leva a pior marca das partes.
 - **Indicadores anteriores:** montados com os mesmos pacotes parciais, os 126 da branch da cota dos mineradores do Pará têm o mesmo conteúdo, salvo a data de coleta em 17 que usam a população.
+- **Workflows:** numa branch de teste, com as 6.142 respostas guardadas da coleta de produção de 28/12/2026, os 144 municípios do Pará e o ciclo do Brasil de dezembro. A [primeira execução](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52433258544) publicou o parcial e o pacote (Releases `teste-l-*`); a [segunda](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52434491508) terminou em `sem_mudanca`. O parcial baixado tem as mesmas 105 linhas, e os outros 48 indicadores do SICONFI não mudaram.
 
 ## O que não foi verificado
 
