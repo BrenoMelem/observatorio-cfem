@@ -12,6 +12,7 @@ from observatorio.modelo.observacao import Observacao
 class AcumuladoNacional:
     """Soma da arrecadação de janeiro ao `mes` na RI (`RI`), no Pará (15) ou no Brasil (1) e os municípios com registro nela.
 
+    Também nos mineradores do Pará (`maiores_mineradores_para`, RN-TER-09), que só existem sem o foco.
     Base das médias por município (RN-CFE-27). Só conta linha com município identificado. Com `substancia`, a soma e
     os municípios são só os dela (RN-CFE-28).
     """

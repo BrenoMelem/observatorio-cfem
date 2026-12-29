@@ -78,7 +78,12 @@ from observatorio.fontes import (
     siconfi_receitas,
 )
 from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo, sha256_csv
-from observatorio.fontes.referencia_anm import extrair_estado, ler_captura, ranking_municipal
+from observatorio.fontes.referencia_anm import (
+    extrair_estado,
+    ler_captura,
+    ranking_municipal,
+    total_dos_mineradores,
+)
 from observatorio.modelo.financas_brasil import INDICADORES as INDICADORES_FINANCAS_BRASIL
 from observatorio.modelo.lote import Resultado
 from observatorio.modelo.maiores_mineradores import INDICADORES as INDICADORES_MINERADORES
@@ -199,6 +204,38 @@ def rankings_do_para(referencias: list[Referencia], pasta: Path) -> cfem_posicao
     return saida
 
 
+def referencias_dos_mineradores(
+    referencias: list[Referencia], pasta: Path
+) -> list[cfem_estimada.ReferenciaEstadual]:
+    """RN-TER-09, RN-VPU-07: a soma dos 8 mineradores do Pará na tabela da ANM por município de cada ano.
+
+    Lê a mesma captura das referências mensais, `anm-pa-AAAA`. Ano sem captura fica sem referência.
+    """
+    saida: list[cfem_estimada.ReferenciaEstadual] = []
+    for ano, r in sorted({r.ano: r for r in referencias}.items()):
+        captura = pasta / f"anm-pa-{ano}.html.gz"
+        if not captura.is_file():
+            continue
+        pagina = ler_captura(captura)
+        if pagina.sha256 != r.sha256:
+            raise ValueError(f"Captura com SHA-256 divergente: {captura.name}")
+        total = total_dos_mineradores(pagina.html, ano)
+        if not total:
+            continue
+        saida.append(
+            cfem_estimada.ReferenciaEstadual(
+                uf="PA",
+                ano=ano,
+                valor=total,
+                documento=f"ANM Extra: Arrecadação CFEM por Município, PA, {ano}, soma dos 8 mineradores do Pará",
+                url=r.url,
+                consultado_em=r.consultado_em,
+                sha256=r.sha256,
+            )
+        )
+    return saida
+
+
 INDICADORES_CFEM = frozenset(
     {
         "cfem_arrecadada",
@@ -270,7 +307,8 @@ def executar(
         # RN-CFE-26: a estimativa pela lei sai da arrecadação aprovada, no mesmo pacote parcial.
         estaduais = referencias_estaduais(refs_nacionais, evidencias) if evidencias is not None else []
         resultado = cfem_estimada.acrescentar(resultado, lote, refs_nacionais, estaduais)
-        resultado = cfem_medias.acrescentar(resultado, lote, refs_nacionais, estaduais)
+        mineradores = referencias_dos_mineradores(refs, evidencias) if evidencias is not None else []
+        resultado = cfem_medias.acrescentar(resultado, lote, refs_nacionais, estaduais, mineradores)
         rankings = rankings_do_para(refs, evidencias) if evidencias is not None else {}
         resultado = cfem_posicao.acrescentar(resultado, lote, rankings)
         nomes = {} if autuacao is None else anm_autuacao.nomes_por_cnpj(autuacao)

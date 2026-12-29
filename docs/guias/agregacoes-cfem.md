@@ -51,7 +51,7 @@ Respondem 422 os filtros que não combinam, por exemplo somar categorias diferen
 | `posicao` | a posição pelo valor no mesmo período e categoria; empate tem a mesma posição (1, 1, 3), e `limite` não a muda. Com `base=ri` e agrupado por município, é a posição na RI, mesmo com filtro de município; senão, entre as linhas da consulta. Nula sem agrupar por município, substância ou titular |
 | `resto_da_base` | `valor_base` menos `valor` |
 | `conferencia` | a pior marca entre as observações somadas (RN-VPU-07); nula se não trazem marca |
-| `media_*` e `vezes_media_*` | a média da RI, do Pará e do Brasil e quantas vezes o valor é cada uma; no ano em aberto, a média vai até o mesmo mês |
+| `media_*` e `vezes_media_*` | a média da RI, do Pará, do Brasil e dos mineradores do Pará (`maiores_mineradores_para`) e quantas vezes o valor é cada uma; no ano em aberto, a média vai até o mesmo mês |
 | `estado_validacao` | o pior estado entre as observações somadas e as da base |
 | `parcial` | algum mês pedido não tem publicação em nenhum município da RI, como no ano em aberto |
 | `ultimo_mes` | o último mês publicado na RI no ano mais recente da soma |
@@ -75,6 +75,7 @@ Um município sem linha num mês não conta como zero (RN-CFE-07). Um titular qu
 - **Período com ano em aberto:** a soma e a média vão até o mesmo mês, e a linha sai provisória.
 - **Substância:** em `com_registro`, o denominador é o de municípios com registro dela no ano.
 - **Respondem 422:** titular, `tipo_titular`, `agrupar=mes`, recorte que não começa em janeiro, `mes_fim` sem `agrupar=ano`, e substância em parte do ano ou em vários anos somados.
+- **Mineradores do Pará (RN-TER-09):** `media_maiores_mineradores_para` é a média dos 8 municípios da lista fixa, sem Parauapebas e Canaã dos Carajás. Com `com_registro_sem_foco` e `todos_sem_foco`, é a mesma de `com_registro` e `todos`. Vem nula antes de 2013 e por substância.
 - **Campos nulos:** sem a média publicada, `media_*` e `vezes_media_*` vêm nulos. Se o pacote for de uma coleta da CFEM anterior a 28/12/2026, uma nota diz qual indicador falta.
 
 ## Autuações

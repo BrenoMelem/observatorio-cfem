@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from observatorio.api.dtos.agregacao import RespostaAgregacao
 from observatorio.api.dtos.publicacao import Observacao
 from observatorio.api.main import app
-from observatorio.api.services.agregacao import Grupo, Recorte, TipoTitular, agregar
+from observatorio.api.services.agregacao import Grupo, Media, Recorte, TipoTitular, agregar
 from observatorio.api.services.dimensoes import Pacote
 from observatorio.modelo.lote import Resultado
 from observatorio.modelo.territorios import MUNICIPIOS
@@ -317,6 +317,28 @@ def test_vezes_a_media_de_varios_anos(manifesto: Path) -> None:
     assert pedir(("municipio",)) == pedir(("periodo", "municipio"), ano_inicio=2000) == todos_os_anos
     fechado = pedir(("municipio",), ano_inicio=2024, ano_fim=2024)
     assert fechado[0] == (PARAUAPEBAS, Decimal(120), Decimal(60), Decimal("2.00"), "validado")
+
+
+@pytest.mark.parametrize("denominador", ["com_registro", "com_registro_sem_foco"])
+def test_vezes_a_media_dos_mineradores_do_para(manifesto: Path, denominador: Media) -> None:
+    """RN-TER-09, RN-CFE-27: a média dos 8 entra nas duas opções de foco, porque nunca tem Parauapebas e Canaã."""
+    grupo: dict[str, object] = {"nivel_territorial": "grupo", "grupo": "maiores_mineradores_para"}
+    base = "cfem_arrecadada_media_maiores_mineradores_para"
+    itens = _arrecadada()
+    itens += [
+        _media(base, 2024, "30.00", "com_registro", **grupo),
+        _media(base, 2024, "7.00", "todos", **grupo),
+        _media(f"{base}_periodo", 2024, "60.00", "com_registro.2024", **grupo),
+    ]
+    pacote = _pacote(manifesto, itens)
+    pedido = Recorte(
+        "cfem_arrecadada", ("ano",), municipios=(PARAUAPEBAS,), ano_fim=2024, comparar_media=denominador
+    )
+    (ano,) = agregar(pedido, pacote).dados
+    assert ano.media_maiores_mineradores_para == Decimal(30)
+    assert ano.vezes_media_maiores_mineradores_para == Decimal("4.00")
+    (periodo,) = agregar(replace(pedido, agrupar=("periodo",)), pacote).dados
+    assert periodo.vezes_media_maiores_mineradores_para == Decimal("2.00")
 
 
 def test_media_do_periodo_ate_outro_mes_nao_serve(manifesto: Path) -> None:
