@@ -55,7 +55,7 @@ def test_lacunas_explicitas_sem_publicacao(
         assert corpo["lacunas"]
         assert all(s["situacao"] == "sem_dado_validado" and s["motivo"] for s in corpo["status"])
     status = cliente.get("/api/v1/indicadores/status").json()
-    assert len(status) == 98
+    assert len(status) == 100
     assert all(s["situacao"] == "sem_dado_validado" for s in status)
     assert all(
         "Pink Sheet" in s["motivo"]

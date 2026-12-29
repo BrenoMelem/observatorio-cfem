@@ -64,9 +64,15 @@ ITENS_DA_RECEITA = {
     "iptu": ("iptu", "IPTU"),
     "issqn": ("issqn", "ISSQN"),
 }
+REPASSES = {
+    "transferencias_sus": ("transferencias_sus", "Transferências do SUS"),
+    "transferencias_fundeb": ("transferencias_fundeb", "Transferências do FUNDEB"),
+}
+"""RN-IND-14 (28/12/2026). Um parcial do SICONFI anterior a esta data não os tem, e os dois ficam em `demais`."""
 COMPOSICAO = (CFEM_DECLARADA, "cota_parte_icms", "cota_parte_fpm", "impostos_proprios")
 """As partes que não se repetem: o IPTU e o ISSQN já estão nos impostos próprios (RN-IND-14)."""
 DEMAIS_RECEITAS = ("demais", "Demais receitas correntes")
+DEMAIS_COM_REPASSES = ("demais", "Demais receitas correntes, com SUS e FUNDEB")
 
 
 @dataclass(frozen=True)
@@ -475,21 +481,26 @@ def setores_no_vab(tabelas: Tabelas) -> list[Observacao]:
 def itens_da_receita(tabelas: Tabelas) -> list[Observacao]:
     """RN-ENT-12, RN-IND-14, RN-CFE-24: o peso de cada item na receita corrente bruta, e o que sobra (`demais`).
 
-    `demais` só sai com as quatro partes da composição no ano, a CFEM declarada até dezembro e um resto que não seja
-    negativo. As partes vêm de declarações diferentes (MSC e DCA) e podem não caber no total.
+    `demais` só sai com todas as partes da composição no ano, a CFEM declarada até dezembro e um resto que não seja
+    negativo. As partes vêm de declarações diferentes (MSC e DCA) e podem não caber no total. Com um parcial sem SUS e
+    FUNDEB (28/12/2026), eles não saem, e o nome de `demais` diz que os inclui.
     """
+    separados = REPASSES.keys() <= tabelas.keys()
+    definicoes = ITENS_DA_RECEITA | (REPASSES if separados else {})
+    composicao = (*COMPOSICAO, *(REPASSES if separados else ()))
+    demais, nome_demais = DEMAIS_RECEITAS if separados else DEMAIS_COM_REPASSES
     receita = _municipais(_linhas(tabelas, RECEITA, "BRL nominal"))
     fonte = "SICONFI: item ÷ receita corrente bruta (DCA, Anexo I-C)"
     conta = _Conta(PERCENTUAL_RECEITA, "%", fonte)
-    itens = {i: _municipais(_linhas(tabelas, i, "BRL nominal")) for i in ITENS_DA_RECEITA}
+    itens = {i: _municipais(_linhas(tabelas, i, "BRL nominal")) for i in definicoes}
     saida = []
-    for indicador, (categoria, nome) in ITENS_DA_RECEITA.items():
+    for indicador, (categoria, nome) in definicoes.items():
         saida += _razoes(conta, itens[indicador], receita, categoria=categoria, categoria_nome=nome)
     resto: dict[tuple[str, int], Linha] = {}
     for chave, total in receita.items():
-        partes = [itens[i][chave] for i in COMPOSICAO if chave in itens[i]]
+        partes = [itens[i][chave] for i in composicao if chave in itens[i]]
         sobra = Decimal(str(total["valor"])) - _soma(partes)
-        if len(partes) != len(COMPOSICAO) or _parciais(partes) or sobra < 0:
+        if len(partes) != len(composicao) or _parciais(partes) or sobra < 0:
             continue
         provisorio = any(x["estado_validacao"] != "validado" for x in partes)
         resto[chave] = total | {
@@ -497,7 +508,7 @@ def itens_da_receita(tabelas: Tabelas) -> list[Observacao]:
             "conferencia": _conferencia([total, *partes]),
             "estado_validacao": "provisório" if provisorio else total["estado_validacao"],
         }
-    saida += _razoes(conta, resto, receita, categoria=DEMAIS_RECEITAS[0], categoria_nome=DEMAIS_RECEITAS[1])
+    saida += _razoes(conta, resto, receita, categoria=demais, categoria_nome=nome_demais)
     return saida
 
 

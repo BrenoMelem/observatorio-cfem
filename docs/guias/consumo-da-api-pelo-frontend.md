@@ -185,7 +185,7 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 | Preço do cobre | `dimensoes/economica?indicador=preco_cobre_media_anual` | **Pronto.** Desde 2000; o ano aberto está na mensal, `preco_cobre` |
 | Cota municipal da CFEM | `agregacoes/cfem_estimada?categoria=municipio&agrupar=ano&agrupar=municipio&ano_inicio=2013&ano_fim=2025&{foco}` | **Pronto.** Médias em `cfem_cota_municipal_media`; não há média dos mineradores |
 | Composição das receitas correntes de Canaã dos Carajás | `dimensoes/economica?indicador=percentual_na_receita_corrente&municipio_id=1502152` | **Parcial:** a CFEM declarada começa em 2019 |
-| Composição das receitas correntes | `dimensoes/economica?indicador=percentual_na_receita_corrente&ano_inicio=2024&ano_fim=2024` | **Parcial:** sem SUS e FUNDEB, que ficam em `demais`. Empilhe `cfem_declarada`, `cota_parte_icms`, `cota_parte_fpm`, `impostos_proprios` e `demais`; `iptu` e `issqn` já estão em `impostos_proprios` |
+| Composição das receitas correntes | `dimensoes/economica?indicador=percentual_na_receita_corrente&ano_inicio=2024&ano_fim=2024` | **Pronto.** Empilhe `cfem_declarada`, `cota_parte_icms`, `cota_parte_fpm`, `transferencias_sus`, `transferencias_fundeb`, `impostos_proprios` e `demais`; `iptu` e `issqn` já estão em `impostos_proprios`. Use o `categoria_nome` de `demais`: enquanto o pacote tiver uma coleta do SICONFI anterior a 28/12/2026, SUS e FUNDEB não saem e ele diz que os inclui. Mostre o `aviso`, que diz a conta que o município não declarou. Em reais, `transferencias_sus` e `transferencias_fundeb` |
 | Divisão do ICMS repassado aos municípios da RI Carajás | `dimensoes/economica?indicador=participacao_icms_na_ri&ano_inicio=2023&ano_fim=2023` | **Pronto.** A parte da RI no Pará é `participacao_ri_no_icms_pa` |
 | Impostos próprios | `dimensoes/economica?indicador=percentual_impostos_no_pib&indicador=percentual_impostos_na_receita_corrente&ano_inicio=2023&ano_fim=2023` | Municípios, RI e Pará conforme a cobertura de cada série. O percentual estadual sobre o PIB exige DCA de todo o universo coberto pelo PIB estadual. A disponibilidade da razão sobre a receita é independente |
 | Peso da CFEM na receita corrente | `dimensoes/economica?indicador=percentual_na_receita_corrente&categoria=cfem_declarada` | **Parcial:** desde 2019 |
@@ -315,7 +315,7 @@ Como ler:
 - Médias da CFEM por substância, por titular ou para um recorte que não comece em janeiro.
 - Filtro de titular pessoa física ou jurídica.
 - Posição do município no ranking nacional da CFEM.
-- CFEM declarada antes de 2019; transferências do SUS e do FUNDEB.
+- CFEM declarada antes de 2019.
 
 O que vai entrar, e em que ordem, é decisão do mantenedor; os itens com prazo estão no [backlog](../produto/backlog.md).
 

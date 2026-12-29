@@ -292,7 +292,7 @@
   "mensal": false
  },
  "percentual_na_receita_corrente": {
-  "linhas": 917,
+  "linhas": 1218,
   "mensal": false
  },
  "percentual_setor_no_vab": {
@@ -361,6 +361,14 @@
  },
  "receita_total_declarada": {
   "linhas": 135,
+  "mensal": false
+ },
+ "transferencias_fundeb": {
+  "linhas": 144,
+  "mensal": false
+ },
+ "transferencias_sus": {
+  "linhas": 143,
   "mensal": false
  },
  "vab_administracao_publica": {

@@ -866,6 +866,8 @@ paths:
           - receita_corrente_bruta
           - receita_corrente_liquida_fundeb
           - receita_total_declarada
+          - transferencias_fundeb
+          - transferencias_sus
           - vab_administracao_publica
           - vab_agropecuaria
           - vab_industria
@@ -1065,6 +1067,8 @@ paths:
           - receita_corrente_bruta
           - receita_corrente_liquida_fundeb
           - receita_total_declarada
+          - transferencias_fundeb
+          - transferencias_sus
           - vab_administracao_publica
           - vab_agropecuaria
           - vab_industria

@@ -43,7 +43,7 @@ def _acrescentar_derivados(
     controle: dict[str, object],
 ) -> None:
     """RN-IND-05: calcula os derivados entre fontes e os junta aos arquivos do pacote, com o relatório."""
-    entradas = {i for d in derivadores for i in d.entradas} & indicadores.keys()
+    entradas = {i for d in derivadores for i in d.entradas | d.opcionais} & indicadores.keys()
     # Só as entradas são lidas; as demais ficam como tabelas vazias, para acusar um derivado repetido.
     tabelas = {
         i: pl.read_parquet(io.BytesIO(arquivos[item.arquivo])) if i in entradas else pl.DataFrame()

@@ -55,6 +55,8 @@ IMPOSTOS = (
     "percentual_impostos_na_receita_corrente",
     "percentual_impostos_no_pib",
 )
+REPASSES = ("transferencias_sus", "transferencias_fundeb")
+"""SUS e FUNDEB, itens da composição da receita (RN-IND-14, 28/12/2026)."""
 CONTAS_DO_PIB = (
     "pib_per_capita_ri",
     "pib_indice",
@@ -165,6 +167,7 @@ DIMENSOES = {
         "percentual_investimento_na_despesa",
         *POR_HABITANTE_IBGE,
         *IMPOSTOS,
+        *REPASSES,
         *CONTAS_DO_PIB,
         *CONTAS_DO_SICONFI,
         *MEDIAS_ANUAIS_DE_PRECO,
@@ -253,7 +256,7 @@ MOTIVOS = {
             "vab_administracao_publica",
         )
     },
-    **dict.fromkeys(IMPOSTOS, "Sai com a próxima coleta aprovada do SICONFI (RN-IND-14)."),
+    **dict.fromkeys((*IMPOSTOS, *REPASSES), "Sai com a próxima coleta aprovada do SICONFI (RN-IND-14)."),
     "percentual_impostos_no_pib": (
         "Calculado na montagem do pacote: sai quando ele tem os impostos próprios do SICONFI e o PIB do IBGE (RN-IND-14)."
     ),
@@ -834,6 +837,14 @@ def consultar(
             "dos municípios, ou razões delas, e não do governo do Estado; o `aviso` diz quantos faltaram. O filtro "
             "de município as esconde."
         )
+    if any(o.indicador in REPASSES for o in todas):
+        notas.append(
+            "SUS e FUNDEB: DCA do SICONFI, Anexo I-C, desde 2013, só anos encerrados (RN-IND-14). O SUS soma as "
+            "transferências correntes da União e do Estado; o FUNDEB, as do fundo e a complementação da União. O campo "
+            "`conta_contabil` traz as contas usadas em cada valor, e o `aviso` diz qual parte o município não declarou em "
+            "conta própria. Transferências de capital e convênios ficam fora. O FUNDEB é o que o município recebe, e "
+            "não o saldo depois da dedução que ele faz para formar o fundo."
+        )
     if any(o.indicador in PIB_REGIONAL for o in todas):
         notas.append(
             "PIB (IBGE, RN-FNT-02, RN-IND-09): `pib` traz os municípios da RI e, com `nivel_territorial` = `estado` "
@@ -848,7 +859,8 @@ def consultar(
             "pacote, para o consumidor só apresentar. Numerador e denominador são do mesmo ano, e as linhas da RI "
             "(`nivel_territorial` = `RI`) são soma sobre soma (RN-MOD-18). Nos percentuais da despesa, a função é "
             "sobre a despesa total e a subfunção, sobre a função dela. Em `percentual_na_receita_corrente`, `iptu` e "
-            "`issqn` já estão em `impostos_proprios`; o que sobra está em `demais`. A média anual dos preços só sai "
+            "`issqn` já estão em `impostos_proprios`; o que sobra está em `demais`, cujo `categoria_nome` diz se SUS e "
+            "FUNDEB estão nele (pacote com a coleta do SICONFI anterior a 28/12/2026). A média anual dos preços só sai "
             "com os 12 meses (RN-TMP-12). O filtro de município esconde as linhas da RI."
         )
     if any(o.indicador in POR_HABITANTE_RI for o in todas):

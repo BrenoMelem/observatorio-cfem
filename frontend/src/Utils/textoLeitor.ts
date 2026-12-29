@@ -43,6 +43,8 @@ const NOMES_INDICADORES: Record<string, string> = {
   iptu: "IPTU",
   issqn: "ISSQN",
   cota_parte_fpm: "Cota-parte do FPM",
+  transferencias_sus: "Transferências do SUS",
+  transferencias_fundeb: "Transferências do FUNDEB",
   percentual_impostos_na_receita_corrente: "Impostos próprios (% da receita corrente)",
   percentual_impostos_no_pib: "Impostos próprios (% do PIB)",
   populacao_estimada: "População estimada",
