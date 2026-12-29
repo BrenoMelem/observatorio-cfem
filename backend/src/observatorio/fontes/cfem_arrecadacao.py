@@ -560,3 +560,17 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
         )
     except pl.exceptions.PolarsError as erro:
         raise ValueError("ANM: falha explícita de leitura/conversão tabular") from erro
+
+
+def sha256_csv(arquivo: Path) -> str:
+    """RN-FON-13: SHA-256 do CSV, descompactando o `.csv.gz` da Release, igual ao registrado pela fonte."""
+    if arquivo.suffix != ".gz":
+        return hash_arquivo(arquivo)
+    resumo = hashlib.sha256()
+    try:
+        with gzip.open(arquivo, "rb") as entrada:
+            while bloco := entrada.read(1 << 20):
+                resumo.update(bloco)
+    except (OSError, EOFError) as erro:
+        raise ValueError("ANM: arquivo compactado ilegível") from erro
+    return resumo.hexdigest()

@@ -27,7 +27,7 @@ import re
 import time
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from http.client import HTTPException
@@ -341,7 +341,7 @@ def consultar_entregas(
     return tuple(sorted(entregas, key=lambda e: (e.municipio_id, e.ano, e.entregavel, e.instituicao)))
 
 
-def _parametros_msc(codigo: str, ano: int, mes: int = 12) -> dict[str, object]:
+def parametros_msc(codigo: str, ano: int, mes: int = 12) -> dict[str, object]:
     """MSC do mês (dezembro por padrão), matriz consolidada, saldo final da classe 6 (orçamentária)."""
     return {
         "id_ente": codigo,
@@ -353,6 +353,17 @@ def _parametros_msc(codigo: str, ano: int, mes: int = 12) -> dict[str, object]:
     }
 
 
+def parametros_rreo(codigo: str, ano: int, anexo: str) -> dict[str, object]:
+    """RREO do 6º bimestre, que cobre o exercício inteiro."""
+    return {
+        "an_exercicio": ano,
+        "nr_periodo": 6,
+        "co_tipo_demonstrativo": "RREO",
+        "no_anexo": anexo,
+        "id_ente": codigo,
+    }
+
+
 def anos_da_serie(agora: datetime | None = None) -> tuple[int, ...]:
     """De 2013 ao ano corrente; os anos ainda sem entrega simplesmente não têm linha (RN-TMP-01)."""
     return tuple(range(PRIMEIRO_ANO, (agora or datetime.now(UTC)).year + 1))
@@ -361,7 +372,7 @@ def anos_da_serie(agora: datetime | None = None) -> tuple[int, ...]:
 def ultimo_mes_msc(arquivo: Consulta, ano: int, codigo: str = MUNICIPIO_REFERENCIA_MES) -> int | None:
     """Último mês com MSC no ano, pela MSC de Parauapebas, como o notebook (RN-CFE-24, 05/12/2026)."""
     for mes in range(12, 0, -1):
-        if arquivo.sondar("msc_orcamentaria", _parametros_msc(codigo, ano, mes)):
+        if arquivo.sondar("msc_orcamentaria", parametros_msc(codigo, ano, mes)):
             return mes
     return None
 
@@ -377,7 +388,7 @@ def msc_com_recuo(
         if tentativa == 12 and dezembro is not None:
             itens = dezembro
         else:
-            itens = arquivo.consultar("msc_orcamentaria", _parametros_msc(codigo, ano, tentativa))
+            itens = arquivo.consultar("msc_orcamentaria", parametros_msc(codigo, ano, tentativa))
         if itens:
             return siconfi_cfem.reduzir_msc(itens, f"{codigo}/{ano}/{tentativa:02d}", tentativa)
     return None
@@ -450,24 +461,10 @@ def coletar(
             linhas_lidas += len(dca)
             if dca:
                 dca_por_chave[(codigo, ano)] = dca
-            parametros_rreo = {
-                "an_exercicio": ano,
-                "nr_periodo": 6,
-                "co_tipo_demonstrativo": "RREO",
-                "no_anexo": "RREO-Anexo 02",
-                "id_ente": codigo,
-            }
-            for item in arquivo.consultar("rreo", parametros_rreo):
-                linhas_lidas += 1
-                estagio = _estagio_rreo(str(item["coluna"]))
-                if estagio is None or not normalizar(str(item["rotulo"])).startswith(
-                    "totaldasdespesasexcetointra"
-                ):
-                    continue
-                rreo.append(
-                    LinhaReferencia(codigo, ano, estagio, str(item["conta"]), _decimal(item["valor"], "RREO"))
-                )
-            itens_msc = arquivo.consultar("msc_orcamentaria", _parametros_msc(codigo, ano))
+            itens_rreo = arquivo.consultar("rreo", parametros_rreo(codigo, ano, "RREO-Anexo 02"))
+            linhas_lidas += len(itens_rreo)
+            rreo += linhas_rreo(itens_rreo, codigo, ano)
+            itens_msc = arquivo.consultar("msc_orcamentaria", parametros_msc(codigo, ano))
             linhas_lidas += len(itens_msc)
             pagas = somar_msc(itens_msc)
             if pagas:
@@ -495,7 +492,7 @@ def coletar(
                     },
                 )
                 rreo_receitas = {
-                    anexo: arquivo.consultar("rreo", {**parametros_rreo, "no_anexo": anexo})
+                    anexo: arquivo.consultar("rreo", parametros_rreo(codigo, ano, anexo))
                     for anexo in siconfi_receitas.ANEXOS_RREO
                 }
                 linhas_lidas += len(itens_id) + sum(len(v) for v in rreo_receitas.values())
@@ -699,6 +696,19 @@ def coletar(
     )
 
 
+def linhas_rreo(itens: list[dict[str, Any]], codigo: str, ano: int) -> list[LinhaReferencia]:
+    """RN-FNT-04: as linhas do RREO, Anexo 2, exceto intraorçamentárias, empenhadas e liquidadas até o bimestre."""
+    saida = []
+    for item in itens:
+        estagio = _estagio_rreo(str(item["coluna"]))
+        if estagio is None or not normalizar(str(item["rotulo"])).startswith("totaldasdespesasexcetointra"):
+            continue
+        saida.append(
+            LinhaReferencia(codigo, ano, estagio, str(item["conta"]), _decimal(item["valor"], "RREO"))
+        )
+    return saida
+
+
 def _estagio_rreo(coluna: str) -> str | None:
     texto = normalizar(coluna)
     for prefixo, estagio in ESTAGIOS_RREO.items():
@@ -734,7 +744,10 @@ def somar_msc(itens: list[dict[str, Any]]) -> dict[str, Decimal]:
 
 
 def converter_dca(
-    dca: dict[tuple[str, int], list[dict[str, Any]]], entregas: Iterable[Entrega], coletado_em: str
+    dca: dict[tuple[str, int], list[dict[str, Any]]],
+    entregas: Iterable[Entrega],
+    coletado_em: str,
+    municipios: Mapping[str, str] = MUNICIPIOS,
 ) -> tuple[tuple[Observacao, ...], int]:
     """Linhas da DCA → observações por estágio e categoria; a edição é o status e a data da entrega."""
     edicoes = {
@@ -759,7 +772,7 @@ def converter_dca(
                 Observacao(
                     indicador=INDICADORES[estagio],
                     municipio_id=codigo,
-                    municipio_nome=MUNICIPIOS[codigo],
+                    municipio_nome=municipios[codigo],
                     nivel_territorial="município",
                     ano=ano,
                     mes=None,

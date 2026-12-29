@@ -97,8 +97,9 @@ Fonte: DECISÕES §Indicadores compostos; BLOCOS §Bloco 6.
 - **Motivo:** Evita fonte nova para algo que se calcula do arquivo nacional da ANM e da população.
 - **Exemplo:** A comparação usa o mesmo arquivo nacional de distribuição, com os N maiores recebedores como padrão.
 - **Exceções:** Qual CFEM e qual população entram na razão está decidido em RN-IND-12.
-- **Fonte:** BLOCOS §Bloco 3 (tabela: CFEM per capita e comparação).
-- **Relacionadas:** RN-TER-09, RN-MOD-17, RN-IND-12
+- **Comparação dos valores por habitante (DECISÃO-MANTENEDOR de 28/12/2026):** o PIB per capita, o investimento pago por habitante e a despesa por função por habitante são comparados também com o grupo dos maiores mineradores (RN-TER-09), pela razão das somas (RN-MOD-18). Os valores saem das fontes já usadas, consultadas também para os municípios do grupo.
+- **Fonte:** BLOCOS §Bloco 3 (tabela: CFEM per capita e comparação); DECISÃO-MANTENEDOR de 28/12/2026 (valores por habitante).
+- **Relacionadas:** RN-TER-09, RN-MOD-17, RN-MOD-18, RN-IND-12
 
 ### RN-IND-11: Definição das classes de uso do solo
 - **Status:** DECIDIDA
