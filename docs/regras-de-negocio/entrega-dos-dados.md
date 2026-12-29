@@ -94,15 +94,17 @@ As fontes divergiam sobre a forma da entrega: DECISÕES e PLANO descrevem uma ca
 - **Fonte:** DECISÃO-MANTENEDOR de 28/10/2026; LAB-19/10 §4 (Portais de apoio); CONSUMO §Contrato de dados para o front-end; PESQUISA §Conclusões principais (item 4).
 - **Relacionadas:** RN-ENT-03, RN-PRI-05, RN-PRI-06
 
-### RN-ENT-11: Dado fictício aparece só rotulado
+### RN-ENT-11: Dado fictício ou não conferido aparece só rotulado
 - **Status:** DECIDIDA
 - **Regra:** Gráfico com dado fictício de demonstração deve trazer, em si mesmo, o rótulo visível "dados fictícios (protótipo)", e o rótulo só sai quando o dado for substituído por dado real.
+  - **Referência, não conferido (DECISÃO-MANTENEDOR de 28/12/2026):** número real de terceiro que não passou pela validação do observatório leva o selo próprio "Referência, não conferido", com a origem citada. O selo é o mesmo na tela, na figura, no CSV e no PDF, e só sai quando o dado vier da API.
+  - **Os outros dois:** "dados reais" fica só para o que vem da API, e "dados fictícios (protótipo)", só para o que foi inventado.
 - **Motivo:** O mantenedor mandou manter o que o `obcefem` faz: nas páginas de dimensão, cada gráfico traz o selo "dados reais" ou "dados fictícios (protótipo)".
-- **Exemplo:** As quatro páginas de dimensão do `obcefem` misturam os dois selos (conferido no código das páginas em 08/11/2026).
-- **Exceções:** Não flexibiliza RN-VPU-10: dado fictício não é dado homologado e não entra na camada publicada.
-- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026; `obcefem`, páginas `dimensao-*.html`.
+- **Exemplo:** As quatro páginas de dimensão do `obcefem` misturam os dois selos (conferido no código das páginas em 08/11/2026). Os números da palestra do LAGEM/UFPA (Curso Canaã, setembro de 2026) levam o selo "Referência, não conferido".
+- **Exceções:** Não flexibiliza RN-VPU-10: dado fictício ou não conferido não é dado homologado e não entra na camada publicada.
+- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026 e de 28/12/2026 (selo "Referência, não conferido"); `obcefem`, páginas `dimensao-*.html`.
 - **Relacionadas:** RN-VPU-10, RN-ENT-04
-- **Evidência:** leitura do front-end do PR #70 em 04/12/2026; ver as notas de evidência no fim do arquivo.
+- **Evidência:** leituras do front-end em 04/12/2026 (PR #70) e 28/12/2026; ver as notas de evidência no fim do arquivo.
 
 ### RN-ENT-12: A dimensão econômica é a primeira
 - **Status:** DECIDIDA
@@ -126,9 +128,10 @@ Evidência datada que sustenta ou qualifica as regras acima; nenhuma delas muda 
 
 - **Evidência de 04/12/2026 (mesma leitura):** o CSV de cada gráfico do front-end é montado no navegador, com uma coluna de fonte e outra com "dados reais" ou "dados ficticios (prototipo)"; faltam a edição da fonte, a data de coleta, a versão do tratamento, a natureza do valor e o estado de validação. A rota CSV da API já traz esses campos (pendência F5).
 
-#### RN-ENT-11: Dado fictício aparece só rotulado
+#### RN-ENT-11: Dado fictício ou não conferido aparece só rotulado
 
-- **Evidência de 04/12/2026 (mesma leitura):** cada gráfico do front-end traz o selo "Dados reais" ou "Dados fictícios", e o PDF e o CSV repetem o rótulo, como no `obcefem`. Os gráficos com selo "Dados reais" usam números da "palestra do LAGEM/UFPA (Curso Canaã, set/2026)", escritos no código e não homologados, e não dados da camada publicada. Se esses números podem levar o selo "Dados reais" ficou em aberto ([pendencias.md](pendencias.md), seção 2).
+- **Evidência de 04/12/2026 (mesma leitura):** cada gráfico do front-end traz o selo "Dados reais" ou "Dados fictícios", e o PDF e o CSV repetem o rótulo, como no `obcefem`. Os gráficos com selo "Dados reais" usam números da "palestra do LAGEM/UFPA (Curso Canaã, set/2026)", escritos no código e não homologados, e não dados da camada publicada. Se esses números podem levar o selo "Dados reais" ficou em aberto até 28/12/2026, quando o mantenedor decidiu pelo selo próprio.
+- **Evidência de 28/12/2026 (leitura do código do front-end):** na tela, os números da palestra já não levam o selo "Dados reais"; mostram "Referência (protótipo)". A figura, o CSV e o PDF chamam os mesmos números de "dados fictícios (protótipo)", e o texto de abertura do PDF diz que os "dados reais" são os da palestra. O ajuste é o item F30 de [pendencias-implementacao-adr-019.md](../adr/pendencias-implementacao-adr-019.md).
 
 #### RN-ENT-12: A dimensão econômica é a primeira
 
