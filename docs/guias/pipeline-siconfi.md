@@ -200,7 +200,7 @@ RN-IND-14, decisão de 26/12/2026. Usa a DCA I-C, o RREO e a MSC que a coleta j�
 
 - **Coleta:** nenhuma consulta nova. A DCA I-C dos 144 municípios do Pará já é baixada desde 2013 para a divisão do ICMS, e a MSC deles, desde 2019 para as médias da CFEM.
 - **Onde é calculado:** na coleta do SICONFI (`publicacao/receitas_mineradores_para.py`), e não na montagem, porque 6 dos 8 municípios são de fora da RI e não são publicados. Marabá e Curionópolis entram com o valor e a marca publicados.
-- **Parte que falta:** sem o valor de algum dos 8, a parte sai ausente no ano, com o nome no `aviso`. `demais` exige todas as partes.
+- **Parte que falta:** sem o valor de algum dos 8, a parte sai ausente no ano, com o nome no `aviso`. `demais` exige todas as partes. A MSC entregue sem nenhuma linha de receita (Itaituba, dezembro de 2019) conta como falta, e não como CFEM zero.
 - **Conferência:** a pior marca das partes. Nunca é `conferido`, porque o RREO dos 6 de fora da RI não é baixado. A CFEM deles é conferida com a DCA, como a da RI.
 - **Retificação:** o extrato de entregas só é lido para os 12 municípios. Uma DCA corrigida de um dos 6 entra na coleta seguinte, mas não a dispara sozinha.
 - **Relatório:** `receitas.mineradores_para`, com `municipios`, `sem_valor_fora_da_ri` (município, ano, parte e motivo), `avisos_fora_da_ri`, `linhas` e `sem_valor`.
