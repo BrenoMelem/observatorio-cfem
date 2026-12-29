@@ -11,7 +11,7 @@ from observatorio.api.controllers.comum import CACHE_CONTROL, etag_da_resposta, 
 from observatorio.api.dtos.agregacao import Agregado, RespostaAgregacao
 from observatorio.api.dtos.publicacao import Erro, ErroFiltro
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
-from observatorio.api.services.agregacao import AGREGAVEIS, Base, Grupo, Media, Recorte, agregar
+from observatorio.api.services.agregacao import AGREGAVEIS, Base, Grupo, Media, Recorte, TipoTitular, agregar
 from observatorio.api.services.dimensoes import RespostaGrande, ler_pacote
 
 router = APIRouter(prefix="/api/v1", tags=["agregacoes"])
@@ -72,6 +72,16 @@ def _recorte(
     titular_id: Annotated[
         list[str] | None, Query(description="Um ou mais titulares, pelo `titular_id` da resposta.")
     ] = None,
+    tipo_titular: Annotated[
+        TipoTitular | None,
+        Query(
+            description=(
+                "Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), pelo CPF ou CNPJ em "
+                "`titular_id`. Só na `cfem_arrecadada` e na `cfem_autuada`. Sem CPF/CNPJ no arquivo da ANM, o valor fica "
+                "fora dos dois, e `notas` diz quanto. Omitido: todos."
+            )
+        ),
+    ] = None,
     ano_inicio: Annotated[int | None, Query(ge=1900, description="Primeiro ano, inclusive.")] = None,
     ano_fim: Annotated[int | None, Query(ge=1900, description="Último ano, inclusive.")] = None,
     mes_inicio: Annotated[
@@ -97,7 +107,7 @@ def _recorte(
                 "(RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`, a de "
                 "janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância por "
                 "linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`; não "
-                "aceita titular, `agrupar=mes` nem recorte que não comece em janeiro."
+                "aceita titular nem `tipo_titular`, `agrupar=mes` nem recorte que não comece em janeiro."
             )
         ),
     ] = None,
@@ -113,6 +123,7 @@ def _recorte(
         categoria=categoria,
         substancias=tuple(dict.fromkeys(s.strip().upper() for s in substancia or ())),
         titulares=tuple(dict.fromkeys(titular_id or ())),
+        tipo_titular=tipo_titular,
         ano_inicio=ano_inicio,
         ano_fim=ano_fim,
         mes_inicio=mes_inicio,

@@ -8,6 +8,7 @@ As autuações (`cfem_autuada`) entram pela mesma rota, mas são eventos, sem m�
 processo de cobrança, e o que falta são anos e municípios sem autuação, nunca zero (RN-MOD-10).
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -32,10 +33,16 @@ from observatorio.modelo.totais_anuais import MESES_AUSENTES_NO_ARQUIVO
 Grupo = Literal["periodo", "ano", "mes", "municipio", "categoria", "substancia", "titular"]
 Base = Literal["recorte", "ri", "para", "brasil"]
 Media = Literal["com_registro", "todos", "com_registro_sem_foco", "todos_sem_foco"]
+TipoTitular = Literal["fisica", "juridica"]
 
 AUTUADA = "cfem_autuada"
 DETALHES = {"cfem_arrecadada": CFEM_DETALHADA, AUTUADA: "cfem_autuacao"}
 """Onde estão a substância e o titular de cada indicador; nos demais, eles não existem."""
+DOCUMENTO_DO_TIPO: dict[TipoTitular, re.Pattern[str]] = {
+    "fisica": re.compile(r"[0-9*]{11}"),
+    "juridica": re.compile(r"[0-9]{14}"),
+}
+"""RN-CFE-18: o tipo do titular pelo `titular_id`, CPF (a ANM o mascara) ou CNPJ. O que não é um nem outro fica sem tipo."""
 AGREGAVEIS = ("cfem_arrecadada", CFEM_RECEBIDA, *sorted(ESTIMADAS), AUTUADA)
 COM_CATEGORIA = ESTIMADAS | {CFEM_RECEBIDA}
 TERRITORIO_DA_BASE = {"para": "15", "brasil": "1"}
@@ -62,6 +69,7 @@ class Recorte:
     categoria: str | None = None
     substancias: tuple[str, ...] = ()
     titulares: tuple[str, ...] = ()
+    tipo_titular: TipoTitular | None = None
     ano_inicio: int | None = None
     ano_fim: int | None = None
     mes_inicio: int = 1
@@ -71,7 +79,12 @@ class Recorte:
 
     @property
     def detalhado(self) -> bool:
-        return bool(self.substancias or self.titulares or {"substancia", "titular"} & set(self.agrupar))
+        return bool(
+            self.substancias
+            or self.titulares
+            or self.tipo_titular
+            or {"substancia", "titular"} & set(self.agrupar)
+        )
 
     @property
     def meses(self) -> range:
@@ -114,8 +127,8 @@ class Recorte:
         """RN-CFE-27: a média é por município, do ano, de janeiro até um mês, de vários anos inteiros ou da substância."""
         if self.indicador not in MEDIA_DE:
             return "`comparar_media` só existe na arrecadação e na estimativa"
-        if self.titulares or "titular" in self.agrupar:
-            return "`comparar_media` não separa titular: não filtre nem agrupe por ele"
+        if self.titulares or self.tipo_titular or "titular" in self.agrupar:
+            return "`comparar_media` não separa titular: não filtre por ele nem pelo tipo, nem agrupe por ele"
         if self.indicador in ESTIMADAS and self.categoria != "municipio":
             return "Na estimativa, `comparar_media` é da cota municipal: use `categoria=municipio`"
         if "mes" in self.agrupar or self.mes_inicio != 1:
@@ -331,6 +344,46 @@ def _aviso(ausentes: list[MesesAusentes], sem_publicacao: dict[int, set[int]]) -
         nomes = ", ".join(f"{nome} ({n})" for nome, n in quantos.items())
         partes.append(f"Municípios com meses ausentes, que não contam como zero: {nomes}.")
     return " ".join(partes) or None
+
+
+def _tipo(o: Observacao) -> TipoTitular | None:
+    """Pessoa física ou jurídica; nulo se a ANM não informa o CPF/CNPJ (RN-MOD-10: não se supõe um tipo)."""
+    return next(
+        (t for t, documento in DOCUMENTO_DO_TIPO.items() if documento.fullmatch(o.titular_id or "")), None
+    )
+
+
+def _reais(valor: Decimal) -> str:
+    return "R$ " + f"{valor:,.2f}".translate(str.maketrans(",.", ".,"))
+
+
+def _notas_do_tipo(
+    recorte: Recorte, sem_tipo: list[Observacao], sem_tipo_na_ri: list[Observacao]
+) -> list[str]:
+    """RN-MOD-10, RN-ENT-04: como o tipo foi achado e quanto ficou fora por não ter tipo."""
+    if recorte.tipo_titular is None:
+        return []
+    nome = {"fisica": "pessoas físicas", "juridica": "pessoas jurídicas"}[recorte.tipo_titular]
+    notas = [
+        (
+            f"Só titulares {nome}, pelo documento em `titular_id`: 11 caracteres é CPF, 14 dígitos é CNPJ. Sem linha, "
+            "não há registro publicado desse tipo: é ausente, não zero (RN-MOD-10)."
+        )
+    ]
+
+    def fora(partes: list[Observacao]) -> str:
+        return f"{_reais(sum((Decimal(str(o.valor)) for o in partes), Decimal(0)))} em {_faixas({o.ano for o in partes})}"
+
+    if sem_tipo:
+        notas.append(
+            f"Fora da soma, porque a ANM não informa o CPF/CNPJ do titular: {fora(sem_tipo)}. Não conta como pessoa "
+            "física nem jurídica."
+        )
+    if recorte.base == "ri" and len(sem_tipo_na_ri) > len(sem_tipo):
+        notas.append(
+            f"Fora também de `valor_base`, o total da RI, pelo mesmo motivo: {fora(sem_tipo_na_ri)}."
+        )
+    return notas
 
 
 def _bases(
@@ -581,9 +634,19 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         if (not recorte.substancias or o.substancia in recorte.substancias)
         and (not recorte.titulares or o.titular_id in recorte.titulares)
     ]
-    do_recorte = [o for o in sem_municipio if not recorte.municipios or o.municipio_id in recorte.municipios]
+    sem_tipo_na_ri: list[Observacao] = []
+    if recorte.tipo_titular:
+        sem_tipo_na_ri = [o for o in sem_municipio if _tipo(o) is None]
+        sem_municipio = [o for o in sem_municipio if _tipo(o) == recorte.tipo_titular]
+
+    def nos_municipios(observacoes: list[Observacao]) -> list[Observacao]:
+        return [o for o in observacoes if not recorte.municipios or o.municipio_id in recorte.municipios]
+
+    do_recorte, sem_tipo = nos_municipios(sem_municipio), nos_municipios(sem_tipo_na_ri)
 
     somas = _somar(do_recorte, agrupar)
+    somas_sem_tipo = _somar(sem_tipo, agrupar)
+    base_sem_tipo = _bases(recorte, [], sem_tipo, sem_tipo_na_ri)
     posicoes = _posicoes(recorte, somas, sem_municipio)
     bases = _bases(recorte, todas, do_recorte, sem_municipio)
     sem_base = _sem_anos_diferentes(recorte, bases, sem_municipio)
@@ -600,6 +663,16 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         sem_publicacao = cobertura.sem_publicacao(periodo)
         primeira = soma.partes[0]
         ultimo_mes = cobertura.ultimo_mes(periodo)
+        aviso = (
+            autuacoes.aviso(soma, periodo[0], municipio) if autuacoes else _aviso(ausentes, sem_publicacao)
+        )
+        for onde, sem_documento in (
+            ("da soma", somas_sem_tipo.get(chave)),
+            ("de `valor_base`", base_sem_tipo.get(periodo)),
+        ):
+            if sem_documento:
+                fora = f"Fora {onde}, sem CPF/CNPJ do titular: {_reais(sem_documento.valor)}."
+                aviso = f"{aviso} {fora}" if aviso else fora
         comparacao, media_provisoria = medias.comparar(
             soma.valor, cobertura.anos(periodo), ultimo_mes, primeira.substancia
         )
@@ -631,9 +704,7 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
                 parcial=soma.provisoria if autuacoes else bool(sem_publicacao),
                 ultimo_mes=ultimo_mes,
                 municipios_com_meses_ausentes=len({a.municipio_id for a in ausentes}),
-                aviso=autuacoes.aviso(soma, periodo[0], municipio)
-                if autuacoes
-                else _aviso(ausentes, sem_publicacao),
+                aviso=aviso,
                 fonte="; ".join(sorted({o.fonte for o in soma.partes})),
                 edicao_fonte="; ".join(sorted({o.edicao_fonte for o in soma.partes if o.edicao_fonte}))
                 or None,
@@ -653,6 +724,7 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         dados.extend(itens[: recorte.limite])
     conferir_tamanho(len(dados), "use `limite`, um período menor ou menos campos em `agrupar`")
     notas = _notas(recorte, bases, anos_fora, sem_base, bool(medias.por_chave))
+    notas += _notas_do_tipo(recorte, sem_tipo, sem_tipo_na_ri)
     if autuacoes:
         sem_valor = sum(
             o.valor is None and o.municipio_id in (recorte.municipios or MUNICIPIOS) for o in todas
@@ -668,6 +740,7 @@ def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
             "categoria": recorte.categoria,
             "substancia": list(recorte.substancias),
             "titular_id": list(recorte.titulares),
+            "tipo_titular": recorte.tipo_titular,
             "ano_inicio": recorte.ano_inicio,
             "ano_fim": recorte.ano_fim,
             "mes_inicio": recorte.mes_inicio,
