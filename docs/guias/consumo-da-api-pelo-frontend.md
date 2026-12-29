@@ -105,7 +105,7 @@ O portal terá um botão para alternar entre o valor nominal e o valor real, cor
 
 Não monte o nome com o sufixo, nem escreva a data-base no código: ela muda sozinha todo mês de janeiro. Não ponha o nominal e o real no mesmo eixo.
 
-**A confirmar com o mantenedor:** qual das duas visões abre primeiro.
+**O gráfico abre no nominal** (decisão de 28/12/2026, RN-MOD-28), com o botão do valor real visível e o rótulo dizendo qual visão está ativa.
 
 #### Quando não há versão real
 

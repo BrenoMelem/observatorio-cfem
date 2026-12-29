@@ -95,7 +95,8 @@ Cada divergência registra as duas (ou mais) versões com a data de cada fonte. 
   4. O valor por habitante em termos reais parte do nominal publicado, já arredondado ao centavo. A diferença foi de até R$ 0,015.
   5. A autuação é corrigida pela média do ano do processo de cobrança, porque não tem mês (RN-CFE-13).
   6. A trava do IPCA é a variação mensal do Banco Central, que republica o IPCA do IBGE: pega erro de leitura, não de apuração.
-  7. O portal terá um botão para alternar entre o nominal e o real. Falta decidir qual dos dois abre primeiro.
+
+  O portal terá um botão para alternar entre o nominal e o real, e abre no nominal (decidido em 28/12/2026, RN-MOD-28).
 - **Fechamento da dimensão econômica no backend (RN-ENT-12, plano do mantenedor de 28/12/2026).** Nesta ordem:
   1. **Publicar o que está pronto:** revisão e merge dos PRs #128, #129, #130, #132, #131 e #133 na `develop`; PR da `develop` para a `main`; coletas da CFEM, do SICONFI e dos maiores mineradores; confirmação das escolhas de implementação listadas nesta seção.
   2. **Primeiro par:** PIB per capita do Brasil (implementado em 28/12/2026, falta o merge); despesa por função por habitante dos mineradores da RI (Parauapebas, Canaã dos Carajás, Marabá e Curionópolis) e dos não mineradores da RI (os outros 8). Implementado em 28/12/2026, nos PRs #137 e #138; falta o merge e, em produção, uma nova coleta da população.
