@@ -116,6 +116,13 @@ jobs:
             if [ "$ORIGEM" = "$ANM" ] || { [ -n "$SHA_ATUAL" ] && [ "$SHA_ATUAL" = "$SHA_PARCIAL" ]; }; then
               PENDENTE=false
             fi
+            if [ "$FONTE" = cfem ] && [ "$ORIGEM" != "$ANM" ] && [ "$PENDENTE" = false ]; then
+              NOMES_ATUAIS=$(sha_no_manifesto_anm "$MANIFESTO" "$ANM" autuacao)
+              NOMES_DA_PARCIAL=$(sha_no_manifesto_anm "$MANIFESTO" "$ORIGEM" autuacao)
+              if [ -n "$NOMES_ATUAIS" ] && [ "$NOMES_ATUAIS" != "$NOMES_DA_PARCIAL" ]; then
+                PENDENTE=true
+              fi
+            fi
             echo "$ARQUIVO=$PENDENTE" >> "$GITHUB_OUTPUT"
             if [ -n "$PARCIAL" ] && [[ " $MONTADAS " != *" $PARCIAL "* ]]; then
               MONTAGEM=true
