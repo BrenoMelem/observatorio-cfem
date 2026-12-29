@@ -33,6 +33,7 @@ CENTESIMO = Decimal("0.01")
 MIL = Decimal(1000)
 TODOS = len(MUNICIPIOS)
 AVISO_ZERO = "Menos de 0,005, arredondado a zero"
+AVISO_PARCIAIS = "Há município com o ano declarado só até o mês de referência"
 BRASIL = "1"
 AVISO_SEM_POPULACAO_BRASIL = (
     "Sem valor por habitante: a população do Brasil não foi publicada pelo IBGE para este ano ou não confere com a "
@@ -250,7 +251,7 @@ def _razoes(
             continue
         cima, baixo = [n for n, _ in pares], [d for _, d in pares]
         parciais = _parciais(cima)
-        aviso = "Há município com o ano declarado só até o mês de referência" if parciais else None
+        aviso = AVISO_PARCIAIS if parciais else None
         saida.append(
             _observacao(
                 conta, _soma(cima) / _soma(baixo) * 100, [*cima, *baixo], (aviso,), **(RI | parciais | campos)
@@ -563,8 +564,19 @@ def setores_no_vab(tabelas: Tabelas) -> list[Observacao]:
     return saida
 
 
-def itens_da_receita(tabelas: Tabelas) -> list[Observacao]:
-    """RN-ENT-12, RN-IND-14, RN-CFE-24: o peso de cada item na receita corrente bruta, e o que sobra (`demais`).
+@dataclass(frozen=True)
+class _ParteDaReceita:
+    """Uma categoria da composição, com o valor de cada município e ano."""
+
+    categoria: str
+    nome: str
+    linhas: dict[tuple[str, int], Linha]
+
+
+def _partes_da_receita(
+    tabelas: Tabelas, municipios: Mapping[str, str] = MUNICIPIOS
+) -> tuple[dict[tuple[str, int], Linha], list[_ParteDaReceita]]:
+    """RN-ENT-12, RN-IND-14, RN-CFE-24: a receita corrente bruta e cada parte dela, com o que sobra (`demais`).
 
     `demais` só sai com todas as partes da composição no ano, a CFEM declarada até dezembro e um resto que não seja
     negativo. As partes vêm de declarações diferentes (MSC e DCA) e podem não caber no total. Com um parcial sem SUS e
@@ -574,13 +586,9 @@ def itens_da_receita(tabelas: Tabelas) -> list[Observacao]:
     definicoes = ITENS_DA_RECEITA | (REPASSES if separados else {})
     composicao = (*COMPOSICAO, *(REPASSES if separados else ()))
     demais, nome_demais = DEMAIS_RECEITAS if separados else DEMAIS_COM_REPASSES
-    receita = _municipais(_linhas(tabelas, RECEITA, "BRL nominal"))
-    fonte = "SICONFI: item ÷ receita corrente bruta (DCA, Anexo I-C)"
-    conta = _Conta(PERCENTUAL_RECEITA, "%", fonte)
-    itens = {i: _municipais(_linhas(tabelas, i, "BRL nominal")) for i in definicoes}
-    saida = []
-    for indicador, (categoria, nome) in definicoes.items():
-        saida += _razoes(conta, itens[indicador], receita, categoria=categoria, categoria_nome=nome)
+    receita = _municipais(_linhas(tabelas, RECEITA, "BRL nominal"), municipios)
+    itens = {i: _municipais(_linhas(tabelas, i, "BRL nominal"), municipios) for i in definicoes}
+    saida = [_ParteDaReceita(categoria, nome, itens[i]) for i, (categoria, nome) in definicoes.items()]
     resto: dict[tuple[str, int], Linha] = {}
     for chave, total in receita.items():
         partes = [itens[i][chave] for i in composicao if chave in itens[i]]
@@ -593,7 +601,60 @@ def itens_da_receita(tabelas: Tabelas) -> list[Observacao]:
             "conferencia": _conferencia([total, *partes]),
             "estado_validacao": "provisório" if provisorio else total["estado_validacao"],
         }
-    saida += _razoes(conta, resto, receita, categoria=demais, categoria_nome=nome_demais)
+    return receita, [*saida, _ParteDaReceita(demais, nome_demais, resto)]
+
+
+FONTE_RECEITA = "SICONFI: item ÷ receita corrente bruta (DCA, Anexo I-C)"
+
+
+def itens_da_receita(tabelas: Tabelas) -> list[Observacao]:
+    """RN-IND-14, RN-MOD-18: o peso de cada parte na receita corrente bruta de cada município e da RI."""
+    receita, partes = _partes_da_receita(tabelas)
+    conta = _Conta(PERCENTUAL_RECEITA, "%", FONTE_RECEITA)
+    return [
+        o
+        for p in partes
+        for o in _razoes(conta, p.linhas, receita, categoria=p.categoria, categoria_nome=p.nome)
+    ]
+
+
+def itens_da_receita_do_grupo(tabelas: Tabelas, recorte: Recorte) -> list[Observacao]:
+    """RN-IND-14, RN-MOD-18: a mesma conta da RI (soma ÷ soma) para um grupo de municípios, sem a linha de cada um.
+
+    O ano em que falta a parte ou a receita de algum deles sai `ausente`, com o nome no `aviso` (RN-TER-02, RN-MOD-10).
+    A parte que nenhum deles tem no ano não sai, como a CFEM declarada e `demais` antes de 2019 (RN-CFE-24).
+    """
+    receita, partes = _partes_da_receita(tabelas, recorte.municipios)
+    com_receita: dict[int, set[str]] = defaultdict(set)
+    for codigo, ano in receita:
+        com_receita[ano].add(codigo)
+    n = recorte.total
+    conta = _Conta(PERCENTUAL_RECEITA + recorte.sufixo, "%", f"{FONTE_RECEITA}, soma dos {n} municípios")
+    saida = []
+    for p in partes:
+        anos: dict[int, list[tuple[Linha, Linha]]] = defaultdict(list)
+        for chave, x in sorted(p.linhas.items(), key=lambda item: item[0]):
+            if chave in receita and receita[chave]["valor"] > 0:
+                anos[chave[1]].append((x, receita[chave]))
+        for ano, pares in sorted(anos.items()):
+            cima, baixo = [c for c, _ in pares], [b for _, b in pares]
+            campos: dict[str, object] = {
+                "categoria": p.categoria,
+                "categoria_nome": p.nome,
+                # A coleta só conhece a data de entrega dos membros da RI: a de um não vale pelo grupo.
+                "edicao_fonte": None,
+            }
+            if len(pares) != n:
+                motivo = "com receita corrente declarada, mas sem o que esta parte exige"
+                aviso = _faltam(cima, com_receita[ano], motivo, recorte)
+                saida.append(_ausente(conta, [*cima, *baixo], aviso, recorte.territorio, **campos))
+                continue
+            parciais = _parciais(cima)
+            avisos = (recorte.aviso, AVISO_PARCIAIS if parciais else None)
+            campos |= {**recorte.territorio, **parciais, "municipios_na_media": n}
+            saida.append(
+                _observacao(conta, _soma(cima) / _soma(baixo) * 100, [*cima, *baixo], avisos, **campos)
+            )
     return saida
 
 

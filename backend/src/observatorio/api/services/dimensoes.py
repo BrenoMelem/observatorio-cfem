@@ -126,6 +126,8 @@ MAIORES_MINERADORES = (
     "investimento_pago_por_habitante_maiores_mineradores",
 )
 """RN-TER-09, RN-MOD-18: a mesma razão da RI, para os dez municípios que mais recebem CFEM (nível `grupo`)."""
+RECEITAS_MINERADORES_PARA = "percentual_na_receita_corrente_maiores_mineradores_para"
+"""RN-TER-09, RN-IND-14: a composição da receita dos 8 mineradores do Pará (nível `grupo`), com a conta da RI."""
 CONTAS_PRONTAS = (
     *CONTAS_DO_PIB,
     *CONTAS_DO_SICONFI,
@@ -226,6 +228,7 @@ DIMENSOES = {
         *POR_HABITANTE_RI,
         *DESPESA_GRUPOS_RI,
         *MAIORES_MINERADORES,
+        RECEITAS_MINERADORES_PARA,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
     "institucional": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -336,6 +339,7 @@ MOTIVOS = {
     **dict.fromkeys(
         MAIORES_MINERADORES, "Sai com a primeira coleta aprovada dos maiores mineradores (RN-TER-09)."
     ),
+    RECEITAS_MINERADORES_PARA: "Sai com a próxima coleta aprovada do SICONFI (RN-TER-09, RN-IND-14).",
     "atividade_principal_vab": (
         "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada das atividades (RN-FNT-02)."
     ),
@@ -402,6 +406,10 @@ LACUNAS = {
         (
             "Valores por habitante dos maiores mineradores: ausentes no ano em que falta algum dos 10 municípios, com o "
             "nome no `aviso`; função e subfunção sem linha seguem o tratamento da RI (RN-TER-09, RN-MOD-18)."
+        ),
+        (
+            "Composição da receita corrente dos mineradores do Pará: ausente no ano em que a parte falta em algum dos 8 "
+            "municípios, com o nome no `aviso`; sem CFEM declarada e sem `demais` antes de 2019 (RN-TER-09, RN-IND-14)."
         ),
     ],
     "ambiental": ["Uso do solo, emissões e saneamento domiciliar: sem publicação homologada nesta camada."],
@@ -803,7 +811,7 @@ def consultar(
         o.indicador.startswith(
             ("despesa_cfem_", "despesa_nao_cfem_", "despesa_total_", "receita_cfem_", "percentual_")
         )
-        and o.indicador not in (*IMPOSTOS, CFEM_DCA, PERCENTUAL_CFEM_DCA)
+        and o.indicador not in (*IMPOSTOS, CFEM_DCA, PERCENTUAL_CFEM_DCA, RECEITAS_MINERADORES_PARA)
         for o in todas
     ):
         notas.append(
@@ -1013,6 +1021,16 @@ def consultar(
             "lista está no `metodo` dos metadados (RN-TER-09). A conta é a da RI, soma dos dez ÷ população "
             "dos dez (RN-MOD-18), e o ano sem algum deles sai ausente, com o nome no `aviso`. Marabá está na RI e no "
             "grupo. Não são `mineradores_pa` nem `mineradores_br`. O filtro de município não esconde estas linhas."
+        )
+    if any(o.indicador == RECEITAS_MINERADORES_PARA for o in todas):
+        notas.append(
+            "Composição da receita corrente dos mineradores do Pará (`percentual_na_receita_corrente_maiores_mineradores_para`, "
+            f"nível `grupo`, RN-TER-09, RN-IND-14): {', '.join(MINERADORES_DO_PARA_SEM_FOCO.values())}, sem Parauapebas e "
+            "Canaã dos Carajás. As categorias e a conta são as da linha da RI de `percentual_na_receita_corrente`: soma da "
+            "parte ÷ soma da receita corrente bruta dos 8 (RN-MOD-18), e não a média dos percentuais. `iptu` e `issqn` já "
+            "estão em `impostos_proprios`: não some. A parte que falta em algum dos 8 sai ausente no ano, com o nome no "
+            "`aviso`. A CFEM declarada e `demais` só saem desde 2019. Não é `mineradores_pa`, da CFEM declarada, nem "
+            "`maiores_mineradores`, os do Brasil. O filtro de município não esconde estas linhas."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

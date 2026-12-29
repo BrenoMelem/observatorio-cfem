@@ -387,6 +387,10 @@
   "linhas": 1218,
   "mensal": false
  },
+ "percentual_na_receita_corrente_maiores_mineradores_para": {
+  "linhas": 105,
+  "mensal": false
+ },
  "percentual_setor_no_vab": {
   "linhas": 624,
   "mensal": false

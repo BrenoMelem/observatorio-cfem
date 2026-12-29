@@ -99,7 +99,7 @@ class Observacao(BaseModel):
             "todos sem Parauapebas e Canaã dos Carajás; `maiores_mineradores`, os dez que mais recebem CFEM, sem "
             "os mesmos dois (RN-TER-09, 28/12/2026). Na despesa por habitante da RI dividida em dois grupos (RN-MOD-18, "
             "28/12/2026), `mineradores_ri` (Parauapebas, Canaã dos Carajás, Marabá e Curionópolis) e "
-            "`nao_mineradores_ri` (os outros 8 da RI). Nas médias da CFEM, `maiores_mineradores_para`: os 8 "
+            "`nao_mineradores_ri` (os outros 8 da RI). Nas médias da CFEM e na composição da receita, `maiores_mineradores_para`: os 8 "
             "mineradores do Pará sem Parauapebas e Canaã dos Carajás (RN-TER-09). Nulo nos outros níveis."
         ),
         examples=["mineradores_pa"],

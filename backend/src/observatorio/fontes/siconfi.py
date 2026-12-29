@@ -47,7 +47,7 @@ from observatorio.modelo.lote import (
     ReferenciaReceita,
 )
 from observatorio.modelo.observacao import Observacao
-from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.modelo.territorios import MINERADORES_DO_PARA_SEM_FOCO, MUNICIPIOS
 
 API = "https://apidatalake.tesouro.gov.br/ords/siconfi/tt"
 PRIMEIRO_ANO = 2013  # RN-FNT-04 e RN-TMP-15: a série começa em 2013
@@ -550,6 +550,7 @@ def coletar(
     dca_ie_outros: dict[tuple[str, int], list[dict[str, Any]]] = {}
     icms_uf: dict[tuple[str, int], Decimal | str] = {}
     impostos_uf: dict[tuple[str, int], tuple[Decimal, Decimal] | str] = {}
+    mineradores_uf: dict[tuple[str, int], siconfi_receitas.ValoresDca] = {}
     anos_icms = tuple(a for a in lista_anos if a < corrente)
     if uf_comparacao:
         for item in arquivo.consultar("entes", {}):
@@ -598,6 +599,9 @@ def coletar(
                     linhas_lidas += len(itens)
                 icms_uf[(codigo, ano)] = siconfi_receitas.cota_parte_icms(itens, ano)
                 impostos_uf[(codigo, ano)] = siconfi_receitas.impostos_e_receita(itens, ano)
+                if codigo in MINERADORES_DO_PARA_SEM_FOCO:
+                    # Composição da receita dos mineradores do Pará (RN-TER-09, RN-IND-14): a mesma DCA I-C.
+                    mineradores_uf[(codigo, ano)] = siconfi_receitas.extrair_dca(itens, [], ano)
     dicionario = siconfi_cfem.montar_dicionario(dca_ic)
     receita_dca: dict[tuple[str, int], ReceitaDca] = {}
     populacao_dca: dict[tuple[str, int], int] = {}
@@ -667,6 +671,16 @@ def coletar(
         icms_uf=icms_uf,
         municipios_uf=tuple(sorted(entes)),
         impostos_uf=impostos_uf,
+        # Sem a edição da DCA: o extrato de entregas só é consultado para os 12.
+        receitas_mineradores=siconfi_receitas.converter(
+            mineradores_uf, (), coletado_em, MINERADORES_DO_PARA_SEM_FOCO
+        ),
+        ausencias_mineradores={
+            (c, a, i): motivo for (c, a), v in mineradores_uf.items() for i, motivo in v.ausentes.items()
+        },
+        avisos_mineradores={
+            (c, a, i): aviso for (c, a), v in mineradores_uf.items() for i, aviso in v.avisos.items()
+        },
         populacao_cfem=populacao,
         classes_anm=classes,
         dicionario_cfem=dicionario.relatorio(),

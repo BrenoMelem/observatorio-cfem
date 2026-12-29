@@ -27,6 +27,7 @@ from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from typing import Literal
 
+from observatorio.fontes import siconfi_cfem
 from observatorio.fontes.siconfi_cfem import (
     COM_POR_HABITANTE,
     DEPENDEM_DA_FONTE,
@@ -56,7 +57,7 @@ from observatorio.modelo.lote import (
     Resultado,
 )
 from observatorio.modelo.observacao import Observacao
-from observatorio.modelo.territorios import MUNICIPIOS, MUNICIPIOS_FOCO
+from observatorio.modelo.territorios import MINERADORES_DO_PARA_SEM_FOCO, MUNICIPIOS, MUNICIPIOS_FOCO
 
 ESTAGIOS = ("empenhada", "liquidada", "paga")
 ZERO = Decimal(0)
@@ -1089,6 +1090,81 @@ def percentual_impostos(
         "anos": relatorio,
     }
     return saida, resumo
+
+
+def partes_dos_mineradores_para(
+    lote: LoteDespesa, aprovadas: Iterable[Observacao], indicadores: frozenset[str]
+) -> tuple[list[Observacao], dict[str, object]]:
+    """RN-TER-09, RN-IND-14 (28/12/2026): as receitas dos 8 mineradores do Pará, só para a soma do grupo.
+
+    Marabá e Curionópolis entram com o valor já publicado e a marca dele. Os 6 de fora da RI entram com a DCA e, desde
+    2019, com a CFEM da MSC que as médias da CFEM declarada já leem; eles não são publicados um a um. A CFEM deles é
+    conferida com a DCA, como a dos 12; os itens da DCA ficam `sem referência`, porque a coleta não baixa o RREO deles.
+    """
+    fora_da_ri = {c: n for c, n in MINERADORES_DO_PARA_SEM_FOCO.items() if c not in MUNICIPIOS}
+    partes = [
+        o for o in aprovadas if o.municipio_id in MINERADORES_DO_PARA_SEM_FOCO and o.indicador in indicadores
+    ]
+    partes += [
+        o.model_copy(update={"estado_validacao": "validado", "conferencia": "sem referência"})
+        for o in lote.receitas_mineradores
+        if o.indicador in indicadores
+    ]
+    for (codigo, ano), m in sorted(lote.comparacao.items()):
+        if codigo not in fora_da_ri:
+            continue
+        valor = _dinheiro(m.identificacao.receita_cfem)
+        partes.append(
+            Observacao(
+                indicador=siconfi_cfem.INDICADOR_RECEITA,
+                municipio_id=codigo,
+                municipio_nome=fora_da_ri[codigo],
+                nivel_territorial="município",
+                ano=ano,
+                mes=None,
+                valor=valor,
+                unidade="BRL nominal",
+                natureza_valor="zero real" if valor == 0 else "informado",
+                estado_validacao=_estado(ano, lote),
+                fonte=siconfi_cfem.FONTE,
+                edicao_fonte=None,
+                atualizado_em=lote.coletado_em,
+                versao_tratamento=siconfi_cfem.VERSAO_TRATAMENTO,
+                mes_referencia=m.identificacao.mes_referencia,
+                conferencia=_conferencia(
+                    _conferir(m.identificacao, m.receita_dca, m.totais_dca, m.funcoes_dca)
+                ),
+            )
+        )
+    relatorio: dict[str, object] = {
+        "regra": (
+            "RN-TER-09, RN-MOD-18, RN-IND-14 (28/12/2026): soma de cada parte ÷ soma da receita corrente bruta dos 8 "
+            "mineradores do Pará, sem Parauapebas e Canaã dos Carajás; só sai a linha do grupo"
+        ),
+        "municipios": MINERADORES_DO_PARA_SEM_FOCO,
+        "sem_valor_fora_da_ri": [
+            {"chave": f"{c}:{a}:{i}", "motivo": motivo}
+            for (c, a, i), motivo in sorted(lote.ausencias_mineradores.items())
+            if i in indicadores
+        ]
+        + [
+            {
+                "chave": f"{c}:{a}:{siconfi_cfem.INDICADOR_RECEITA}",
+                "motivo": "sem MSC de dezembro, novembro ou outubro",
+            }
+            for c in sorted(fora_da_ri if lote.comparacao else {})
+            for a in lote.anos
+            if a >= siconfi_cfem.PRIMEIRO_ANO_MSC
+            and a < (lote.ano_corrente or a + 1)
+            and (c, a) not in lote.comparacao
+        ],
+        "avisos_fora_da_ri": [
+            {"chave": f"{c}:{a}:{i}", "aviso": aviso}
+            for (c, a, i), aviso in sorted(lote.avisos_mineradores.items())
+            if i in indicadores
+        ],
+    }
+    return partes, relatorio
 
 
 def validar(lote: LoteDespesa, anterior: dict[str, object] | None = None) -> Resultado:
