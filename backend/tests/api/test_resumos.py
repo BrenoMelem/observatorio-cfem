@@ -190,4 +190,4 @@ def test_rotas_e_erros(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest
 
 def test_so_series_anuais() -> None:
     assert "atividade_principal_vab" not in RESUMIVEIS
-    assert not [i for i in RESUMIVEIS if i.endswith("_acumulada")]
+    assert not [i for i in RESUMIVEIS if i.endswith(("_acumulada", "_periodo", "_posicao"))]

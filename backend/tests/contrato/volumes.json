@@ -19,8 +19,24 @@
   "linhas": 3240,
   "mensal": true
  },
+ "cfem_arrecadada_media_periodo": {
+  "linhas": 3312,
+  "mensal": false
+ },
+ "cfem_arrecadada_media_substancia": {
+  "linhas": 5118,
+  "mensal": false
+ },
+ "cfem_arrecadada_municipios_no_ranking": {
+  "linhas": 46,
+  "mensal": false
+ },
  "cfem_arrecadada_por_habitante": {
   "linhas": 93,
+  "mensal": false
+ },
+ "cfem_arrecadada_posicao": {
+  "linhas": 324,
   "mensal": false
  },
  "cfem_autuacao": {
@@ -43,6 +59,10 @@
   "linhas": 3240,
   "mensal": true
  },
+ "cfem_cota_municipal_media_periodo": {
+  "linhas": 3312,
+  "mensal": false
+ },
  "cfem_cota_municipal_regra_atual_media": {
   "linhas": 276,
   "mensal": false
@@ -50,6 +70,10 @@
  "cfem_cota_municipal_regra_atual_media_acumulada": {
   "linhas": 3240,
   "mensal": true
+ },
+ "cfem_cota_municipal_regra_atual_media_periodo": {
+  "linhas": 3312,
+  "mensal": false
  },
  "cfem_estimada": {
   "linhas": 10614,
@@ -243,6 +267,10 @@
   "linhas": 13,
   "mensal": false
  },
+ "percentual_cfem_declarada_dca_na_receita_corrente": {
+  "linhas": 30,
+  "mensal": false
+ },
  "percentual_cfem_executada_empenhada": {
   "linhas": 97,
   "mensal": false
@@ -345,6 +373,10 @@
  },
  "receita_cfem_declarada": {
   "linhas": 148,
+  "mensal": false
+ },
+ "receita_cfem_declarada_dca": {
+  "linhas": 30,
   "mensal": false
  },
  "receita_cfem_declarada_por_habitante": {

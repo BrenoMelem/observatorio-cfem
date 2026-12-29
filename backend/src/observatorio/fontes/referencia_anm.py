@@ -217,6 +217,31 @@ def extrair_municipal(html: str, ano: int, arredondada: bool = False) -> dict[st
     return saida
 
 
+def ranking_municipal(html: str, ano: int) -> tuple[dict[str, int], int]:
+    """RN-VPU-07: a posição dos 12 na tabela do Pará, pelo total do ano, e quantos municípios têm valor nela.
+
+    A tabela traz todos os municípios do estado com arrecadação. Empate tem a mesma posição (1, 1, 3).
+    """
+    totais: dict[str, Decimal] = {}
+    for linha in _ler(html).linhas:
+        if len(linha) != 2 + MESES or _chave_nome(linha[-1]) == "TOTAL":  # a última é o cabeçalho
+            continue
+        nome, total = _chave_nome(linha[0]), valor_brl(linha[-1])
+        if nome in totais:
+            raise ValueError(f"ANM Extra, {ano}: município repetido na tabela: {linha[0]}")
+        if total:
+            _conferir_total(f"{ano} {linha[0]}", [valor_brl(c) for c in linha[1 : 1 + MESES]], total)
+            totais[nome] = total
+    if not totais:
+        raise ValueError(f"ANM Extra, {ano}: nenhum município na tabela (layout alterado?)")
+    posicoes = {
+        codigo: 1 + sum(outro > totais[nome] for outro in totais.values())
+        for nome, codigo in _CODIGO_POR_NOME.items()
+        if nome in totais
+    }
+    return posicoes, len(totais)
+
+
 def extrair_nacional(html: str, ano: int) -> Decimal:
     """RN-CFE-12: total anual do rodapé `Total:` da tabela por estado."""
     rodapes = [r for r in _ler(html).rodape if r and r[0].startswith("Total")]

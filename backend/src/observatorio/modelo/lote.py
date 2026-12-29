@@ -11,7 +11,8 @@ from observatorio.modelo.observacao import Observacao
 class AcumuladoNacional:
     """Soma da arrecadação de janeiro ao `mes` na RI (`RI`), no Pará (15) ou no Brasil (1) e os municípios com registro nela.
 
-    Base das médias por município (RN-CFE-27). Só conta linha com município identificado.
+    Base das médias por município (RN-CFE-27). Só conta linha com município identificado. Com `substancia`, a soma e
+    os municípios são só os dela (RN-CFE-28).
     """
 
     territorio_id: str
@@ -20,7 +21,24 @@ class AcumuladoNacional:
     sem_foco: bool
     total: Decimal
     municipios: int
+    substancia: str | None = None
     municipios_novos: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PosicaoNoRanking:
+    """A posição de um município da RI pela arrecadação de janeiro ao `mes`, no Pará (15) ou no Brasil (1).
+
+    Empate tem a mesma posição (1, 1, 3). `municipios` é quantos têm registro no período, isto é, o tamanho do ranking.
+    """
+
+    territorio_id: str
+    municipio_id: str
+    ano: int
+    mes: int
+    total: Decimal
+    posicao: int
+    municipios: int
 
 
 @dataclass(frozen=True)
@@ -37,7 +55,11 @@ class Lote:
     centavo só no fim, RN-CFE-11), base dos totais do Pará da estimativa pela lei (RN-CFE-26, exceção de
     20/12/2026), e `detalhe` abre cada município e mês por substância agrupada e titular (D4 de 23/12/2026).
     `acumulados` são as bases das médias da RI, do Pará e do Brasil (RN-CFE-27), e `sem_municipio`, a soma por ano das
-    linhas sem código de município válido, que ficam fora delas.
+    linhas sem código de município válido, que ficam fora delas. `acumulados_substancia` é o mesmo por substância, só
+    das que têm registro em algum município da RI. `municipios_no_periodo` conta os municípios distintos de vários anos:
+    (território, sem foco, ano inicial, ano final, mês final) → quantos. `posicoes` é o ranking dos 12 no Pará e no
+    Brasil. Os três trazem dezembro de cada ano e, no último ano do arquivo, todos os meses, porque só a validação sabe
+    até que mês ele está fechado (RN-CFE-06).
     """
 
     observacoes: tuple[Observacao, ...]
@@ -59,6 +81,9 @@ class Lote:
     detalhe: tuple[Observacao, ...] = ()
     acumulados: tuple[AcumuladoNacional, ...] = ()
     sem_municipio: dict[str, str] = field(default_factory=dict)
+    acumulados_substancia: tuple[AcumuladoNacional, ...] = ()
+    municipios_no_periodo: dict[tuple[str, bool, int, int, int], int] = field(default_factory=dict)
+    posicoes: tuple[PosicaoNoRanking, ...] = ()
     # Bases brutas de arrecadação para aplicar as frações antes de arredondar (RN-CFE-11, RN-CFE-26).
     totais_municipais_exatos: dict[tuple[str, int, int], Decimal] = field(default_factory=dict)
     totais_nacionais_exatos: dict[str, Decimal] = field(default_factory=dict)
@@ -183,7 +208,8 @@ class MunicipioComparacao:
 class ReferenciaReceita:
     """Referência da conferência informativa da receita corrente, do ICMS e do investimento (RN-ENT-12).
 
-    `origem` é `RREO Anexo 1`, `RREO Anexo 3` ou `MSC de dezembro`.
+    `origem` é `RREO Anexo 1`, `RREO Anexo 3`, `MSC de dezembro` ou, na CFEM declarada na DCA de 2013 a 2018, a CFEM
+    recebida da ANM (RN-CFE-24, 28/12/2026).
     """
 
     valor: Decimal

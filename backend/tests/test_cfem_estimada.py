@@ -322,7 +322,7 @@ def _gz(pasta: Path, nome: str, conteudo: bytes) -> str:
 def test_coleta_publica_as_duas_series_e_a_api_serve(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
 ) -> None:
-    """RN-CFE-26 de ponta a ponta: coleta da CFEM → pacote parcial com os 10 indicadores → API em JSON e CSV."""
+    """RN-CFE-26 de ponta a ponta: coleta da CFEM → pacote parcial com os 16 indicadores → API em JSON e CSV."""
     from observatorio import coleta
     from observatorio.api.main import app
 
@@ -338,8 +338,9 @@ def test_coleta_publica_as_duas_series_e_a_api_serve(
 
     monkeypatch.setattr(coleta, "converter", converter_com_registros)
     evidencias = tmp_path / "evidencias"
+    tabela_pa = (TABELA_ESTADOS_2018.parents[1] / "anm-extra-pa-2025.html").read_bytes()
     sha_pa = {
-        ano: _gz(evidencias, f"anm-pa-{ano}", f"captura sintética {ano}".encode()) for ano in (2017, 2018)
+        ano: _gz(evidencias, f"anm-pa-{ano}", tabela_pa + f"<!-- {ano} -->".encode()) for ano in (2017, 2018)
     }
     sha_br_2017 = _gz(evidencias, "anm-brasil-2017", b"<html>sem a linha do Para</html>")
     sha_br_2018 = _gz(evidencias, "anm-brasil-2018", TABELA_ESTADOS_2018.read_bytes())
@@ -370,6 +371,9 @@ def test_coleta_publica_as_duas_series_e_a_api_serve(
     assert (
         para_2018[0]["referencia"] == "1294063533.93" and para_2018[0]["documento"]["sha256"] == sha_br_2018
     )
+    # A tabela da amostra é de outro ano: a posição no Pará não confere e fica fora, e a do Brasil sai (RN-VPU-07).
+    fora = relatorio["cfem_posicao"]["fora_da_publicacao"]
+    assert [f[:9] for f in fora] == ["Pará 2017", "Pará 2018"]
     pacote = json.loads((tmp_path / "publicado" / "pacote.json").read_text(encoding="utf-8"))
     assert set(pacote["indicadores"]) == {
         "cfem_arrecadada",
@@ -380,6 +384,12 @@ def test_coleta_publica_as_duas_series_e_a_api_serve(
         "cfem_cota_municipal_media_acumulada",
         "cfem_cota_municipal_regra_atual_media",
         "cfem_cota_municipal_regra_atual_media_acumulada",
+        "cfem_arrecadada_media_periodo",
+        "cfem_cota_municipal_media_periodo",
+        "cfem_cota_municipal_regra_atual_media_periodo",
+        "cfem_arrecadada_media_substancia",
+        "cfem_arrecadada_posicao",
+        "cfem_arrecadada_municipios_no_ranking",
         INDICADOR,
         INDICADOR_REGRA_ATUAL,
     }
