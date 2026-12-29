@@ -218,7 +218,10 @@ A mesma coleta publica as médias nos níveis `RI`, `estado` (Pará) e `pais` (B
 - **`cfem_cota_municipal_media`:** a da cota do município produtor pela lei do ano (65% até 2017, 60% desde 2018). É estimativa, não repasse.
 - **`cfem_cota_municipal_regra_atual_media`:** a mesma cota com 60% em todos os anos (simulação).
 
-As duas da cota também têm a versão `_acumulada`.
+- **`cfem_arrecadada_media_periodo`:** a de vários anos somados. `ano` é o último, e o primeiro vem na `categoria`, depois do denominador (`com_registro.2015`). Há uma linha para cada par de anos.
+- **`cfem_arrecadada_media_substancia`:** a do ano, por substância (`com_registro.FERRO`), com o nome agrupado como na RN-CFE-28. Só as substâncias com registro em algum dos 12 municípios.
+
+As duas da cota também têm as versões `_acumulada` e `_periodo`.
 
 | `categoria` | Denominador |
 | --- | --- |
@@ -228,8 +231,21 @@ As duas da cota também têm a versão `_acumulada`.
 | `todos_sem_foco` | todos, sem Parauapebas e Canaã dos Carajás |
 
 - **Conferência:** o numerador do ano fechado é comparado com a tabela da ANM por estado, em 1%. No Brasil, o ano que não confere fica fora; no Pará, sai marcado no campo `conferencia`. O ano em aberto desses dois sai como "sem referência". Na RI, a média é conferida quando a soma do arquivo iguala a da `cfem_arrecadada` publicada; se incluir valor sem conferência, sai como "sem referência".
+- **Conferência do período:** só sai se todos os anos dele saem, e leva a pior marca entre eles. O denominador é contado no arquivo: cada município entra uma vez, mesmo com registro em vários anos.
+- **Conferência por substância:** sai como "sem referência", porque nenhuma tabela da ANM por substância foi capturada. Na RI, o ano só sai se a soma das substâncias fechar com o total publicado.
 - **Relatório:** a seção `cfem_medias` traz o numerador e os denominadores de cada ano, o que ficou fora e a soma das linhas sem município identificado.
 - **Consulta:** `/api/v1/dimensoes/economica?indicador=cfem_arrecadada_media&categoria=com_registro`.
+
+## Posição no ranking do Pará e do Brasil (RN-ENT-01)
+
+- **`cfem_arrecadada_posicao`:** a posição de cada um dos 12 no ano. A `categoria` diz o ranking, `para` ou `brasil`. Empate tem a mesma posição (1, 1, 3).
+- **`cfem_arrecadada_municipios_no_ranking`:** quantos municípios têm registro no ano, no nível `estado` ou `pais`.
+- **Ausência:** município sem registro no ano não tem posição. Os outros municípios do Pará e do Brasil não são publicados.
+- **Ano em aberto:** só os meses fechados, até `mes_referencia`, como provisória (RN-CFE-06).
+- **Conferência no Pará:** a posição dos 12 e o tamanho do ranking são refeitos com a tabela da ANM por município, guardada em `data/evidencias-anm`. O ano que diverge, ou sem a tabela, não sai. O ano aberto sai como "sem referência".
+- **Conferência no Brasil:** só sai o ano em que o total nacional confere com a ANM. A ordem dos municípios sai como "sem referência", porque nenhuma tabela capturada traz os de todo o país.
+- **Relatório:** seção `cfem_posicao`.
+- **Consulta:** `/api/v1/dimensoes/economica?indicador=cfem_arrecadada_posicao&categoria=brasil`.
 
 ## Estimativa pela lei (RN-CFE-25 e RN-CFE-26)
 

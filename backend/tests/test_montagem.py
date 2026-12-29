@@ -41,7 +41,7 @@ def test_montar_junta_as_fontes_e_a_api_serve(
         *validacao.INDICADORES_ICMS,
         validacao.INDICADOR_PERCENTUAL_IMPOSTOS,
         *CONTAS_DO_SICONFI,
-    }
+    } - {siconfi_receitas.INDICADOR_CFEM_DCA}  # só até 2018 (RN-CFE-24), e o recorte é de 2024
     assert {"qualidade-cfem.json", "qualidade-siconfi.json"} <= descricao.arquivos.keys()
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
     dados = TestClient(app).get("/api/v1/dimensoes/economica").json()["dados"]

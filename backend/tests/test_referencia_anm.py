@@ -15,6 +15,7 @@ from observatorio.fontes.referencia_anm import (
     extrair_distribuicao_nacional,
     extrair_municipal,
     extrair_nacional,
+    ranking_municipal,
     referencias_municipais,
 )
 from observatorio.referencias import atualizar
@@ -36,6 +37,21 @@ def test_amostra_real_municipal_e_nacional() -> None:
     assert valores["1505536"][0] == Decimal("120784171.37")
     assert sum(v for v in valores["1502152"] if v is not None) == Decimal("1248202989.59")
     assert extrair_nacional(BRASIL, 2025) == Decimal("7910068296.76")
+
+
+def test_ranking_do_para_na_tabela_da_anm() -> None:
+    """RN-VPU-07: conta todos os municípios com valor na tabela, e não só os 12; empate tem a mesma posição."""
+    posicoes, tamanho = ranking_municipal(PA, 2025)
+    assert tamanho == 3  # Abaetetuba conta
+    assert posicoes == {"1502152": 1, "1505536": 2}
+    linha = "<tr><td>{}</td><td>1,00</td>" + "<td></td>" * 11 + "<td>1,00</td></tr>"
+    empate = "".join(linha.format(n) for n in ("Marabá", "Belém", "Piçarra"))
+    vazia = "<tr><td>Curionópolis</td>" + "<td></td>" * 13 + "</tr>"
+    assert ranking_municipal(f"<table>{empate}{vazia}</table>", 2025) == ({"1504208": 1, "1505635": 1}, 3)
+    with pytest.raises(ValueError, match="nenhum município"):
+        ranking_municipal("<table></table>", 2025)
+    with pytest.raises(ValueError, match="repetido"):
+        ranking_municipal(f"<table>{empate}{empate}</table>", 2025)
 
 
 def test_layout_alterado_falha() -> None:

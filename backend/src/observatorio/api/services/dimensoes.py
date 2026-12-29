@@ -37,6 +37,15 @@ MEDIAS_CFEM = (
     "cfem_cota_municipal_regra_atual_media",
     "cfem_cota_municipal_regra_atual_media_acumulada",
 )
+MEDIAS_DO_PERIODO = (
+    "cfem_arrecadada_media_periodo",
+    "cfem_cota_municipal_media_periodo",
+    "cfem_cota_municipal_regra_atual_media_periodo",
+)
+MEDIA_POR_SUBSTANCIA = "cfem_arrecadada_media_substancia"
+POSICOES = ("cfem_arrecadada_posicao", "cfem_arrecadada_municipios_no_ranking")
+COMPLEMENTOS_CFEM = (*MEDIAS_DO_PERIODO, MEDIA_POR_SUBSTANCIA, *POSICOES)
+"""Saem da coleta da CFEM arrecadada desde 28/12/2026; um parcial anterior não os tem."""
 AUTUACOES = ("cfem_autuada", "cfem_autuacao", "cfem_autuada_media")
 POR_HABITANTE_IBGE = (
     "cfem_arrecadada_por_habitante",
@@ -57,6 +66,9 @@ IMPOSTOS = (
 )
 REPASSES = ("transferencias_sus", "transferencias_fundeb")
 """SUS e FUNDEB, itens da composição da receita (RN-IND-14, 28/12/2026)."""
+CFEM_DCA = "receita_cfem_declarada_dca"
+PERCENTUAL_CFEM_DCA = "percentual_cfem_declarada_dca_na_receita_corrente"
+"""CFEM declarada na DCA de 2013 a 2018, separada da série da MSC (RN-CFE-24, 28/12/2026)."""
 CONTAS_DO_PIB = (
     "pib_per_capita_ri",
     "pib_indice",
@@ -82,6 +94,7 @@ POR_HABITANTE_RI = (
 CONTAS_PRONTAS = (
     *CONTAS_DO_PIB,
     *CONTAS_DO_SICONFI,
+    PERCENTUAL_CFEM_DCA,
     *MEDIAS_ANUAIS_DE_PRECO,
     POPULACAO_MEDIA,
     *POR_HABITANTE_RI,
@@ -105,6 +118,7 @@ DIMENSOES = {
         "cfem_cota_municipal_media_acumulada",
         "cfem_cota_municipal_regra_atual_media",
         "cfem_cota_municipal_regra_atual_media_acumulada",
+        *COMPLEMENTOS_CFEM,
         "cfem_autuada",
         "cfem_autuacao",
         "cfem_autuada_media",
@@ -168,6 +182,8 @@ DIMENSOES = {
         *POR_HABITANTE_IBGE,
         *IMPOSTOS,
         *REPASSES,
+        CFEM_DCA,
+        PERCENTUAL_CFEM_DCA,
         *CONTAS_DO_PIB,
         *CONTAS_DO_SICONFI,
         *MEDIAS_ANUAIS_DE_PRECO,
@@ -180,6 +196,10 @@ MOTIVOS = {
     "cfem_arrecadada": "Lote da API CFEM sem homologação demonstrada para esta camada (RN-VPU-10).",
     "cfem_arrecadada_detalhada": "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-28).",
     **dict.fromkeys(MEDIAS_CFEM, "Sai com a próxima coleta aprovada da CFEM arrecadada (RN-CFE-27)."),
+    **dict.fromkeys(
+        COMPLEMENTOS_CFEM,
+        "O pacote publicado vem de uma coleta da CFEM arrecadada anterior a esta série; ela sai com a próxima aprovada.",
+    ),
     **dict.fromkeys(AUTUACOES, "Sai com a primeira coleta aprovada das autuações da ANM (RN-CFE-13)."),
     "cfem_recebida": (
         "Distribuição da CFEM da ANM sem publicação homologada nesta camada (RN-CFE-10, RN-CFE-12): falta a "
@@ -257,6 +277,7 @@ MOTIVOS = {
         )
     },
     **dict.fromkeys((*IMPOSTOS, *REPASSES), "Sai com a próxima coleta aprovada do SICONFI (RN-IND-14)."),
+    CFEM_DCA: "Sai com a próxima coleta aprovada do SICONFI (RN-CFE-24).",
     "percentual_impostos_no_pib": (
         "Calculado na montagem do pacote: sai quando ele tem os impostos próprios do SICONFI e o PIB do IBGE (RN-IND-14)."
     ),
@@ -314,6 +335,10 @@ LACUNAS = {
         (
             "Despesa com fonte CFEM e percentuais: município e ano com a CFEM em fonte misturada ficam fora "
             "(RN-CFE-24); o motivo está no relatório de qualidade do SICONFI."
+        ),
+        (
+            "CFEM declarada: de 2013 a 2018 vem da DCA, em indicador próprio, e só para os municípios que a declararam em "
+            "conta própria; a composição da receita corrente não a traz nesses anos (RN-CFE-24)."
         ),
         (
             "Valores por habitante com a população do IBGE: 2007 e 2010 ficam ausentes, porque o IBGE não publicou "
@@ -733,7 +758,7 @@ def consultar(
         o.indicador.startswith(
             ("despesa_cfem_", "despesa_nao_cfem_", "despesa_total_", "receita_cfem_", "percentual_")
         )
-        and o.indicador not in IMPOSTOS
+        and o.indicador not in (*IMPOSTOS, CFEM_DCA, PERCENTUAL_CFEM_DCA)
         for o in todas
     ):
         notas.append(
@@ -766,6 +791,28 @@ def consultar(
             "Os indicadores com `_acumulada` são a média da soma de janeiro ao `mes`; os demais, a do ano. No "
             "ano em aberto entram só os meses fechados, até `mes_referencia`, como provisória. O filtro de município "
             "esconde as médias."
+        )
+    if any(o.indicador in MEDIAS_DO_PERIODO for o in todas):
+        notas.append(
+            "Médias de vários anos somados (`*_media_periodo`, RN-CFE-27): `ano` é o último ano do período, e o primeiro "
+            "vem na `categoria`, depois do denominador, por exemplo `com_registro.2015`. O denominador conta uma vez só o "
+            "município com registro em vários anos: não some nem tire a média das anuais para chegar a ela. O filtro "
+            "de anos vale para o último ano do período."
+        )
+    if any(o.indicador == MEDIA_POR_SUBSTANCIA for o in todas):
+        notas.append(
+            "Médias por substância (`cfem_arrecadada_media_substancia`, RN-CFE-27, RN-CFE-28): a substância vem na "
+            "`categoria`, depois do denominador, por exemplo `com_registro.FERRO`. Só as que algum município da RI já "
+            "teve. Em `com_registro`, o denominador é o de municípios com registro da substância. Sem referência "
+            "externa: nenhuma tabela da ANM por substância foi capturada."
+        )
+    if any(o.indicador in POSICOES for o in todas):
+        notas.append(
+            "Posição pela CFEM arrecadada (`cfem_arrecadada_posicao`): `valor` é a posição do município no ano, e a "
+            "`categoria`, o ranking (`para` ou `brasil`); empate tem a mesma posição (1, 1, 3). O número de municípios no "
+            "ranking está em `cfem_arrecadada_municipios_no_ranking`, no nível `estado` ou `pais`, que o filtro de "
+            "município esconde. A do Pará coincide com a tabela da ANM; a ordem dos municípios do Brasil não tem "
+            "referência capturada. No ano em aberto, vai até `mes_referencia` e é provisória."
         )
     if any(o.indicador in AUTUACOES for o in todas):
         notas.append(
@@ -845,6 +892,16 @@ def consultar(
             "conta própria. Transferências de capital e convênios ficam fora. O FUNDEB é o que o município recebe, e "
             "não o saldo depois da dedução que ele faz para formar o fundo."
         )
+    if any(o.indicador in (CFEM_DCA, PERCENTUAL_CFEM_DCA) for o in todas):
+        notas.append(
+            "CFEM declarada na DCA (`receita_cfem_declarada_dca`, em reais, e "
+            "`percentual_cfem_declarada_dca_na_receita_corrente`): só de 2013 a 2018 (RN-CFE-24). De 2019 em diante a "
+            "CFEM declarada é `receita_cfem_declarada`, e o peso dela, a categoria `cfem_declarada` de "
+            "`percentual_na_receita_corrente`, com a MSC como fonte: mostre os dois períodos separados, sem ligar as "
+            "linhas. O campo `conta_contabil` traz as contas usadas. A conferência compara com a CFEM recebida do "
+            "arquivo da ANM, tipo Produtor (até R$ 1 ou 0,5%), e só informa. Município que não declarou CFEM em conta "
+            "própria fica ausente, nunca zero, e não há linha da RI."
+        )
     if any(o.indicador in PIB_REGIONAL for o in todas):
         notas.append(
             "PIB (IBGE, RN-FNT-02, RN-IND-09): `pib` traz os municípios da RI e, com `nivel_territorial` = `estado` "
@@ -877,6 +934,11 @@ def consultar(
         conferir_tamanho(len(linhas))
     lacunas = LACUNAS[dimensao].copy()
     lacunas.extend(f"{id_}: {_MOTIVO_AUSENTE}" for id_ in permitidos if id_ not in pacote.definicoes)
+    lacunas.extend(
+        f"`{id_}`: {MOTIVOS[id_]}"
+        for id_ in COMPLEMENTOS_CFEM
+        if id_ in permitidos and id_ in pacote.definicoes and not pacote.por_indicador.get(id_)
+    )
     return RespostaDimensao(
         filtros={
             "dimensao": dimensao,

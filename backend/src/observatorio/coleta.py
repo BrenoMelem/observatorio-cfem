@@ -68,12 +68,17 @@ from observatorio.fontes import (
     siconfi_receitas,
 )
 from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo
-from observatorio.fontes.referencia_anm import extrair_distribuicao_nacional, extrair_estado, ler_captura
+from observatorio.fontes.referencia_anm import (
+    extrair_distribuicao_nacional,
+    extrair_estado,
+    ler_captura,
+    ranking_municipal,
+)
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
 from observatorio.publicacao.montagem import montar
 from observatorio.publicacao.pacote import publicar
-from observatorio.validacao import cfem_autuacoes, cfem_detalhe, cfem_estimada, cfem_medias
+from observatorio.validacao import cfem_autuacoes, cfem_detalhe, cfem_estimada, cfem_medias, cfem_posicao
 from observatorio.validacao import cfem_recebida as validacao_recebida
 from observatorio.validacao import pib_ibge as validacao_pib
 from observatorio.validacao import pink_sheet as validacao_pink_sheet
@@ -167,8 +172,28 @@ def referencias_estaduais(
     return saida
 
 
+def rankings_do_para(referencias: list[Referencia], pasta: Path) -> cfem_posicao.RankingOficial:
+    """RN-VPU-07: o ranking do Pará em cada tabela da ANM por município, a mesma captura das referências mensais."""
+    saida: dict[int, tuple[dict[str, int], int]] = {}
+    for ano, sha256 in sorted({(r.ano, r.sha256) for r in referencias}):
+        captura = pasta / f"anm-pa-{ano}.html.gz"
+        if not captura.is_file():
+            continue
+        pagina = ler_captura(captura)
+        if pagina.sha256 != sha256:
+            raise ValueError(f"Captura com SHA-256 divergente: {captura.name}")
+        saida[ano] = ranking_municipal(pagina.html, ano)
+    return saida
+
+
 INDICADORES_CFEM = frozenset(
-    {"cfem_arrecadada", cfem_detalhe.INDICADOR, *cfem_estimada.INDICADORES, *cfem_medias.INDICADORES}
+    {
+        "cfem_arrecadada",
+        cfem_detalhe.INDICADOR,
+        *cfem_estimada.INDICADORES,
+        *cfem_medias.INDICADORES,
+        *cfem_posicao.INDICADORES,
+    }
 )
 """Os indicadores do pacote parcial da CFEM: a arrecadação e a estimativa pela lei derivada dela (RN-CFE-26)."""
 
@@ -233,6 +258,8 @@ def executar(
         estaduais = referencias_estaduais(refs_nacionais, evidencias) if evidencias is not None else []
         resultado = cfem_estimada.acrescentar(resultado, lote, refs_nacionais, estaduais)
         resultado = cfem_medias.acrescentar(resultado, lote, refs_nacionais, estaduais)
+        rankings = rankings_do_para(refs, evidencias) if evidencias is not None else {}
+        resultado = cfem_posicao.acrescentar(resultado, lote, rankings)
         nomes: dict[str, str] = {}
         relatorio["sha256_autuacao"] = None
         if autuacao is not None:
@@ -284,15 +311,16 @@ def executar(
         "cfem_estimada": _resumo_estimada(relatorio.get("cfem_estimada")),
         "cfem_detalhada": _resumo_detalhada(relatorio.get("cfem_detalhada")),
         "cfem_medias": _resumo_medias(relatorio.get("cfem_medias")),
+        "cfem_posicao": _resumo_medias(relatorio.get("cfem_posicao")),
         "versao_pacote": relatorio.get("versao_pacote"),
     }
 
 
 def _resumo_medias(medias: object) -> dict[str, object] | None:
-    """Contagens das médias do Pará e do Brasil para a saída da linha de comando (RN-CFE-27)."""
+    """Contagens das médias e do ranking para a saída da linha de comando (RN-CFE-27)."""
     if not isinstance(medias, dict):
         return None
-    return {c: medias.get(c) for c in ("observacoes", "provisorias", "fora_da_publicacao")}
+    return {c: medias[c] for c in ("observacoes", "provisorias", "fora_da_publicacao") if c in medias}
 
 
 def _resumo_detalhada(detalhada: object) -> dict[str, object] | None:
