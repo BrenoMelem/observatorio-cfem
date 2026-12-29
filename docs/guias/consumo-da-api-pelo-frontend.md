@@ -77,7 +77,7 @@ As médias de `grupo` da CFEM declarada (`demais_ri` a `nao_produtores_br`, na t
 | `nao_produtores_pa` / `nao_produtores_br` | os demais | só 2022 / 2019 a 2022 |
 | `municipios_pa` / `municipios_br` | todos os que têm a DCA; só no investimento sobre a despesa, de 2019 a 2025 | não há |
 | `maiores_mineradores` | os 10 municípios do Brasil que mais recebem CFEM, sem as duas cidades; só nos indicadores `*_maiores_mineradores`, e é razão das somas, não média ([nota](#a-linha-dos-maiores-mineradores)) | 2013 a 2025, sem 2014 (na paga, também sem 2020) |
-| `maiores_mineradores_para` | os 10 municípios do Pará que mais geraram CFEM de 2015 a 2024, sem as duas cidades: 8; só nas médias da CFEM `*_media_maiores_mineradores_para` ([nota](#a-média-dos-mineradores-do-pará-na-cfem)) | não há; na CFEM, 2013 a 2026 |
+| `maiores_mineradores_para` | os 10 municípios do Pará que mais geraram CFEM de 2015 a 2024, sem as duas cidades: 8; nas médias da CFEM `*_media_maiores_mineradores_para` ([nota](#a-média-dos-mineradores-do-pará-na-cfem)) e na composição da receita corrente, que é razão das somas, não média ([nota](#os-mineradores-do-pará-na-composição-da-receita)) | não há; na CFEM, 2013 a 2026; na composição, 2013 a 2025, sem 2016 |
 | `mineradores_ri` / `nao_mineradores_ri` | Parauapebas, Canaã dos Carajás, Marabá e Curionópolis / os outros 8 da RI; só nos indicadores `despesa_funcao_<etapa>_por_habitante_grupos_ri`, e é razão das somas, não média ([nota](#mineradores-e-não-mineradores-da-ri)) | 2013 a 2025 / 2017 a 2024 |
 
 ### Erros e cache
@@ -188,15 +188,15 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 | Preço do cobre | `dimensoes/economica?indicador=preco_cobre_media_anual` | **Pronto.** Desde 2000; o ano aberto está na mensal, `preco_cobre` |
 | Cota municipal da CFEM | `agregacoes/cfem_estimada?categoria=municipio&agrupar=ano&agrupar=municipio&ano_inicio=2013&ano_fim=2025&{foco}` | **Pronto.** As médias da RI e do Brasil estão em `cfem_cota_municipal_media`, e a dos mineradores do Pará, em `cfem_cota_municipal_media_maiores_mineradores_para` ([consulta e rótulo](#a-média-dos-mineradores-do-pará-na-cfem)) |
 | Composição das receitas correntes de Canaã dos Carajás | `dimensoes/economica?indicador=percentual_na_receita_corrente&municipio_id=1502152` | **Parcial:** a CFEM declarada começa em 2019. De 2013 a 2018 não a acrescente à pilha: ver [a nota](#cfem-declarada-antes-e-depois-de-2019) |
-| Composição das receitas correntes | `dimensoes/economica?indicador=percentual_na_receita_corrente&ano_inicio=2024&ano_fim=2024` | **Pronto.** Empilhe `cfem_declarada`, `cota_parte_icms`, `cota_parte_fpm`, `transferencias_sus`, `transferencias_fundeb`, `impostos_proprios` e `demais`; `iptu` e `issqn` já estão em `impostos_proprios`. Use o `categoria_nome` de `demais`: enquanto o pacote tiver uma coleta do SICONFI anterior a 28/12/2026, SUS e FUNDEB não saem e ele diz que os inclui. Mostre o `aviso`, que diz a conta que o município não declarou. Em reais, `transferencias_sus` e `transferencias_fundeb` |
+| Composição das receitas correntes | `dimensoes/economica?indicador=percentual_na_receita_corrente&indicador=percentual_na_receita_corrente_maiores_mineradores_para&indicador=percentual_na_receita_corrente_brasil&ano_inicio=2024&ano_fim=2024` | **Pronto.** Empilhe `cfem_declarada`, `cota_parte_icms`, `cota_parte_fpm`, `transferencias_sus`, `transferencias_fundeb`, `impostos_proprios` e `demais`; `iptu` e `issqn` já estão em `impostos_proprios`. Use o `categoria_nome` de `demais`: enquanto o pacote tiver uma coleta do SICONFI anterior a 28/12/2026, SUS e FUNDEB não saem e ele diz que os inclui. Mostre o `aviso`, que diz a conta que o município não declarou. Em reais, `transferencias_sus` e `transferencias_fundeb`. Linha do Brasil desde 2013, quando completar o primeiro ciclo mensal da coleta nacional: ver [a nota](#as-linhas-do-brasil-nas-finanças) |
 | Divisão do ICMS repassado aos municípios da RI Carajás | `dimensoes/economica?indicador=participacao_icms_na_ri&ano_inicio=2023&ano_fim=2023` | **Pronto.** A parte da RI no Pará é `participacao_ri_no_icms_pa` |
 | Impostos próprios | `dimensoes/economica?indicador=percentual_impostos_no_pib&indicador=percentual_impostos_na_receita_corrente&ano_inicio=2023&ano_fim=2023` | **Pronto:** municípios, RI e Pará |
 | Peso da CFEM na receita corrente | `dimensoes/economica?indicador=percentual_na_receita_corrente&categoria=cfem_declarada` e, de 2013 a 2018, `dimensoes/economica?indicador=percentual_cfem_declarada_dca_na_receita_corrente` | **Pronto** em duas séries separadas; ver [a nota](#cfem-declarada-antes-e-depois-de-2019) |
 | Canaã dos Carajás: despesa por função | `dimensoes/economica?indicador=despesa_funcao_liquidada_percentual&municipio_id=1502152` | **Pronto.** Função ÷ total; subfunção ÷ função |
-| Urbanismo: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_maiores_mineradores&categoria=15` | **Parcial:** municípios, RI (2017 a 2024) e maiores mineradores (2013 a 2025, sem 2014); sem Brasil. Ver [a nota](#despesa-por-habitante-e-as-médias-de-comparação) |
-| Agricultura: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_grupos_ri&indicador=despesa_funcao_liquidada_por_habitante_maiores_mineradores&categoria=20` | **Parcial:** idem, e [mineradores (2013 a 2025) e não mineradores da RI (2017 a 2024)](#mineradores-e-não-mineradores-da-ri) |
+| Urbanismo: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_maiores_mineradores&indicador=despesa_funcao_liquidada_por_habitante_brasil&categoria=15` | **Parcial:** municípios, RI (2017 a 2024) e maiores mineradores (2013 a 2025, sem 2014). Linha do Brasil desde 2013, quando completar o primeiro ciclo mensal da coleta nacional: ver [a nota](#as-linhas-do-brasil-nas-finanças). Ver também [as médias de comparação](#despesa-por-habitante-e-as-médias-de-comparação) |
+| Agricultura: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_grupos_ri&indicador=despesa_funcao_liquidada_por_habitante_maiores_mineradores&indicador=despesa_funcao_liquidada_por_habitante_brasil&categoria=20` | **Parcial:** idem, e [mineradores (2013 a 2025) e não mineradores da RI (2017 a 2024)](#mineradores-e-não-mineradores-da-ri) |
 | Investimentos como % da despesa total | `dimensoes/economica?indicador=percentual_investimento_na_despesa` | **Pronto:** municípios, RI (2017 a 2024) e grupos |
-| Investimento per capita | `dimensoes/economica?indicador=investimento_pago_por_habitante&indicador=investimento_pago_por_habitante_ri&indicador=investimento_pago_por_habitante_maiores_mineradores&ano_inicio=2024&ano_fim=2024` | **Parcial:** municípios, RI (2017 a 2024) e maiores mineradores (2013 a 2025, sem 2014 e 2020); sem Brasil |
+| Investimento per capita | `dimensoes/economica?indicador=investimento_pago_por_habitante&indicador=investimento_pago_por_habitante_ri&indicador=investimento_pago_por_habitante_maiores_mineradores&indicador=investimento_pago_por_habitante_brasil&ano_inicio=2024&ano_fim=2024` | **Parcial:** municípios, RI (2017 a 2024) e maiores mineradores (2013 a 2025, sem 2014 e 2020). Linha do Brasil desde 2013, quando completar o primeiro ciclo mensal da coleta nacional: ver [a nota](#as-linhas-do-brasil-nas-finanças) |
 | Explorador da despesa por função e subfunção | `dimensoes/economica?indicador=despesa_funcao_liquidada&municipio_id=1505536` | **Pronto** para as cidades; troque `liquidada` por `empenhada` ou `paga`, e acrescente `_por_habitante` para a outra medida |
 
 ### CFEM declarada antes e depois de 2019
@@ -251,6 +251,33 @@ Há duas famílias, com populações diferentes:
 - 2010 e 2012 vêm com `valor` nulo: mostre a lacuna, sem ligar 2011 a 2013.
 - O filtro `municipio_id` esconde a linha do Brasil.
 - `populacao_estimada` e `populacao_censitaria` passam a trazer também o total do Brasil, no nível `pais`: filtre por `nivel_territorial` antes de somar ou tirar média.
+
+#### As linhas do Brasil nas finanças
+
+Cinco indicadores, com `nivel_territorial` = `pais` e `territorio_id` = `1`: `investimento_pago_por_habitante_brasil`, `despesa_funcao_<etapa>_por_habitante_brasil` (três etapas) e `percentual_na_receita_corrente_brasil`.
+
+- **Ainda sem dados.** Saem depois do primeiro ciclo completo da coleta do Brasil com os anos desde 2013. Até lá, `indicadores/status` traz `sem_dado_validado` com o motivo, e a consulta devolve só as outras linhas.
+- **É a soma dos municípios que declararam ÷ a soma da população (ou da receita) deles**, não a média dos municípios. Rótulo sugerido: "Brasil (total dos municípios por habitante)".
+- **Mostre o `aviso`:** ele diz quantos municípios entraram, quantos ficaram fora e, nos valores por habitante, a parte da população coberta. `municipios_na_media` traz o número de municípios.
+- A função usa a mesma `categoria` da RI (`total` e o código da função). Não há subfunções do Brasil.
+- Na composição, as categorias são as de `percentual_na_receita_corrente`, e somam 100% desde 2019. De 2013 a 2018 não há `cfem_declarada` nem `demais`, como na RI.
+- No começo do ano, o último ano pode ter poucos municípios: confira `municipios_na_media` antes de mostrá-lo.
+- São valores nominais, sem conferência com outra publicação (`conferencia` = `sem referência`).
+- O filtro `municipio_id` esconde estas linhas.
+
+#### Os mineradores do Pará na composição da receita
+
+`percentual_na_receita_corrente_maiores_mineradores_para` traz a linha "Mineradores do Pará" do gráfico "Composição das receitas correntes", com `nivel_territorial` = `grupo` e `grupo` = `maiores_mineradores_para`. São os [mesmos 8 municípios da CFEM](#a-média-dos-mineradores-do-pará-na-cfem).
+
+- **É a soma da parte nos 8 ÷ a soma da receita corrente dos 8**, como nas linhas da RI e do Brasil, e não a média dos percentuais. Rótulo sugerido: "Mineradores do Pará (total de 8 municípios)".
+- **Categorias:** as de `percentual_na_receita_corrente`. `iptu` e `issqn` já estão em `impostos_proprios`: não os empilhe.
+- **Anos:** 2013 a 2025. De 2013 a 2018 não há `cfem_declarada` nem `demais`, como na RI.
+- **Ausentes, com `valor` nulo e o nome do município no `aviso`:** todas as partes em 2016 (Ipixuna do Pará não entregou a DCA), `transferencias_sus` em 2018 (Terra Santa) e `cfem_declarada` e `demais` em 2019 (Itaituba). Não os mostre como zero nem complete a pilha.
+- Marabá e Curionópolis estão nesta linha e na da RI.
+- Os outros 6 municípios não têm valor próprio na API.
+- **Não é `maiores_mineradores`**, que são 10 municípios do Brasil.
+- Enquanto não houver uma coleta do SICONFI posterior ao merge, `indicadores/status` traz `sem_dado_validado` com o motivo.
+- O filtro `municipio_id` não esconde esta linha.
 
 #### Mineradores e não mineradores da RI
 
@@ -368,7 +395,7 @@ Decisão do mantenedor de 26/12/2026 (RN-ENT-01): o front-end e o assistente nã
 | Índice do PIB, parte no PIB da RI, PIB per capita da RI e do Brasil | `pib_indice`, `participacao_municipio_no_pib_ri`, `pib_per_capita_ri`, `pib_per_capita_brasil` |
 | Média anual dos preços | `preco_minerio_ferro_spot_media_anual`, `preco_cobre_media_anual` |
 | Setor ÷ valor adicionado total | `percentual_setor_no_vab` |
-| Item ÷ receita corrente | `percentual_na_receita_corrente` |
+| Item ÷ receita corrente | `percentual_na_receita_corrente`, `percentual_na_receita_corrente_maiores_mineradores_para` |
 | Função ÷ despesa; subfunção ÷ função | `despesa_funcao_<etapa>_percentual` |
 | Média por município da RI | `populacao_estimada_media_ri`, `investimento_pago_media_ri` |
 | Investimento e despesa por habitante da RI inteira | `investimento_pago_por_habitante_ri`, `despesa_funcao_<etapa>_por_habitante_ri` |

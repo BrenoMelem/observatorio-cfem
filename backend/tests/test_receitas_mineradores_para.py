@@ -48,6 +48,10 @@ ESPERADO_2024 = {
     "issqn": "8.71",
     "demais": "17.04",
 }
+SEM_SUS = {
+    "chave": "1507979:2018:transferencias_sus",
+    "motivo": "sem a linha 1.7.1.8.03.0.0 na DCA Anexo I-C",
+}
 FORA_DA_RI = MINERADORES_DO_PARA_SEM_FOCO.keys() - MUNICIPIOS.keys()
 
 
@@ -76,10 +80,12 @@ def _comparacao(codigo: str, ano: int, cfem: str, mes: int = 12) -> MunicipioCom
     )
 
 
-def _lote(ano: int, cfem: dict[str, str], tmp_path: Path) -> LoteDespesa:
-    """Um lote só com os mineradores: Marabá e Curionópolis nas receitas da RI, os outros 6 nas do grupo."""
+def _lote(cfem: dict[str, str], tmp_path: Path) -> LoteDespesa:
+    """Um lote de 2018 e 2024 só com os mineradores: Marabá e Curionópolis nas receitas da RI, os outros 6 nas do grupo."""
     extraidos = {
-        (c, ano): receitas.extrair_dca(DCA[f"{c}:{ano}"], [], ano) for c in MINERADORES_DO_PARA_SEM_FOCO
+        (c, a): receitas.extrair_dca(DCA[f"{c}:{a}"], [], a)
+        for c in MINERADORES_DO_PARA_SEM_FOCO
+        for a in (2018, 2024)
     }
     quando = "2026-12-28T00:00:00+00:00"
 
@@ -90,13 +96,13 @@ def _lote(ano: int, cfem: dict[str, str], tmp_path: Path) -> LoteDespesa:
     fora = {k: v for k, v in extraidos.items() if k[0] in FORA_DA_RI}
     return replace(
         siconfi.coletar(tmp_path / "vazio", buscador(), anos=[], municipios=[], uf_comparacao=None),
-        anos=(ano,),
+        anos=(2018, 2024),
         ano_corrente=2026,
         receitas=converter(True),
         receitas_mineradores=converter(False),
         ausencias_mineradores={(c, a, i): m for (c, a), v in fora.items() for i, m in v.ausentes.items()},
         avisos_mineradores={(c, a, i): m for (c, a), v in fora.items() for i, m in v.avisos.items()},
-        comparacao={(c, ano): _comparacao(c, ano, v) for c, v in cfem.items()},
+        comparacao={(c, 2024): _comparacao(c, 2024, v) for c, v in cfem.items()},
     )
 
 
@@ -109,25 +115,26 @@ def _aprovadas(lote: LoteDespesa) -> list[Observacao]:
             update={
                 "indicador": "receita_cfem_declarada",
                 "municipio_id": c,
+                "ano": ano,
                 "municipio_nome": MUNICIPIOS[c],
                 "valor": m.identificacao.receita_cfem,
                 "mes_referencia": m.identificacao.mes_referencia,
                 "conferencia": "divergente" if c == MARABA else "conferido",
             }
         )
-        for (c, _), m in lote.comparacao.items()
+        for (c, ano), m in lote.comparacao.items()
         if c in MUNICIPIOS
     ]
 
 
-def _calcular(lote: LoteDespesa) -> tuple[dict[str, Observacao], dict[str, object]]:
+def _calcular(lote: LoteDespesa, ano: int) -> tuple[dict[str, Observacao], dict[str, object]]:
     partes, relatorio = validacao.partes_dos_mineradores_para(lote, _aprovadas(lote), grupo.ENTRADAS)
-    return {str(o.categoria): o for o in grupo.calcular(partes)}, relatorio
+    return {str(o.categoria): o for o in grupo.calcular(partes) if o.ano == ano}, relatorio
 
 
 def test_composicao_de_2024_e_soma_sobre_soma(tmp_path: Path) -> None:
     """RN-MOD-18, RN-IND-14: os percentuais do recálculo independente; só o grupo sai, e as partes fecham em 100%."""
-    saida, relatorio = _calcular(_lote(2024, CFEM_2024, tmp_path))
+    saida, relatorio = _calcular(_lote(CFEM_2024, tmp_path), 2024)
     assert {c: str(o.valor) for c, o in saida.items()} == ESPERADO_2024
     empilhadas = [Decimal(v) for c, v in ESPERADO_2024.items() if c not in ("iptu", "issqn")]
     assert sum(empilhadas) == Decimal("100.00")
@@ -139,12 +146,12 @@ def test_composicao_de_2024_e_soma_sobre_soma(tmp_path: Path) -> None:
     # RN-VPU-07: a pior marca das partes; os itens da DCA dos 6 de fora da RI não têm referência.
     assert saida["cfem_declarada"].conferencia == "divergente"
     assert saida["cota_parte_icms"].conferencia == "sem referência"
-    assert relatorio["sem_valor_fora_da_ri"] == []
+    assert relatorio["sem_valor_fora_da_ri"] == [SEM_SUS]
 
 
 def test_parte_que_falta_em_um_municipio_sai_ausente_com_o_nome(tmp_path: Path) -> None:
     """RN-TER-02, RN-MOD-10: em 2018, Terra Santa não tem a conta do SUS; as outras partes saem."""
-    saida, relatorio = _calcular(_lote(2018, {}, tmp_path))
+    saida, relatorio = _calcular(_lote(CFEM_2024, tmp_path), 2018)
     sus = saida["transferencias_sus"]
     assert sus.valor is None and sus.natureza_valor == "ausente" and sus.conferencia is None
     assert sus.aviso is not None and sus.aviso.endswith("sem o que esta parte exige: Terra Santa.")
@@ -152,19 +159,14 @@ def test_parte_que_falta_em_um_municipio_sai_ausente_com_o_nome(tmp_path: Path) 
     assert str(saida["cota_parte_icms"].valor) == "18.58" and str(saida["cota_parte_fpm"].valor) == "11.98"
     # RN-CFE-24: antes de 2019 a composição não tem a CFEM nem as demais receitas, como na RI.
     assert not {"cfem_declarada", "demais"} & saida.keys()
-    assert relatorio["sem_valor_fora_da_ri"] == [
-        {
-            "chave": "1507979:2018:transferencias_sus",
-            "motivo": "sem a linha 1.7.1.8.03.0.0 na DCA Anexo I-C",
-        }
-    ]
+    assert relatorio["sem_valor_fora_da_ri"] == [SEM_SUS]
 
 
 def test_municipio_sem_dca_tira_todas_as_partes_do_ano(tmp_path: Path) -> None:
     """RN-TER-02: sem a DCA de um dos 8, nenhuma parte do ano tem valor; ninguém entra como zero."""
-    lote = _lote(2018, {}, tmp_path)
+    lote = _lote(CFEM_2024, tmp_path)
     sem_ipixuna = tuple(o for o in lote.receitas_mineradores if o.municipio_id != "1503457")
-    saida, _ = _calcular(replace(lote, receitas_mineradores=sem_ipixuna))
+    saida, _ = _calcular(replace(lote, receitas_mineradores=sem_ipixuna), 2018)
     assert saida and all(o.valor is None for o in saida.values())
     aviso = saida["cota_parte_icms"].aviso
     assert aviso is not None and "sem valor publicado no ano: Ipixuna do Pará" in aviso
@@ -173,22 +175,23 @@ def test_municipio_sem_dca_tira_todas_as_partes_do_ano(tmp_path: Path) -> None:
 def test_sem_msc_faltam_a_cfem_e_as_demais(tmp_path: Path) -> None:
     """RN-CFE-24, RN-MOD-10: sem a MSC de Itaituba, a CFEM e `demais` saem ausentes, e o resto da pilha sai."""
     cfem = {c: v for c, v in CFEM_2024.items() if c != ITAITUBA}
-    saida, relatorio = _calcular(_lote(2024, cfem, tmp_path))
+    saida, relatorio = _calcular(_lote(cfem, tmp_path), 2024)
     assert {c for c, o in saida.items() if o.valor is None} == {"cfem_declarada", "demais"}
     assert all("Itaituba" in str(saida[c].aviso) for c in ("cfem_declarada", "demais"))
     assert relatorio["sem_valor_fora_da_ri"] == [
+        SEM_SUS,
         {
             "chave": f"{ITAITUBA}:2024:receita_cfem_declarada",
             "motivo": "sem MSC de dezembro, novembro ou outubro",
-        }
+        },
     ]
 
 
 def test_msc_so_ate_outubro_leva_o_mes_e_tira_as_demais(tmp_path: Path) -> None:
     """RN-CFE-24: um ano declarado só até outubro marca a CFEM do grupo e deixa `demais` sem valor, como na RI."""
-    lote = _lote(2024, CFEM_2024, tmp_path)
+    lote = _lote(CFEM_2024, tmp_path)
     comparacao = {**lote.comparacao, (ITAITUBA, 2024): _comparacao(ITAITUBA, 2024, "9504926.33", mes=10)}
-    saida, _ = _calcular(replace(lote, comparacao=comparacao))
+    saida, _ = _calcular(replace(lote, comparacao=comparacao), 2024)
     assert saida["cfem_declarada"].mes_referencia == 10 and "só até o mês" in str(
         saida["cfem_declarada"].aviso
     )
@@ -233,19 +236,19 @@ def test_coleta_guarda_a_dca_dos_seis_sem_consulta_nova(tmp_path: Path) -> None:
 
 def test_lote_leva_o_grupo_e_o_relatorio(tmp_path: Path) -> None:
     """RN-VPU-06, RN-TMP-02: o grupo entra no lote aprovado e no relatório; lote reprovado não muda."""
-    lote = _lote(2024, CFEM_2024, tmp_path)
+    lote = _lote(CFEM_2024, tmp_path)
     base = Resultado(True, tuple(_aprovadas(lote)), (), {"indicadores": ["iptu"], "receitas": {"anos": 1}})
     novo = coleta._com_mineradores_do_para(lote, base)
     assert novo.observacoes[: len(base.observacoes)] == base.observacoes
     do_grupo = novo.observacoes[len(base.observacoes) :]
-    assert {o.indicador for o in do_grupo} == {grupo.INDICADOR} and len(do_grupo) == 9
+    assert {o.indicador for o in do_grupo} == {grupo.INDICADOR}
+    assert len(do_grupo) == 16  # 7 partes em 2018 e 9 em 2024
     assert not {o.municipio_id for o in novo.observacoes} & FORA_DA_RI
     receitas_rel = novo.relatorio["receitas"]
     assert isinstance(receitas_rel, dict) and receitas_rel["anos"] == 1
-    assert (
-        receitas_rel["mineradores_para"]["linhas"] == 9
-        and receitas_rel["mineradores_para"]["sem_valor"] == []
-    )
+    assert receitas_rel["mineradores_para"]["linhas"] == 9 and receitas_rel["mineradores_para"][
+        "sem_valor"
+    ] == ["2018:transferencias_sus"]
     assert novo.relatorio["indicadores"] == ["iptu", grupo.INDICADOR]
     assert grupo.INDICADOR in coleta.INDICADORES_SICONFI
     reprovado = Resultado(False, (), ("erro",), {})

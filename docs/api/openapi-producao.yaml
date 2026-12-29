@@ -836,18 +836,21 @@ paths:
           - despesa_funcao_empenhada
           - despesa_funcao_empenhada_percentual
           - despesa_funcao_empenhada_por_habitante
+          - despesa_funcao_empenhada_por_habitante_brasil
           - despesa_funcao_empenhada_por_habitante_grupos_ri
           - despesa_funcao_empenhada_por_habitante_maiores_mineradores
           - despesa_funcao_empenhada_por_habitante_ri
           - despesa_funcao_liquidada
           - despesa_funcao_liquidada_percentual
           - despesa_funcao_liquidada_por_habitante
+          - despesa_funcao_liquidada_por_habitante_brasil
           - despesa_funcao_liquidada_por_habitante_grupos_ri
           - despesa_funcao_liquidada_por_habitante_maiores_mineradores
           - despesa_funcao_liquidada_por_habitante_ri
           - despesa_funcao_paga
           - despesa_funcao_paga_percentual
           - despesa_funcao_paga_por_habitante
+          - despesa_funcao_paga_por_habitante_brasil
           - despesa_funcao_paga_por_habitante_grupos_ri
           - despesa_funcao_paga_por_habitante_maiores_mineradores
           - despesa_funcao_paga_por_habitante_ri
@@ -867,6 +870,7 @@ paths:
           - investimento_pago
           - investimento_pago_media_ri
           - investimento_pago_por_habitante
+          - investimento_pago_por_habitante_brasil
           - investimento_pago_por_habitante_maiores_mineradores
           - investimento_pago_por_habitante_ri
           - iptu
@@ -890,6 +894,8 @@ paths:
           - percentual_impostos_no_pib
           - percentual_investimento_na_despesa
           - percentual_na_receita_corrente
+          - percentual_na_receita_corrente_brasil
+          - percentual_na_receita_corrente_maiores_mineradores_para
           - percentual_setor_no_vab
           - pib
           - pib_impostos_liquidos
@@ -1048,18 +1054,21 @@ paths:
           - despesa_funcao_empenhada
           - despesa_funcao_empenhada_percentual
           - despesa_funcao_empenhada_por_habitante
+          - despesa_funcao_empenhada_por_habitante_brasil
           - despesa_funcao_empenhada_por_habitante_grupos_ri
           - despesa_funcao_empenhada_por_habitante_maiores_mineradores
           - despesa_funcao_empenhada_por_habitante_ri
           - despesa_funcao_liquidada
           - despesa_funcao_liquidada_percentual
           - despesa_funcao_liquidada_por_habitante
+          - despesa_funcao_liquidada_por_habitante_brasil
           - despesa_funcao_liquidada_por_habitante_grupos_ri
           - despesa_funcao_liquidada_por_habitante_maiores_mineradores
           - despesa_funcao_liquidada_por_habitante_ri
           - despesa_funcao_paga
           - despesa_funcao_paga_percentual
           - despesa_funcao_paga_por_habitante
+          - despesa_funcao_paga_por_habitante_brasil
           - despesa_funcao_paga_por_habitante_grupos_ri
           - despesa_funcao_paga_por_habitante_maiores_mineradores
           - despesa_funcao_paga_por_habitante_ri
@@ -1079,6 +1088,7 @@ paths:
           - investimento_pago
           - investimento_pago_media_ri
           - investimento_pago_por_habitante
+          - investimento_pago_por_habitante_brasil
           - investimento_pago_por_habitante_maiores_mineradores
           - investimento_pago_por_habitante_ri
           - iptu
@@ -1102,6 +1112,8 @@ paths:
           - percentual_impostos_no_pib
           - percentual_investimento_na_despesa
           - percentual_na_receita_corrente
+          - percentual_na_receita_corrente_brasil
+          - percentual_na_receita_corrente_maiores_mineradores_para
           - percentual_setor_no_vab
           - pib
           - pib_impostos_liquidos
@@ -1709,8 +1721,8 @@ components:
             Canaã dos Carajás; `maiores_mineradores`, os dez que mais recebem CFEM, sem os mesmos dois (RN-TER-09,
             28/12/2026). Na despesa por habitante da RI dividida em dois grupos (RN-MOD-18, 28/12/2026), `mineradores_ri`
             (Parauapebas, Canaã dos Carajás, Marabá e Curionópolis) e `nao_mineradores_ri` (os outros 8 da RI).
-            Nas médias da CFEM, `maiores_mineradores_para`: os 8 mineradores do Pará sem Parauapebas e Canaã dos
-            Carajás (RN-TER-09). Nulo nos outros níveis.'
+            Nas médias da CFEM e na composição da receita, `maiores_mineradores_para`: os 8 mineradores do Pará
+            sem Parauapebas e Canaã dos Carajás (RN-TER-09). Nulo nos outros níveis.'
           examples:
           - mineradores_pa
         conferencia:

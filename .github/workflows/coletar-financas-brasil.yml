@@ -1,0 +1,173 @@
+# Publica as linhas do Brasil nas finanças municipais, desde 2013: investimento e despesa por função por habitante e a
+# composição das receitas correntes (RN-ENT-12, RN-MOD-18, decisão de 28/12/2026). Não consulta o SICONFI: usa o
+# último ciclo completo da coleta do Brasil (Release cache-siconfi-brasil-*, de coletar-siconfi-brasil.yml, que chama este
+# workflow ao completar) e a população de todos os municípios do IBGE.
+# Agenda (RN-TMP-02): dia 16, caso a chamada do ciclo falhe; sem ciclo ou população novos, termina em sem_mudanca.
+# Aprovado: Release fonte-financas-brasil-* com o pacote parcial, o relatório e os brutos do IBGE; depois chama
+# publicar-pacote.yml. Falha abre uma issue, ou comenta na aberta. Guia: docs/guias/pipeline-siconfi.md.
+
+name: Coletar finanças do Brasil
+
+on:
+  schedule:
+    - cron: "30 7 16 * *" # dia 16 de cada mês, 07:30 UTC; o ciclo do Brasil completa por volta do dia 10
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Coletar e publicar mesmo se a origem não mudou"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # cria a Release do pacote
+  issues: write # abre ou comenta a issue de falha
+
+concurrency:
+  group: coletar-financas-brasil
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      publicar: ${{ steps.release.outputs.publicar }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCAR: ${{ inputs.forcar }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Instalar o backend
+        run: uv sync --project backend --frozen --no-dev --extra coleta
+
+      - name: Baixar o pacote parcial anterior das finanças do Brasil
+        id: base
+        run: |
+          BASE=$(gh release list --limit 1000 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-financas-brasil-"))][0].tagName // empty')
+          echo "Pacote parcial de partida: ${BASE:-nenhum}"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          {
+            echo "OBS_DATA_DIR=$RUNNER_TEMP/dados"
+            echo "OBS_PUBLICADO_DIR=$RUNNER_TEMP/dados/publicado"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/dados/publicado"
+          if [ -n "$BASE" ]; then
+            gh release download "$BASE" --pattern publicado.tar.gz --dir "$RUNNER_TEMP"
+            uv run --project backend --no-dev --extra coleta python -m observatorio.publicacao.extrair_pacote \
+              "$RUNNER_TEMP/publicado.tar.gz" "$RUNNER_TEMP/dados/publicado"
+          fi
+
+      - name: Baixar o ciclo completo mais recente da coleta do Brasil
+        id: ciclo
+        run: |
+          for TAG in $(gh release list --limit 1000 --json tagName,isDraft --jq '.[] | select(.isDraft | not) | select(.tagName | startswith("cache-siconfi-brasil-")) | .tagName' | sort -r); do
+            rm -f "$RUNNER_TEMP/progresso.json"
+            gh release download "$TAG" --pattern progresso.json --dir "$RUNNER_TEMP" || continue
+            # A versão 3 é a primeira com as finanças desde 2013 (siconfi_brasil.VERSAO_COM_FINANCAS).
+            if jq -e '.etapa == "completo" and .versao >= 3' "$RUNNER_TEMP/progresso.json" > /dev/null; then
+              echo "Linhas do Brasil com o ciclo $TAG"
+              gh release download "$TAG" --pattern estado.tar.gz --dir "$RUNNER_TEMP"
+              mkdir -p "$RUNNER_TEMP/brasil"
+              tar -xzf "$RUNNER_TEMP/estado.tar.gz" -C "$RUNNER_TEMP/brasil"
+              echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::notice::Sem ciclo completo com as finanças desde 2013: nada a publicar ainda"
+
+      - name: Coletar, conferir e publicar
+        id: coleta
+        if: steps.ciclo.outputs.tag != ''
+        run: |
+          set -o pipefail
+          OPCAO="--somente-se-mudou"
+          if [ "$FORCAR" = "true" ]; then OPCAO=""; fi
+          set +e
+          uv run --project backend --no-dev --extra coleta python -m observatorio.coleta financas-brasil $OPCAO \
+            --cache-brasil "$RUNNER_TEMP/brasil" > "$RUNNER_TEMP/resumo.json"
+          SAIDA=$?
+          set -e
+          cat "$RUNNER_TEMP/resumo.json"
+          echo "situacao=$(jq -r .situacao "$RUNNER_TEMP/resumo.json")" >> "$GITHUB_OUTPUT"
+          exit $SAIDA
+
+      - name: Guardar o relatório de qualidade
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualidade-financas-brasil
+          path: ${{ runner.temp }}/dados/qualidade/
+          if-no-files-found: ignore
+
+      - name: Publicar o pacote parcial numa Release
+        id: release
+        if: steps.coleta.outputs.situacao == 'aprovado'
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          CICLO: ${{ steps.ciclo.outputs.tag }}
+        run: |
+          cd "$RUNNER_TEMP"
+          VERSAO=$(jq -r .versao_pacote resumo.json)
+          RELATORIO=$(jq -r .relatorio resumo.json)
+          BRUTO=$(jq -r .bruto resumo.json)
+          TAG="fonte-financas-brasil-$(date -u +%Y-%m-%d-%H%M)"
+          # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
+          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
+          tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
+          tar -czf financas-brasil-bruto.tar.gz -C "$BRUTO" .
+          cp "$RELATORIO" qualidade-financas-brasil.json
+          {
+            echo "Pacote parcial aprovado na validação (RN-VPU-01) com as linhas do Brasil nas finanças municipais (RN-ENT-12, RN-MOD-18)."
+            echo
+            echo "- Pacote parcial de partida: ${BASE:-nenhum}"
+            echo "- Ciclo da coleta do Brasil: $CICLO"
+            echo "- Versão do pacote: \`$VERSAO\`"
+            echo "- Pontos por indicador: $(jq -c .publicadas resumo.json)"
+            echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "financas-brasil-bruto.tar.gz guarda as tabelas de população do IBGE, com a URL e o SHA-256 no indice.json."
+            echo "A proveniência das respostas do SICONFI está na Release do ciclo. Guia: docs/guias/pipeline-siconfi.md."
+          } > notas.md
+          gh release create "$TAG" publicado.tar.gz qualidade-financas-brasil.json financas-brasil-bruto.tar.gz \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Pacote parcial das finanças do Brasil de $TAG" --notes-file notas.md
+          echo "publicar=true" >> "$GITHUB_OUTPUT"
+
+      - name: Abrir ou comentar a issue de falha
+        if: failure()
+        run: |
+          TITULO="Coleta das finanças do Brasil falhou"
+          {
+            echo "O cálculo das finanças do Brasil falhou; a publicação anterior foi preservada (RN-VPU-03)."
+            echo
+            echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            RELATORIO=$(jq -r '.relatorio // empty' "$RUNNER_TEMP/resumo.json" 2>/dev/null)
+            if [ -n "$RELATORIO" ] && [ -f "$RELATORIO" ]; then
+              echo "- Situação: $(jq -r .situacao "$RELATORIO")"
+              echo
+              echo "Erros do relatório de qualidade (o relatório completo está no artefato qualidade-financas-brasil):"
+              echo
+              jq -r '(.erros // [])[] | "- " + .' "$RELATORIO" | head -n 30
+            else
+              echo
+              echo "A falha ocorreu antes do relatório de qualidade; veja os passos da execução."
+            fi
+          } > "$RUNNER_TEMP/issue.md"
+          ABERTA=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number,title \
+            --jq "[.[] | select(.title == \"$TITULO\")][0].number // empty")
+          if [ -n "$ABERTA" ]; then
+            gh issue comment "$ABERTA" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --title "$TITULO" --body-file "$RUNNER_TEMP/issue.md"
+          fi
+
+  publicar:
+    needs: coletar
+    if: needs.coletar.outputs.publicar == 'true'
+    permissions:
+      contents: write
+      issues: write
+    uses: ./.github/workflows/publicar-pacote.yml
