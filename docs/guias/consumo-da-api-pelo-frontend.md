@@ -139,9 +139,10 @@ Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. E
 | Média com registro ou com todos; tirar as duas cidades | `categoria`: `com_registro`, `todos`, `com_registro_sem_foco` ou `todos_sem_foco` |
 | Itens no ranking | `limite` |
 | Somar "minério de X" com "X" | já vem somado; não há como separar |
-| Titular pessoa física ou jurídica | não existe na API |
-| Filtros nas autuações | período em anos, `municipio_id`, `substancia` e `titular_id`. Autuação não tem mês: `mes_inicio`, `mes_fim` e `agrupar=mes` respondem 422 |
-| Filtros nas médias | anos somados: `cfem_arrecadada_media_periodo` com `categoria=com_registro.2015&ano_inicio=2025&ano_fim=2025` (de 2015 a 2025). Uma substância, por ano: `cfem_arrecadada_media_substancia` com `categoria=com_registro.FERRO`. Não há média por titular, de substância em vários anos ou em parte do ano, nem de recorte que não comece em janeiro |
+| Titular pessoa física ou jurídica | `tipo_titular=fisica` ou `tipo_titular=juridica`; para os dois, omita. Vale em todas as consultas de `agregacoes/cfem_arrecadada` e `agregacoes/cfem_autuada` desta página, com os outros filtros. Exceção: com `comparar_media` responde 422, porque não há média por tipo; esconda as médias e o "quantas vezes a média" |
+| O que o filtro de tipo deixa fora | o valor sem CPF/CNPJ no arquivo da ANM não é de nenhum dos dois tipos: R$ 18.761.146,35 em Parauapebas, de janeiro a junho de 2004. `notas` e o `aviso` da linha dizem quanto. Ano ou município sem linha não tem registro do tipo: não mostre zero |
+| Filtros nas autuações | período em anos, `municipio_id`, `substancia`, `titular_id` e `tipo_titular`. Autuação não tem mês: `mes_inicio`, `mes_fim` e `agrupar=mes` respondem 422 |
+| Filtros nas médias | anos somados: `cfem_arrecadada_media_periodo` com `categoria=com_registro.2015&ano_inicio=2025&ano_fim=2025` (de 2015 a 2025). Uma substância, por ano: `cfem_arrecadada_media_substancia` com `categoria=com_registro.FERRO`. Não há média por titular nem por tipo de titular, de substância em vários anos ou em parte do ano, nem de recorte que não comece em janeiro |
 
 Valor autuado é o do auto de cobrança, não é pagamento, e a ANM pode alterá-lo. Não some com a arrecadação.
 
@@ -366,8 +367,8 @@ Como ler:
 - Despesa por habitante dos não mineradores da RI de 2013 a 2016 e em 2025: faltam de um a quatro dos 8 municípios na DCA, e o `aviso` diz quais.
 - Valores em reais corrigidos pela inflação (RN-MOD-28): último item do mesmo plano; até lá, tudo é nominal.
 - Despesa por habitante da RI e dos maiores mineradores na maioria das subfunções, porque algum dos municípios não tem linha nelas.
-- Médias da CFEM por titular, de uma substância em vários anos ou em parte do ano, ou para um recorte que não comece em janeiro.
-- Filtro de titular pessoa física ou jurídica.
+- Médias da CFEM por titular ou por tipo de titular (pessoa física ou jurídica), de uma substância em vários anos ou em parte do ano, ou para um recorte que não comece em janeiro.
+- Filtro de titular pessoa física ou jurídica na página de distribuição: a estimativa pela lei não é aberta por titular.
 - CFEM declarada antes de 2013, e a dos municípios que não a declararam em conta própria de 2013 a 2018.
 
 O que vai entrar, e em que ordem, é decisão do mantenedor; os itens com prazo estão no [backlog](../produto/backlog.md).
