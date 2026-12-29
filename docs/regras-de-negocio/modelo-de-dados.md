@@ -137,9 +137,8 @@ Estado: decidido em 30/10/2026 (RN-MOD-03 e RN-MOD-27): nomes em português, a p
   - **Por quê:** o total vem declarado na própria DCA; se a soma das funções o alcança, a função sem linha não esconde despesa. Nos 144 município-anos com DCA de 2013 a 2025, a soma fecha nos três estágios (reproduzido em 28/12/2026).
   - **O que não muda:** a observação do próprio município continua ausente. Subfunção sem linha e município sem a DCA do ano continuam como falta, e o valor da RI fica ausente (RN-TER-02).
   - **Limite:** o zero quer dizer que o município não declarou despesa naquela função; ele pode ter classificado o gasto em outra.
-  - **Grupo dos maiores mineradores:** a decisão tratou só da RI. A implementação de 28/12/2026 usa o mesmo tratamento no valor do grupo da RN-TER-09, para os dois serem comparáveis; falta o mantenedor confirmar ([pendencias.md](pendencias.md), seção 4).
-  - **Mineradores e não mineradores da RI:** idem, nos dois grupos da RN-MOD-18; falta o mantenedor confirmar.
-- **Fonte:** VAL-15/10 §Matriz operacional (CFEM autuações), §Rodada adicional; CONSUMO §Validação complementar de 15/10/2026; DECISÃO-MANTENEDOR de 28/12/2026 (exceção da despesa por função por habitante da RI).
+  - **Grupos e Brasil (DECISÃO-MANTENEDOR de 28/12/2026):** o mesmo tratamento vale, com as mesmas duas condições, nos valores do grupo dos maiores mineradores (RN-TER-09), dos mineradores e dos não mineradores da RI e do Brasil (RN-MOD-18), para as linhas serem comparáveis entre si. No Brasil, o aviso diz quantos municípios contaram como zero, e não quais.
+- **Fonte:** VAL-15/10 §Matriz operacional (CFEM autuações), §Rodada adicional; CONSUMO §Validação complementar de 15/10/2026; DECISÃO-MANTENEDOR de 28/12/2026 (exceção da despesa por função por habitante da RI, estendida na mesma data aos grupos e ao Brasil).
 - **Relacionadas:** RN-MOD-06, RN-MOD-18, RN-TER-02, RN-FNT-04, RN-CFE-09
 
 ### RN-MOD-11: Valor nulo só para ausente e não divulgado

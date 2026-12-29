@@ -14,7 +14,7 @@ Cinco indicadores anuais, em `BRL nominal por habitante`, com `nivel_territorial
 
 - Cada valor é a soma dos 10 municípios dividida pela soma da população deles, com a população do IBGE (RN-IND-12), e não a média das razões.
 - Os municípios não são publicados um a um. A parcela de cada um está em `partes`, no relatório de qualidade.
-- Ano sem algum dos 10 sai `ausente`, com o nome no `aviso`. Função sem linha conta como zero nas condições da RI (RN-MOD-10); subfunção sem linha é falta. As duas são escolhas a confirmar ([pendências](../regras-de-negocio/pendencias.md), seção 4).
+- Ano sem algum dos 10 sai `ausente`, com o nome no `aviso`. Função sem linha conta como zero nas condições da RI (RN-MOD-10); subfunção sem linha é falta. O zero foi decidido em 28/12/2026; o ano ausente é escolha a confirmar ([pendências](../regras-de-negocio/pendencias.md), seção 4).
 
 ## O grupo
 
