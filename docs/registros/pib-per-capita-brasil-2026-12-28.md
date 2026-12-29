@@ -47,3 +47,10 @@ A diferença vem só da população. O PIB é o mesmo nas duas publicações, em
 - **Pacote com a população nova:** 114 indicadores. Nos 113 anteriores, nenhum valor mudou; em 14 deles, os da população e os que a usam, muda a data da coleta, e os dois da população ganham as linhas do Brasil.
 - **Pacote com a população antiga:** os 113 arquivos são idênticos aos de referência, e `pib_per_capita_brasil` não sai.
 - **API:** o indicador sai no JSON e no CSV da dimensão econômica, com 14 linhas (12 com valor), e o filtro de município o esconde.
+
+## Teste do workflow
+
+Em 28/12/2026 (horário de Brasília), numa branch de teste, com Releases de prefixo próprio (`teste-g-`), que a montagem de produção não lê:
+
+- **Primeira execução** ([52412732859](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52412732859)): partiu do parcial de produção, viu a mudança, publicou e montou o pacote com os outros parciais de produção. `pib_per_capita_brasil` é igual ao da execução local. Dos 94 indicadores do pacote em produção, 93 ficaram iguais, salvo a data da coleta; `percentual_na_receita_corrente` mudou o nome da categoria `demais`, pelo PR #130, ainda sem merge. Nenhuma issue foi aberta.
+- **Segunda execução** ([52412976338](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52412976338)): `sem_mudanca`, sem publicar nem montar.
