@@ -20,7 +20,8 @@ from observatorio.fontes import siconfi, siconfi_brasil
 from observatorio.validacao import siconfi as validacao
 
 MG = "3100104"
-AGORA = datetime(2025, 1, 15, tzinfo=UTC)  # anos 2019 a 2025; triagem de 2019 a 2024
+ENTES = json.loads((FIXTURES / "entes.json").read_text(encoding="utf-8"))["items"]
+AGORA = datetime(2025, 1, 15, tzinfo=UTC)  # anos 2019 a 2025; triagem de 2013 a 2024
 
 
 def _api(falha_ic: bool = False, falha_msc: bool = False) -> siconfi.Buscar:
@@ -64,8 +65,8 @@ def test_ciclo_completo_e_medias_do_brasil(tmp_path: Path) -> None:
     resumo = siconfi_brasil.avancar(estado, _api(), prazo=600, agora=AGORA, ritmo=0)
     assert resumo["situacao"] == "completo", resumo
     assert (
-        resumo["municipios"] == 1 and resumo["candidatos"] == 1 and resumo["com_msc"] == 1
-    )  # o Pará fica fora
+        resumo["municipios"] == len(ENTES) and resumo["candidatos"] == 1 and resumo["com_msc"] == 1
+    )  # a triagem lê o país inteiro desde 28/12/2026
     assert siconfi_brasil.avancar(estado, _api(), agora=AGORA, ritmo=0)["situacao"] == "sem_mudanca"
     brasil, ciclo = siconfi_brasil.carregar(estado)
     municipio = brasil[(MG, 2024)]
@@ -164,3 +165,78 @@ def test_triagem_guarda_o_investimento_e_ciclo_antigo_recomeca(tmp_path: Path) -
     (estado / siconfi_brasil.ESTADO).write_text(json.dumps(progresso), encoding="utf-8")
     novo = siconfi_brasil.avancar(estado, _api(), prazo=0, agora=AGORA, ritmo=0)
     assert novo["situacao"] == "em_andamento" and novo["triados"] == 0
+
+
+def test_ciclo_novo_nao_sobrescreve_o_completo_de_versao_anterior(tmp_path: Path) -> None:
+    """RN-VPU-03 (28/12/2026): a troca de versão muda a Release do ciclo; o completo antigo segue nas médias `_br`."""
+    assert siconfi_brasil.etiqueta(AGORA) == "cache-siconfi-brasil-2025-01-v3"
+    antigo = (
+        tmp_path / "cache-siconfi-brasil-2025-01"
+    )  # a Release de um ciclo da versão 2, completo no mesmo mês
+    assert siconfi_brasil.avancar(antigo, _api(), prazo=600, agora=AGORA, ritmo=0)["situacao"] == "completo"
+    progresso = json.loads((antigo / siconfi_brasil.ESTADO).read_text(encoding="utf-8"))
+    progresso["versao"] = 2
+    progresso["entes"] = {MG: progresso["entes"][MG]}  # até a versão 2, sem o Pará
+    (antigo / siconfi_brasil.ESTADO).write_text(json.dumps(progresso), encoding="utf-8")
+    triagem = antigo / siconfi_brasil.TRIAGEM / f"{MG}.json"
+    dados = json.loads(triagem.read_text(encoding="utf-8"))
+    for entrada in dados["anos"].values():
+        del entrada["financas"]
+    triagem.write_text(json.dumps(dados), encoding="utf-8")
+    for outro in (antigo / siconfi_brasil.TRIAGEM).glob("15*.json"):
+        outro.unlink()
+
+    novo = tmp_path / siconfi_brasil.etiqueta(AGORA)
+    assert siconfi_brasil.avancar(novo, _api(), prazo=0, agora=AGORA, ritmo=0)["situacao"] == "em_andamento"
+    with pytest.raises(ValueError, match="incompleto"):
+        siconfi_brasil.carregar(novo)
+    brasil, _ = siconfi_brasil.carregar(antigo)
+    assert brasil[(MG, 2024)].identificacao.receita_cfem == Decimal("10027214.86")
+    assert set(siconfi_brasil.carregar_investimento(antigo)) == {(MG, 2024)}
+
+
+def test_para_e_anos_antigos_ficam_fora_das_medias(tmp_path: Path) -> None:
+    """RN-CFE-24, RN-ENT-12: o ciclo lê o Pará e os anos desde 2013, mas as médias `_br` recebem o que recebiam."""
+    estado = tmp_path / "brasil"
+
+    def buscar(url: str) -> bytes:
+        """O mesmo recorte também em Piçarra (Pará) e no exercício de 2016."""
+        trocada = url.replace("id_ente=1505635", f"id_ente={MG}").replace("exercicio=2016", "exercicio=2024")
+        corpo = _api()(trocada)
+        if trocada != url:
+            itens = json.loads(corpo)["items"]
+            codigo = 1505635 if "1505635" in url else int(MG)
+            ano = 2016 if "exercicio=2016" in url else 2024
+            itens = [{**i, "cod_ibge": codigo, "exercicio": ano} for i in itens]
+            corpo = json.dumps({"items": itens, "hasMore": False}).encode()
+        return corpo
+
+    resumo = siconfi_brasil.avancar(estado, buscar, prazo=600, agora=AGORA, ritmo=0)
+    assert resumo["situacao"] == "completo" and resumo["candidatos"] == 2
+    lido = json.loads((estado / siconfi_brasil.TRIAGEM / f"{MG}.json").read_text(encoding="utf-8"))
+    assert set(lido["anos"]) == {"2016", "2024"}
+    assert set(siconfi_brasil.carregar(estado)[0]) == {(MG, 2024)}
+    assert set(siconfi_brasil.carregar_investimento(estado)) == {(MG, 2024)}
+
+
+def test_a_msc_reaproveita_a_despesa_da_triagem(tmp_path: Path) -> None:
+    """RN-CFE-24: a DCA I-E é lida uma vez, na triagem, e o município sai igual ao que a leitura direta daria."""
+    pedidos: list[str] = []
+
+    def buscar(url: str) -> bytes:
+        pedidos.append(url)
+        return _api()(url)
+
+    estado = tmp_path / "brasil"
+    siconfi_brasil.avancar(estado, buscar, prazo=600, agora=AGORA, ritmo=0)
+    assert len([u for u in pedidos if MG in u and "2024" in u and "I-E" in u]) == 1
+    da_triagem = siconfi_brasil.carregar(estado)[0][(MG, 2024)]
+    progresso = siconfi_brasil.ler_progresso(estado)
+    assert progresso is not None
+    leitor = siconfi_brasil.Leitor(_api(), 0)
+    triagem = json.loads((estado / siconfi_brasil.TRIAGEM / f"{MG}.json").read_text(encoding="utf-8"))
+    for entrada in triagem["anos"].values():
+        del entrada["financas"]
+    direto = siconfi_brasil.processar(leitor, progresso, MG, triagem)["anos"]
+    assert isinstance(direto, dict) and siconfi_brasil.de_json(direto["2024"]) == da_triagem
+    assert da_triagem.totais_dca and da_triagem.funcoes_dca

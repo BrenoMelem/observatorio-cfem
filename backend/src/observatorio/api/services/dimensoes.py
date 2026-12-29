@@ -136,6 +136,14 @@ MAIORES_MINERADORES = (
     "investimento_pago_por_habitante_maiores_mineradores",
 )
 """RN-TER-09, RN-MOD-18: a mesma razão da RI, para os dez municípios que mais recebem CFEM (nível `grupo`)."""
+FINANCAS_BRASIL = (
+    "investimento_pago_por_habitante_brasil",
+    "despesa_funcao_empenhada_por_habitante_brasil",
+    "despesa_funcao_liquidada_por_habitante_brasil",
+    "despesa_funcao_paga_por_habitante_brasil",
+    "percentual_na_receita_corrente_brasil",
+)
+"""RN-MOD-18, RN-ENT-12: soma ÷ soma dos municípios do país que declararam no ano (nível `pais`)."""
 CONTAS_PRONTAS = (
     *CONTAS_DO_PIB,
     *CONTAS_DO_SICONFI,
@@ -236,6 +244,7 @@ DIMENSOES = {
         *POR_HABITANTE_RI,
         *DESPESA_GRUPOS_RI,
         *MAIORES_MINERADORES,
+        *FINANCAS_BRASIL,
         IPCA,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -346,6 +355,10 @@ MOTIVOS = {
     ),
     **dict.fromkeys(
         MAIORES_MINERADORES, "Sai com a primeira coleta aprovada dos maiores mineradores (RN-TER-09)."
+    ),
+    **dict.fromkeys(
+        FINANCAS_BRASIL,
+        "Sai quando completar o primeiro ciclo mensal da coleta do Brasil com os dados desde 2013 (RN-ENT-12).",
     ),
     IPCA: "Sai com a primeira coleta aprovada do IPCA (RN-MOD-28).",
     "atividade_principal_vab": (
@@ -1136,6 +1149,15 @@ def consultar(
             "lista está no `metodo` dos metadados (RN-TER-09). A conta é a da RI, soma dos dez ÷ população "
             "dos dez (RN-MOD-18), e o ano sem algum deles sai ausente, com o nome no `aviso`. Marabá está na RI e no "
             "grupo. Não são `mineradores_pa` nem `mineradores_br`. O filtro de município não esconde estas linhas."
+        )
+    if any(o.indicador in FINANCAS_BRASIL for o in todas):
+        notas.append(
+            "Finanças do Brasil (`*_por_habitante_brasil` e `percentual_na_receita_corrente_brasil`, nível `pais`): soma "
+            "dos municípios que declararam no ano ÷ soma da população ou da receita deles (RN-MOD-18); "
+            "`municipios_na_media` diz quantos entraram, e o `aviso`, quantos ficaram fora. Compare com "
+            "`*_por_habitante_ri` e com a linha da RI de `percentual_na_receita_corrente`. Valores declarados e sem "
+            "conferência com outra publicação. A CFEM e `demais` só saem desde 2019. O filtro de município esconde "
+            "estas linhas."
         )
     if corrigidos:
         notas.append(nota_do_valor_real(pacote, corrigidos))

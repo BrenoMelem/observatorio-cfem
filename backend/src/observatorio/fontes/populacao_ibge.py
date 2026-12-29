@@ -112,7 +112,7 @@ def ler_periodos(corpo: bytes) -> dict[str, str]:
     return {str(i["id"]): str(i.get("modificacao", "")) for i in dados}
 
 
-def _valor(bruto: object, onde: str) -> tuple[Decimal | None, Natureza]:
+def valor(bruto: object, onde: str) -> tuple[Decimal | None, Natureza]:
     """RN-MOD-10/12: os sinais do SIDRA são ausências; população zero não existe e é erro de layout."""
     texto = str(bruto).strip()
     if texto in SINAIS and texto != "-":
@@ -194,7 +194,7 @@ def converter(
                 INDICADOR_ESTIMADA,
                 (codigo, municipios[codigo]),
                 ano,
-                _valor(valores[str(ano)], f"{codigo} {ano}"),
+                valor(valores[str(ano)], f"{codigo} {ano}"),
                 f"IBGE SIDRA, agregado 6579, variável {VARIAVEL}",
                 edicao,
                 instante,

@@ -1588,6 +1588,66 @@
       "3106408"
     ]
   },
+  "investimento_pago_por_habitante_brasil": {
+    "nome": "Investimento público pago por habitante do Brasil (soma dos municípios que declararam ÷ população deles)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-D; população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Soma do investimento pago (DCA, Anexo I-D, 4.4.00.00.00) dos municípios do país que o declararam no ano, dividida pela soma da população deles, desde 2013 (RN-MOD-18, decisão de 28/12/2026). A população é a dos municípios, da RI e dos maiores mineradores (RN-IND-12): a estimativa do IBGE; em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU. O `aviso` diz quantos municípios entraram, quantos ficaram fora e a parte da população coberta; `municipios_na_media` traz quantos entraram. Usa um ciclo mensal completo da coleta do Brasil, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `pais` (`territorio_id` 1). Valores nominais, declarados pelos municípios e sem conferência com outra publicação (`conferencia` = `sem referência`). O município sem a DCA do ano sai dos dois lados da conta, e os anos não têm exatamente os mesmos municípios. Um erro grosseiro na declaração de um município entra na soma: o relatório de qualidade lista os valores por habitante a mais de 10 vezes da mediana, sem excluir nenhum. Brasília e Fernando de Noronha ficam fora, porque não entregam a DCA como município. Compare com `investimento_pago_por_habitante` e `investimento_pago_por_habitante_ri`. Há quebra na população em 2022 e 2023.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "despesa_funcao_empenhada_por_habitante_brasil": {
+    "nome": "Despesa empenhada por função por habitante do Brasil (soma dos municípios que declararam ÷ população deles)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-E; população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Soma da despesa empenhada (DCA, Anexo I-E, exceto intraorçamentárias) dos municípios do país que a declararam no ano, no total e em cada função, dividida pela soma da população deles, desde 2013 (RN-MOD-18, decisão de 28/12/2026). A população é a dos municípios, da RI e dos maiores mineradores (RN-IND-12): a estimativa do IBGE; em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU. O município sem linha numa função conta como zero quando a soma das suas funções fecha com o total declarado, como na RI (RN-MOD-10); quando não fecha, sai dos dois lados naquela função. O `aviso` diz quantos municípios entraram, quantos ficaram fora e a parte da população coberta; `municipios_na_media` traz quantos entraram. Usa um ciclo mensal completo da coleta do Brasil, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `pais` (`territorio_id` 1). Valores nominais, declarados pelos municípios e sem conferência com outra publicação (`conferencia` = `sem referência`). O município sem a DCA do ano sai dos dois lados da conta, e os anos não têm exatamente os mesmos municípios. Um erro grosseiro na declaração de um município entra na soma: o relatório de qualidade lista os valores por habitante a mais de 10 vezes da mediana, sem excluir nenhum. Brasília e Fernando de Noronha ficam fora, porque não entregam a DCA como município. Não traz subfunções. Não some as funções com `total` nem estágios diferentes. Compare com `despesa_funcao_empenhada_por_habitante` e `despesa_funcao_empenhada_por_habitante_ri`. Há quebra na população em 2022 e 2023.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "despesa_funcao_liquidada_por_habitante_brasil": {
+    "nome": "Despesa liquidada por função por habitante do Brasil (soma dos municípios que declararam ÷ população deles)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-E; população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Soma da despesa liquidada (DCA, Anexo I-E, exceto intraorçamentárias) dos municípios do país que a declararam no ano, no total e em cada função, dividida pela soma da população deles, desde 2013 (RN-MOD-18, decisão de 28/12/2026). A população é a dos municípios, da RI e dos maiores mineradores (RN-IND-12): a estimativa do IBGE; em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU. O município sem linha numa função conta como zero quando a soma das suas funções fecha com o total declarado, como na RI (RN-MOD-10); quando não fecha, sai dos dois lados naquela função. O `aviso` diz quantos municípios entraram, quantos ficaram fora e a parte da população coberta; `municipios_na_media` traz quantos entraram. Usa um ciclo mensal completo da coleta do Brasil, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `pais` (`territorio_id` 1). Valores nominais, declarados pelos municípios e sem conferência com outra publicação (`conferencia` = `sem referência`). O município sem a DCA do ano sai dos dois lados da conta, e os anos não têm exatamente os mesmos municípios. Um erro grosseiro na declaração de um município entra na soma: o relatório de qualidade lista os valores por habitante a mais de 10 vezes da mediana, sem excluir nenhum. Brasília e Fernando de Noronha ficam fora, porque não entregam a DCA como município. Não traz subfunções. Não some as funções com `total` nem estágios diferentes. Compare com `despesa_funcao_liquidada_por_habitante` e `despesa_funcao_liquidada_por_habitante_ri`. Há quebra na população em 2022 e 2023.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "despesa_funcao_paga_por_habitante_brasil": {
+    "nome": "Despesa paga por função por habitante do Brasil (soma dos municípios que declararam ÷ população deles)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de: SICONFI, DCA Anexo I-E; população do IBGE",
+    "unidade": "BRL nominal por habitante",
+    "frequencia": "anual",
+    "metodo": "Soma da despesa paga (DCA, Anexo I-E, exceto intraorçamentárias) dos municípios do país que a declararam no ano, no total e em cada função, dividida pela soma da população deles, desde 2013 (RN-MOD-18, decisão de 28/12/2026). A população é a dos municípios, da RI e dos maiores mineradores (RN-IND-12): a estimativa do IBGE; em 2022, a primeira apuração do Censo 2022; e, em 2023, a relação enviada ao TCU. O município sem linha numa função conta como zero quando a soma das suas funções fecha com o total declarado, como na RI (RN-MOD-10); quando não fecha, sai dos dois lados naquela função. O `aviso` diz quantos municípios entraram, quantos ficaram fora e a parte da população coberta; `municipios_na_media` traz quantos entraram. Usa um ciclo mensal completo da coleta do Brasil, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `pais` (`territorio_id` 1). Valores nominais, declarados pelos municípios e sem conferência com outra publicação (`conferencia` = `sem referência`). O município sem a DCA do ano sai dos dois lados da conta, e os anos não têm exatamente os mesmos municípios. Um erro grosseiro na declaração de um município entra na soma: o relatório de qualidade lista os valores por habitante a mais de 10 vezes da mediana, sem excluir nenhum. Brasília e Fernando de Noronha ficam fora, porque não entregam a DCA como município. Não traz subfunções. Não some as funções com `total` nem estágios diferentes. Compare com `despesa_funcao_paga_por_habitante` e `despesa_funcao_paga_por_habitante_ri`. Há quebra na população em 2022 e 2023.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
+  "percentual_na_receita_corrente_brasil": {
+    "nome": "Itens na receita corrente dos municípios do Brasil (soma ÷ soma)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de SICONFI (DCA e MSC)",
+    "unidade": "%",
+    "frequencia": "anual",
+    "metodo": "Soma de cada item dividida pela soma da receita corrente bruta, vezes 100, nos municípios do país que declararam no ano, desde 2013 (RN-MOD-18, decisão de 28/12/2026). As categorias e as contas são as de `percentual_na_receita_corrente`. Entram só os municípios com a receita corrente e todas as partes da composição, e com partes que não passam da receita: assim todas as partes têm a mesma base e somam 100%. O `aviso` diz quantos entraram e quantos ficaram fora. A CFEM vem da MSC de dezembro (RN-CFE-24); conta como zero para quem não declara CFEM na DCA em ano nenhum desde 2019. Usa um ciclo mensal completo da coleta do Brasil, com arredondamento ao centavo só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `pais` (`territorio_id` 1). Valores nominais, declarados pelos municípios e sem conferência com outra publicação (`conferencia` = `sem referência`). O município sem a DCA do ano sai dos dois lados da conta, e os anos não têm exatamente os mesmos municípios. Um erro grosseiro na declaração de um município entra na soma: o relatório de qualidade lista os valores por habitante a mais de 10 vezes da mediana, sem excluir nenhum. Brasília e Fernando de Noronha ficam fora, porque não entregam a DCA como município. `cfem_declarada` e `demais` só saem desde 2019, como na RI. `iptu` e `issqn` já estão em `impostos_proprios`: não some. Só anos encerrados.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
   "ipca": {
     "nome": "IPCA, número-índice",
     "bloco": "Economia",
