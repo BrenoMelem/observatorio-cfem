@@ -10,11 +10,9 @@ No ano em aberto entram só os meses fechados desde janeiro (RN-CFE-06), como pr
 `mes_referencia`. O denominador é o número de municípios com registro no período ou o total de municípios, com ou
 sem Parauapebas e Canaã dos Carajás.
 
-No Pará (nível `estado`) e no Brasil (nível `pais`), o numerador do ano fechado é conferido com a tabela da ANM por
-estado (RN-CFE-12, 1%): no Brasil, em modo trava; no Pará, em modo informativo (RN-VPU-07); o ano em aberto sai com
-`conferencia` = `sem referência`. Na RI (nível `RI`), o numerador também sai do
-arquivo; é `conferido` quando iguala a soma da CFEM arrecadada publicada, que é conferida por município e mês, e
-`sem referência` quando inclui valor que ficou fora da publicação (decisão de 25/12/2026).
+No Pará e no Brasil, a tabela anual da ANM confere o numerador de janeiro a dezembro com foco (RN-CFE-12, 1%):
+no Brasil, em modo trava; no Pará, em modo informativo (RN-VPU-07). Os outros recortes saem sem referência própria.
+Na RI, cada numerador é comparado à CFEM arrecadada publicada dos mesmos municípios e meses (25/12/2026).
 """
 
 from collections import defaultdict
@@ -23,7 +21,7 @@ from dataclasses import replace
 from decimal import ROUND_HALF_UP, Decimal
 
 from observatorio.modelo.lote import AcumuladoNacional, Lote, Resultado
-from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.observacao import Observacao, natureza_calculada
 from observatorio.modelo.territorios import MUNICIPIOS, MUNICIPIOS_FOCO
 from observatorio.validacao.cfem import ReferenciaNacional, calendario
 from observatorio.validacao.cfem_estimada import (
@@ -71,6 +69,13 @@ def denominador(categoria: str, acumulado: AcumuladoNacional) -> int:
     return TOTAL_DE_MUNICIPIOS[acumulado.territorio_id] - (len(MUNICIPIOS_FOCO) if acumulado.sem_foco else 0)
 
 
+def _numerador(acumulado: AcumuladoNacional, estimativa: str | None) -> Decimal:
+    if estimativa is None:
+        return acumulado.total
+    fracao = next(f for c, _, f in regra(acumulado.ano, estimativa).parcelas if c == "municipio")
+    return acumulado.total * fracao
+
+
 def _observacoes(
     lote: Lote, acumulado: AcumuladoNacional, conferencia: str, aberto: bool, anual: bool
 ) -> list[Observacao]:
@@ -84,11 +89,13 @@ def _observacoes(
         if not municipios:
             continue
         for medida, estimativa in MEDIDAS.items():
-            total, origem = acumulado.total, f"Média calculada pelo observatório a partir de {BASE}"
-            if estimativa is not None:
-                total *= next(f for c, _, f in regra(acumulado.ano, estimativa).parcelas if c == "municipio")
-                origem = f"Média da cota municipal: {fonte(estimativa, acumulado.ano)}"
-            media = (total / municipios).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            origem = (
+                f"Média da cota municipal: {fonte(estimativa, acumulado.ano)}"
+                if estimativa is not None
+                else f"Média calculada pelo observatório a partir de {BASE}"
+            )
+            exata = _numerador(acumulado, estimativa) / municipios
+            media = exata.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             saida.append(
                 Observacao.model_validate(
                     {
@@ -103,7 +110,7 @@ def _observacoes(
                         "mes_referencia": acumulado.mes if anual and aberto else None,
                         "valor": media,
                         "unidade": "BRL nominal",
-                        "natureza_valor": "zero real" if media == 0 else "informado",
+                        "natureza_valor": natureza_calculada(exata, media),
                         "estado_validacao": "provisório" if aberto else "validado",
                         "fonte": origem,
                         "edicao_fonte": lote.sha256,
@@ -122,13 +129,67 @@ def _observacoes(
     return saida
 
 
-def _publicado_na_ri(publicadas: Iterable[Observacao]) -> dict[tuple[int, int], Decimal]:
-    """RN-TER-02: soma da CFEM arrecadada publicada na RI, por ano e mês."""
-    soma: dict[tuple[int, int], Decimal] = defaultdict(Decimal)
-    for o in publicadas:
-        if o.indicador == "cfem_arrecadada" and o.mes and o.valor is not None:
-            soma[(o.ano, o.mes)] += Decimal(str(o.valor))
-    return soma
+def _linhas_da_ri(observacoes: Iterable[Observacao]) -> dict[tuple[str, int, int], Decimal]:
+    return {
+        (o.municipio_id, o.ano, o.mes): Decimal(str(o.valor))
+        for o in observacoes
+        if o.indicador == "cfem_arrecadada"
+        and o.municipio_id in MUNICIPIOS
+        and o.municipio_id is not None
+        and o.mes is not None
+        and o.valor is not None
+    }
+
+
+def _conferir_ri(
+    acumulado: AcumuladoNacional,
+    coletadas: dict[tuple[str, int, int], Decimal],
+    publicadas: dict[tuple[str, int, int], Decimal],
+    exatas: dict[tuple[str, int, int], Decimal],
+) -> dict[str, object]:
+    """RN-CFE-27: verifica cobertura e valores por município/mês antes de comparar as somas."""
+    recorte = {
+        chave: valor
+        for chave, valor in coletadas.items()
+        if chave[1] == acumulado.ano
+        and chave[2] <= acumulado.mes
+        and not (acumulado.sem_foco and chave[0] in MUNICIPIOS_FOCO)
+    }
+    referencia = {chave: publicadas[chave] for chave in recorte if chave in publicadas}
+    faltam = [
+        chave for chave, valor in recorte.items() if exatas.get(chave, valor) != 0 and chave not in referencia
+    ]
+    divergem = [chave for chave, valor in referencia.items() if valor != recorte[chave]]
+    total_exato = sum((exatas.get(chave, valor) for chave, valor in referencia.items()), Decimal(0))
+    confere = bool(referencia) and not faltam and not divergem and total_exato == acumulado.total
+    return {
+        "conferencia": "conferido" if confere else "sem referência",
+        "publicado": str(sum(referencia.values(), Decimal(0))),
+        "base_exata_publicada": str(total_exato),
+        "municipios_mes_sem_publicacao": sorted(f"{c}:{a}:{m}" for c, a, m in faltam),
+        "municipios_mes_com_valor_diferente": sorted(f"{c}:{a}:{m}" for c, a, m in divergem),
+        "motivo": "mesmos meses, municípios e valores da CFEM arrecadada publicada"
+        if confere
+        else "sem publicação da CFEM arrecadada comparável para todo o recorte",
+    }
+
+
+def _relatar_recorte(acumulado: AcumuladoNacional, detalhe: dict[str, object]) -> dict[str, object]:
+    return {
+        "ano": acumulado.ano,
+        "territorio_id": acumulado.territorio_id,
+        "sem_foco": acumulado.sem_foco,
+        "meses": list(range(1, acumulado.mes + 1)),
+        "numeradores": {i: str(_numerador(acumulado, estimativa)) for i, estimativa in MEDIDAS.items()},
+        "denominadores": {
+            categoria: denominador(categoria, acumulado)
+            for categoria, (_, sem_foco) in CATEGORIAS.items()
+            if sem_foco == acumulado.sem_foco
+        },
+        "municipios_novos_no_mes": list(acumulado.municipios_novos),
+        "origem": BASE,
+        **detalhe,
+    }
 
 
 def acrescentar(
@@ -150,9 +211,11 @@ def acrescentar(
     for item in lote.acumulados:
         grupos[(item.territorio_id, item.ano)][(item.sem_foco, item.mes)] = item
 
-    publicado = _publicado_na_ri(resultado.observacoes)
+    coletadas = _linhas_da_ri(lote.observacoes)
+    publicadas = _linhas_da_ri(resultado.observacoes)
     observacoes: list[Observacao] = []
     bases: list[dict[str, object]] = []
+    recortes: list[dict[str, object]] = []
     fora: list[str] = []
     for (territorio, ano), acumulados in sorted(grupos.items()):
         nome = "RI Carajás" if territorio == RI else TERRITORIOS[territorio][1]
@@ -167,24 +230,15 @@ def acrescentar(
             fora.append(f"{nome} {ano}: nenhum mês fechado (RN-CFE-06)")
             continue
         inteiro = acumulados[(False, ultimo)]
-        detalhe: dict[str, object]
         if territorio == RI:
-            conferido = sum((publicado[(ano, m)] for m in range(1, ultimo + 1)), Decimal(0))
-            # Cada município e mês é somado já ao centavo na publicação: a diferença de arredondamento é tolerada.
-            confere = abs(inteiro.total - conferido) < 1
-            conferencia = "conferido" if confere else "sem referência"
-            detalhe = {
-                "publicado": str(conferido),
-                "motivo": "igual à soma da CFEM arrecadada publicada, conferida por município e mês"
-                if confere
-                else "inclui valor de município e mês sem conferência, fora da CFEM arrecadada publicada",
-            }
+            base = _conferir_ri(inteiro, coletadas, publicadas, lote.totais_municipais_exatos)
         elif aberto:
-            conferencia = "sem referência"
-            detalhe = {"motivo": "ano em aberto: a tabela anual da ANM não serve de referência"}
+            base = {
+                "conferencia": "sem referência",
+                "motivo": "ano em aberto: a tabela anual da ANM não serve de referência",
+            }
         else:
-            detalhe = conferir_base(inteiro.total, referencias.get((territorio, ano)))
-            conferencia = str(detalhe["conferencia"])
+            base = conferir_base(inteiro.total, referencias.get((territorio, ano)))
         bases.append(
             {
                 "ano": ano,
@@ -194,16 +248,28 @@ def acrescentar(
                 "numerador": str(inteiro.total),
                 "municipios_com_registro": inteiro.municipios,
                 "municipios_no_total": TOTAL_DE_MUNICIPIOS[territorio],
-                **detalhe,
-                "conferencia": conferencia,
+                **base,
             }
         )
-        if territorio == "1" and not aberto and conferencia != "conferido":
-            fora.append(f"{nome} {ano}: {detalhe['motivo']} (modo trava, RN-CFE-12)")
-            continue
-        for (_, mes), acumulado in sorted(acumulados.items()):
+        bloqueado = territorio == "1" and not aberto and base["conferencia"] != "conferido"
+        if bloqueado:
+            fora.append(f"{nome} {ano}: {base['motivo']} (modo trava, RN-CFE-12)")
+        for (sem_foco, mes), acumulado in sorted(acumulados.items()):
             if mes > ultimo:
                 continue
+            if not sem_foco and mes == ultimo:
+                detalhe = base
+            elif territorio == RI:
+                detalhe = _conferir_ri(acumulado, coletadas, publicadas, lote.totais_municipais_exatos)
+            else:
+                detalhe = {
+                    "conferencia": "sem referência",
+                    "motivo": "a tabela anual da ANM não cobre este período ou universo",
+                }
+            recortes.append(_relatar_recorte(acumulado, detalhe) | {"publicado_no_pacote": not bloqueado})
+            if bloqueado:
+                continue
+            conferencia = str(detalhe["conferencia"])
             observacoes.extend(_observacoes(lote, acumulado, conferencia, aberto, anual=False))
             if mes == ultimo:
                 observacoes.extend(_observacoes(lote, acumulado, conferencia, aberto, anual=True))
@@ -211,6 +277,7 @@ def acrescentar(
         "observacoes": len(observacoes),
         "provisorias": sum(o.estado_validacao == "provisório" for o in observacoes),
         "bases": bases,
+        "recortes": recortes,
         "fora_da_publicacao": fora,
         "sem_municipio_identificado": lote.sem_municipio,
     }

@@ -56,6 +56,19 @@ def test_variacao_maior_menor_e_soma() -> None:
     assert (r.ano_final, r.variacao_percentual, r.aviso) == (2021, D(200), "2021: Mudou")
 
 
+def test_lacunas_do_resumo_sao_intervalos_e_somas_preservam_centavos() -> None:
+    """RN-CFE-11: o resumo preserva os centavos do pacote e exibe lacunas contíguas em um intervalo."""
+    pacote = _pacote(
+        _obs(2010, "123456789012345678901234567890.01"),
+        _obs(2020, "0.01"),
+        _obs(2022, "123456789012345678901234567890.02"),
+    )
+    (r,) = resumir(Pedido("receita_cfem_declarada"), pacote).dados
+    assert r.anos_sem_valor == "2011 a 2019, 2021"
+    assert r.soma == D("246913578024691357802469135780.04")
+    assert (r.diferenca, r.variacao_percentual) == (D("0.01"), D("0.00"))
+
+
 @pytest.mark.parametrize(
     "campos",
     [
@@ -95,14 +108,41 @@ def test_soma_de_municipios_so_nos_anos_com_todos() -> None:
         None,
         None,
     )
+    assert (r.nivel_territorial, r.municipios_agregados) == ("recorte", f"{CANAA}, {PARAUAPEBAS}")
+
+
+def test_soma_dos_doze_identifica_a_ri() -> None:
+    """RN-TER-02: a soma dos 12 municípios é identificada como RI e explicita a cobertura."""
+    pacote = _pacote(*[_obs(2021, "10.00", codigo) for codigo in MUNICIPIOS])
+    (r,) = resumir(Pedido("receita_cfem_declarada", somar_municipios=True), pacote).dados
+    assert r.nivel_territorial == "RI"
+    assert r.municipios_agregados == ", ".join(sorted(MUNICIPIOS))
+
+
+def test_proveniencia_dos_extremos_e_da_soma_municipal() -> None:
+    """RN-ENT-05 e RN-VPU-07: edição, versão de tratamento e conferência vêm dos pontos resumidos."""
+    pacote = _pacote(
+        _obs(2023, "1", edicao_fonte="A", conferencia="conferido"),
+        _obs(2023, "3", PARAUAPEBAS, edicao_fonte="B", conferencia="divergente"),
+        _obs(2024, "10", edicao_fonte="C", versao_tratamento="2.0.0"),
+        _obs(2024, "20", PARAUAPEBAS, edicao_fonte="D", conferencia="sem referência"),
+    )
+    pedido = Pedido("receita_cfem_declarada", (PARAUAPEBAS, CANAA), somar_municipios=True)
+    (r,) = resumir(pedido, pacote).dados
+    assert (r.ano_menor, r.ano_maior) == (2023, 2024)
+    assert r.edicao_fonte == "A; B; C; D"
+    assert r.versao_tratamento == "1.0.0; 2.0.0"
+    assert r.conferencia == "divergente"
 
 
 def test_serie_mensal_usa_o_total_do_ano() -> None:
     """RN-CFE-05: a CFEM mensal entra pelo total dos 12 meses; ano com mês faltando fica fora."""
     meses = [_obs(a, "10", indicador="cfem_arrecadada", mes=m) for a in (2023, 2024) for m in range(1, 13)]
     meses += [_obs(2025, "10", indicador="cfem_arrecadada", mes=m) for m in range(1, 12)]
+    meses[11] = meses[11].model_copy(update={"edicao_fonte": "dezembro", "conferencia": "divergente"})
     (r,) = resumir(Pedido("cfem_arrecadada"), _pacote(*meses)).dados
     assert (r.valor_inicial, r.ano_final, r.soma, r.variacao_percentual) == (D(120), 2024, D(240), D(0))
+    assert (r.edicao_fonte, r.conferencia) == ("dezembro; e", "divergente")
 
 
 def test_valor_inicial_sem_base_nao_tem_variacao() -> None:
@@ -115,7 +155,10 @@ def test_rotas_e_erros(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest
     """RN-ENT-03, RN-ENT-05: JSON e CSV iguais; indicador sem série anual e filtro errado têm resposta clara."""
     from contrato.apoio_contrato import linha, publicar_pacote
 
-    linhas = [linha("investimento_pago", ano=a, valor=Decimal(v)) for a, v in ((2023, "10"), (2024, "15"))]
+    linhas = [
+        linha("investimento_pago", ano=2023, valor=Decimal(10), conferencia="divergente"),
+        linha("investimento_pago", ano=2024, valor=Decimal(15), conferencia="conferido"),
+    ]
     pasta = publicar_pacote(tmp_path / "p", manifesto, {"investimento_pago": linhas})
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(pasta))
     cliente = TestClient(app)
@@ -127,6 +170,16 @@ def test_rotas_e_erros(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifest
     texto = cliente.get(f"{url}.csv").text.lstrip("\ufeff")
     (do_csv,) = csv.DictReader(io.StringIO(texto), delimiter=";")
     assert (do_csv["valor_final"], do_csv["variacao_percentual"]) == ("15.00", "50.00")
+    for campo in (
+        "fonte",
+        "edicao_fonte",
+        "versao_tratamento",
+        "estado_validacao",
+        "natureza_valor",
+        "conferencia",
+    ):
+        assert dado[campo] and do_csv[campo] == dado[campo]
+    assert do_csv["conferencia"] == "divergente"
     assert do_csv["limitacoes"]
     assert cliente.get("/api/v1/resumos/preco_cobre").status_code == 404
     for consulta in ("municipio_id=1", "ano_inicio=2024&ano_fim=2020"):

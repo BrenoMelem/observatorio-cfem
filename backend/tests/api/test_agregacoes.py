@@ -93,6 +93,7 @@ def test_total_da_ri_soma_com_aviso(manifesto: Path) -> None:
     assert ausentes[PICARRA] == [3, 4, 6, 7, 8, 9, 10, 11, 12]
     assert ausentes[SAO_DOMINGOS] == list(range(1, 13)) and PARAUAPEBAS not in ausentes
     assert total.municipios_com_meses_ausentes == len(ausentes) == 11
+    assert total.municipios_com_valor == 2
 
 
 def test_ano_aberto_sai_parcial_e_provisorio(manifesto: Path) -> None:
@@ -109,8 +110,9 @@ def test_ano_aberto_sai_parcial_e_provisorio(manifesto: Path) -> None:
     comparavel = agregar(Recorte("cfem_arrecadada", mes_fim=2), pacote).dados
     assert [(a.ano, a.valor, a.parcial, a.estado_validacao) for a in comparavel] == [
         (2024, Decimal("20.20"), False, "validado"),
-        (2026, Decimal("80.00"), False, "provisório"),
+        (2026, Decimal("80.00"), True, "provisório"),
     ]
+    assert "observações provisórias" in (comparavel[-1].aviso or "")
 
 
 def test_ranking_participacao_e_limite(manifesto: Path) -> None:
@@ -127,6 +129,8 @@ def test_ranking_participacao_e_limite(manifesto: Path) -> None:
         Recorte("cfem_arrecadada", base="ri", municipios=(PARAUAPEBAS, CANAA), ano_fim=2024), pacote
     ).dados[0]
     assert (peso.valor, peso.valor_base) == (Decimal("120.00"), Decimal("120.30"))
+    assert (peso.municipios_com_valor, peso.ultimo_mes) == (1, 12)
+    assert (ranking[1].municipios_com_valor, ranking[1].ultimo_mes) == (1, 5)
 
 
 def test_substancia_e_titular(manifesto: Path) -> None:
@@ -142,6 +146,32 @@ def test_substancia_e_titular(manifesto: Path) -> None:
         Recorte("cfem_arrecadada", substancias=("GRANITO",), municipios=(PARAUAPEBAS,), ano_fim=2024), pacote
     ).dados[0]
     assert (granito.valor, granito.parcial, granito.municipios_com_meses_ausentes) == (Decimal(6), False, 0)
+    assert (granito.ultimo_mes, granito.municipios_com_valor) == (3, 1)
+    assert "meses 1, 2, 4" in (granito.aviso or "")
+    assert "não permite identificar a causa" in (granito.aviso or "")
+
+
+def test_aviso_distingue_o_detalhe_sem_linha_da_cobertura_da_arrecadacao(manifesto: Path) -> None:
+    """RN-CFE-07 e RN-MOD-10: a série geral pode estar disponível sem registro no detalhe selecionado."""
+    detalhes = [o for o in _detalhe() if (o.municipio_id, o.ano, o.mes) != (PARAUAPEBAS, 2024, 4)]
+    pacote = _pacote(manifesto, _arrecadada() + detalhes)
+    recorte = Recorte("cfem_arrecadada", municipios=(PARAUAPEBAS,), titulares=(VALE,), ano_fim=2024)
+    resposta = agregar(recorte, pacote)
+    (total,) = resposta.dados
+    assert resposta.meses_ausentes == [] and not total.parcial
+    assert "Sem linha no detalhe pedido em meses com arrecadação publicada: 2024, meses 4." in (
+        total.aviso or ""
+    )
+    mensal = Recorte(
+        "cfem_arrecadada", agrupar=("ano", "mes"), municipios=(PARAUAPEBAS,), titulares=(VALE,), ano_fim=2024
+    )
+    assert any("2024, meses 4" in nota for nota in agregar(mensal, pacote).notas)
+    recorte = Recorte(
+        "cfem_arrecadada", municipios=(PARAUAPEBAS,), titulares=(OUTRO,), ano_fim=2024, mes_fim=2
+    )
+    vazia = agregar(recorte, pacote)
+    assert vazia.dados == [] and vazia.meses_ausentes == []
+    assert any("2024, meses 1 a 2" in nota for nota in vazia.notas)
 
 
 def test_municipio_sem_nenhuma_linha(manifesto: Path) -> None:
@@ -262,7 +292,12 @@ def _autuacoes(somas: Iterable[tuple[str, int, str]]) -> list[Observacao]:
             "estado_validacao": "provisório" if ano == 2026 else "validado",
         }
         titular = VALE if i % 2 == 0 else OUTRO
-        evento = {"titular_id": titular, "titular_nome": f"=EMPRESA {titular}", "substancia": "FERRO"}
+        evento = {
+            "processo_cobranca": f"48000.{i + 1:06}/{ano}-00",
+            "titular_id": titular,
+            "titular_nome": f"=EMPRESA {titular}",
+            "substancia": "FERRO",
+        }
         itens.append(_obs("cfem_autuada", municipio, ano, None, valor, **comuns))
         itens.append(_obs("cfem_autuacao", municipio, ano, None, valor, **comuns, **evento))
         por_ano[ano] = por_ano.get(ano, Decimal(0)) + Decimal(valor)
@@ -347,7 +382,9 @@ def test_ano_e_municipio_sem_autuacao_ficam_ausentes(manifesto: Path) -> None:
     canaa = next(a for a in resposta.dados if a.municipio_id == CANAA)
     assert canaa.aviso == (
         f"{COBRANCA} Anos sem autuação no arquivo da ANM, que não contam como zero: 2017 a 2018, 2020 a 2026."
+        " A base inclui observações provisórias."
     )
+    assert canaa.parcial
     assert SAO_DOMINGOS not in {a.municipio_id for a in resposta.dados}
     assert resposta.meses_ausentes == []
     assert any("em nenhum dos anos" in n and "São Domingos do Araguaia" in n for n in resposta.notas)
@@ -465,6 +502,7 @@ def test_rotas_json_csv_e_etag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     rota = "/api/v1/agregacoes/cfem_arrecadada"
     resposta = cliente.get(rota, params={"ano_fim": 2024})
     assert resposta.json()["dados"][0]["valor"] == "120.30"
+    assert resposta.json()["dados"][0]["municipios_com_valor"] == 2
     assert (
         cliente.get(
             rota, params={"ano_fim": 2024}, headers={"If-None-Match": resposta.headers["ETag"]}
@@ -474,5 +512,32 @@ def test_rotas_json_csv_e_etag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     texto = cliente.get(f"{rota}.csv", params={"agrupar": "titular", "substancia": "ferro"}).text
     (linha,) = csv.DictReader(io.StringIO(texto.lstrip("\ufeff")), delimiter=";")
     assert linha["titular_nome"].startswith("'=EMPRESA")
+    assert linha["municipios_com_valor"] == "3"
     assert linha["fonte"] and linha["edicao_fonte"] and linha["metodo"] and linha["limitacoes"]
     assert cliente.get("/api/v1/agregacoes/pib").status_code == 404
+
+
+def test_csv_vazio_aponta_para_cobertura_do_mesmo_recorte(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
+) -> None:
+    """RN-ENT-05, RN-CFE-07: a exportação vazia leva à cobertura sem criar uma linha de valor."""
+    monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path))
+    publicar(Resultado(True, tuple(_arrecadada()), (), {}), tmp_path, manifesto)
+    cliente = TestClient(app)
+    rota = "/api/v1/agregacoes/cfem_arrecadada"
+    consulta = f"ano_inicio=2020&ano_inicio=2024&ano_fim=2024&municipio_id={SAO_DOMINGOS}"
+    resposta = cliente.get(f"{rota}.csv?{consulta}")
+
+    assert resposta.status_code == 200
+    assert "X-Indicadores-Ausentes" not in resposta.headers
+    leitor = csv.DictReader(io.StringIO(resposta.text.lstrip("\ufeff")), delimiter=";")
+    assert leitor.fieldnames and "valor" in leitor.fieldnames and list(leitor) == []
+    assert (
+        resposta.headers["Link"] == f'<cfem_arrecadada?{consulta}>; rel="alternate"; type="application/json"'
+    )
+
+    json_resposta = resposta.links["alternate"]["url"]
+    cobertura = cliente.get(f"/api/v1/agregacoes/{json_resposta}").json()
+    assert cobertura["dados"] == []
+    assert cobertura["filtros"]["ano_inicio"] == 2024
+    assert [municipio["meses"] for municipio in cobertura["meses_ausentes"]] == [list(range(1, 13))]

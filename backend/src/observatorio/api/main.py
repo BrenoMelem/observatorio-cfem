@@ -88,6 +88,7 @@ if config.carregar().cors_origens:
         allow_origins=list(config.carregar().cors_origens),
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
+        expose_headers=["Link"],
     )
 
 

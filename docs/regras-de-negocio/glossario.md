@@ -15,10 +15,12 @@ Termos e siglas usados nesta documentação. Os termos de domínio vêm de DECIS
 | eixo | Só o eixo de um gráfico ou de uma classificação (RN-CFE-02, RN-TMP-13, RN-IND-03). Não é sinônimo de dimensão |
 | DECISÃO-MANTENEDOR | Decisão do mantenedor, de 24/10/2026, dada nas respostas da Fase 1 |
 | observação | Um valor de um indicador para um município e um período, com unidade, natureza, estado de validação, fonte e proveniência |
-| natureza do valor | O que o valor é: informado, zero real, ausente, não divulgado ou não aplicável (RN-MOD-06) |
+| natureza do valor | O que o valor é: informado, zero real, zero calculado, zero arredondado, ausente, não divulgado ou não aplicável (RN-MOD-06) |
 | estado de validação | Se o valor já passou pelas validações e reconciliações: validado ou provisório (RN-MOD-07) |
 | informado | Natureza do valor: a fonte informou um valor diferente de zero |
 | zero real | Natureza do valor: a fonte informou explicitamente o valor zero |
+| zero calculado | Natureza do valor: o resultado exato do cálculo é zero |
+| zero arredondado | Natureza do valor: o resultado exato é diferente de zero e aparece como zero na precisão publicada |
 | ausente | Natureza do valor: a fonte não tem o valor, ou não há linha para o município e o período. Não é zero |
 | não divulgado | Natureza do valor: a fonte tem o valor, mas não o divulga. Não é zero |
 | não aplicável | Natureza do valor: a medida não faz sentido para o município ou o período |
