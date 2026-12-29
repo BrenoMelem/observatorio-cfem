@@ -7,12 +7,12 @@ Um parcial do IBGE anterior à troca de nome chega aqui já como `pib` (`RENOMEA
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 import polars as pl
 
-from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.observacao import Observacao, natureza_calculada
 from observatorio.modelo.territorios import MUNICIPIOS
 
 INDICADOR = "percentual_impostos_no_pib"
@@ -45,12 +45,15 @@ def _razao(impostos: Iterable[Linha], pibs: Iterable[Linha], **campos: object) -
     if pib <= 0:
         return None
     total = sum((Decimal(str(x["valor"])) for x in numerador), Decimal(0))
-    valor = (total / pib * 100).quantize(CENTESIMO)
+    exato = total / pib * 100
+    valor = exato.quantize(CENTESIMO, ROUND_HALF_UP)
     todas = [*numerador, *denominador]
     edicoes = {
         nome: max((str(x["edicao_fonte"]) for x in partes if x["edicao_fonte"]), key=_data, default=None)
         for nome, partes in (("SICONFI", numerador), ("IBGE", denominador))
     }
+    marcas = {x.get("conferencia") for x in numerador}
+    conferencia = next((m for m in ("divergente", "sem referência") if m in marcas), None)
     base: dict[str, object] = {
         "indicador": INDICADOR,
         "municipio_id": None,
@@ -59,14 +62,15 @@ def _razao(impostos: Iterable[Linha], pibs: Iterable[Linha], **campos: object) -
         "mes": None,
         "valor": valor,
         "unidade": "%",
-        "natureza_valor": "zero real" if valor == 0 else "informado",
+        "natureza_valor": natureza_calculada(exato, valor),
+        "conferencia": conferencia or ("conferido" if marcas == {"conferido"} else None),
         "estado_validacao": "validado"
         if all(x["estado_validacao"] == "validado" for x in todas)
         else "provisório",
         "fonte": FONTE,
         "edicao_fonte": "; ".join(f"{nome}: {e}" for nome, e in edicoes.items() if e) or None,
         "atualizado_em": max((x["atualizado_em"] for x in todas if x["atualizado_em"]), default=None),
-        "versao_tratamento": "1.0.0",
+        "versao_tratamento": "1.1.0",
     }
     return Observacao.model_validate(base | campos)
 

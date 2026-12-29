@@ -144,7 +144,10 @@ def test_sem_resto_quando_ele_seria_errado(campos: dict[str, Any]) -> None:
     """RN-CFE-24: partes maiores que o total, ou a CFEM só até novembro, não geram `demais`."""
     saida = {o.categoria: o for o in rodar(*_receitas(2022, **campos))["percentual_na_receita_corrente"]}
     assert "demais" not in saida
-    assert saida["cfem_declarada"].mes_referencia == campos.get("mes_referencia")
+    if "mes_referencia" in campos:
+        assert "cfem_declarada" not in saida
+    else:
+        assert saida["cfem_declarada"].mes_referencia is None
 
 
 def test_funcao_sobre_total_e_subfuncao_sobre_funcao() -> None:
@@ -155,7 +158,7 @@ def test_funcao_sobre_total_e_subfuncao_sobre_funcao() -> None:
     )["despesa_funcao_paga_percentual"]
     assert {o.categoria: o.valor for o in saida} == {"12": 25, "12.361": 20, "99": 0}
     zero = next(o for o in saida if o.categoria == "99")
-    assert (zero.natureza_valor, zero.aviso) == ("zero real", "Menos de 0,005, arredondado a zero.")
+    assert (zero.natureza_valor, zero.aviso) == ("zero arredondado", "Menos de 0,005, arredondado a zero.")
 
 
 def test_media_anual_do_preco_so_com_doze_meses() -> None:

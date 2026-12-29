@@ -21,12 +21,14 @@ só os meses já fechados, e o total nacional só existe para ano fechado (RN-CF
 
 import argparse
 import json
+import os
 import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import cast
 
 from observatorio import config
@@ -58,6 +60,7 @@ class Resumo:
     celulas_novas: list[str] = field(default_factory=list)
     valores_alterados: list[str] = field(default_factory=list)
     celulas_removidas: list[str] = field(default_factory=list)
+    capturas: dict[Path, bytes] = field(default_factory=dict, repr=False)
 
     @property
     def mudou(self) -> bool:
@@ -108,6 +111,8 @@ def atualizar(
     hoje: date,
     obter: Callable[[str], Pagina],
     primeiro_ano: int = PRIMEIRO_ANO,
+    *,
+    gravar_capturas: bool = True,
 ) -> tuple[list[ReferenciaMensal], list[ReferenciaNacional], Resumo]:
     """RN-VPU-07: refaz as referências dos anos que mudaram; os demais ficam intactos."""
     resumo = Resumo()
@@ -121,7 +126,7 @@ def atualizar(
             pagina = obter(url_municipal(ano))
             capturadas = referencias_municipais(pagina, ano, consultado_em, ate_mes)
             if _comparar(_valores_mensais(atuais_m), _valores_mensais(capturadas), resumo):
-                (pasta / f"anm-pa-{ano}.html.gz").write_bytes(pagina.comprimido)
+                resumo.capturas[pasta / f"anm-pa-{ano}.html.gz"] = pagina.comprimido
                 resumo.anos_atualizados.append(f"PA {ano}")
                 atuais_m = capturadas
         novas_mensais += atuais_m
@@ -130,12 +135,14 @@ def atualizar(
             pagina = obter(url_nacional(ano))
             capturada = [referencia_nacional(pagina, ano, consultado_em)]
             if _comparar(_valores_nacionais(atuais_n), _valores_nacionais(capturada), resumo):
-                (pasta / f"anm-brasil-{ano}.html.gz").write_bytes(pagina.comprimido)
+                resumo.capturas[pasta / f"anm-brasil-{ano}.html.gz"] = pagina.comprimido
                 resumo.anos_atualizados.append(f"Brasil {ano}")
                 atuais_n = capturada
         novas_nacionais += atuais_n
     novas_mensais.sort(key=lambda r: (r["ano"], r["municipio_id"], r["mes"]))
     novas_nacionais.sort(key=lambda r: r["ano"])
+    if gravar_capturas:
+        _gravar_artefatos(resumo.capturas)
     return novas_mensais, novas_nacionais, resumo
 
 
@@ -147,6 +154,8 @@ def atualizar_distribuicao(
     obter: Callable[[str], Pagina],
     primeiro_ano: int = PRIMEIRO_ANO_DISTRIBUICAO,
     resumo: Resumo | None = None,
+    *,
+    gravar_capturas: bool = True,
 ) -> tuple[list[ReferenciaMensal], list[ReferenciaNacional], Resumo]:
     """RN-VPU-07, RN-CFE-12 (decisão de 19/12/2026): as referências da CFEM recebida, só onde os valores mudaram.
 
@@ -166,7 +175,7 @@ def atualizar_distribuicao(
             antes = {f"distribuicao:{k}": v for k, v in _valores_mensais(atuais).items()}
             depois = {f"distribuicao:{k}": v for k, v in _valores_mensais(capturadas).items()}
             if _comparar(antes, depois, resumo):
-                (pasta / f"anm-distribuicao-pa-{ano}.html.gz").write_bytes(pagina.comprimido)
+                resumo.capturas[pasta / f"anm-distribuicao-pa-{ano}.html.gz"] = pagina.comprimido
                 resumo.anos_atualizados.append(f"Distribuição PA {ano}")
                 atuais = capturadas
         novas_mensais += atuais
@@ -176,15 +185,52 @@ def atualizar_distribuicao(
     depois_n = {f"distribuicao:{k}": v for k, v in _valores_nacionais(capturadas_n).items()}
     novas_nacionais = nacionais
     if _comparar(antes_n, depois_n, resumo):
-        (pasta / "anm-distribuicao-brasil.html.gz").write_bytes(pagina.comprimido)
+        resumo.capturas[pasta / "anm-distribuicao-brasil.html.gz"] = pagina.comprimido
         resumo.anos_atualizados.append("Distribuição Brasil")
         novas_nacionais = capturadas_n
     novas_mensais.sort(key=lambda r: (r["ano"], r["municipio_id"], r["mes"]))
+    if gravar_capturas:
+        _gravar_artefatos(resumo.capturas)
     return novas_mensais, sorted(novas_nacionais, key=lambda r: r["ano"]), resumo
 
 
-def _escrever(caminho: Path, dados: Sequence[ReferenciaMensal] | Sequence[ReferenciaNacional]) -> None:
-    caminho.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+def _temporario(destino: Path, conteudo: bytes) -> Path:
+    with NamedTemporaryFile(dir=destino.parent, delete=False, suffix=".tmp") as arquivo:
+        caminho = Path(arquivo.name)
+        try:
+            arquivo.write(conteudo)
+            arquivo.close()
+        except OSError:
+            arquivo.close()
+            caminho.unlink(missing_ok=True)
+            raise
+    return caminho
+
+
+def _gravar_artefatos(arquivos: dict[Path, bytes]) -> None:
+    """RN-VPU-07: prepara referências e evidências juntas, com restauração se uma troca falhar."""
+    preparados: dict[Path, Path] = {}
+    anteriores: dict[Path, Path | None] = {}
+    trocados: list[Path] = []
+    try:
+        for destino, conteudo in arquivos.items():
+            preparados[destino] = _temporario(destino, conteudo)
+            anteriores[destino] = _temporario(destino, destino.read_bytes()) if destino.exists() else None
+        for destino, arquivo in preparados.items():
+            os.replace(arquivo, destino)
+            trocados.append(destino)
+    except OSError:
+        for destino in reversed(trocados):
+            anterior = anteriores[destino]
+            if anterior is None:
+                destino.unlink()
+            else:
+                os.replace(anterior, destino)
+        raise
+    finally:
+        for temporario in (*preparados.values(), *anteriores.values()):
+            if temporario is not None:
+                temporario.unlink(missing_ok=True)
 
 
 def _ler_json(caminho: Path) -> list[dict[str, object]]:
@@ -235,7 +281,9 @@ def main() -> int:
         if args.mensal is not None and args.nacional is not None:
             mensais = json.loads(args.mensal.read_text(encoding="utf-8"))
             nacionais = json.loads(args.nacional.read_text(encoding="utf-8"))
-            novas_m, novas_n, resumo_arrecadacao = atualizar(args.pasta, mensais, nacionais, args.hoje, obter)
+            novas_m, novas_n, resumo_arrecadacao = atualizar(
+                args.pasta, mensais, nacionais, args.hoje, obter, gravar_capturas=False
+            )
             if resumo_arrecadacao.mudou:
                 gravar += [(args.mensal, novas_m), (args.nacional, novas_n)]
             resumo = resumo_arrecadacao
@@ -248,16 +296,23 @@ def main() -> int:
                 args.hoje,
                 obter,
                 resumo=resumo,
+                gravar_capturas=False,
             )
             if len(resumo.anos_atualizados) > antes:
                 gravar += [(args.distribuicao_mensal, dist_m), (args.distribuicao_nacional, dist_n)]
+        arquivos = {
+            **resumo.capturas,
+            **{
+                caminho: (json.dumps(dados, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+                for caminho, dados in gravar
+            },
+        }
+        if args.resumo:
+            arquivos[args.resumo] = resumo.markdown().encode("utf-8")
+        _gravar_artefatos(arquivos)
     except (OSError, TypeError, ValueError) as erro:
         print(json.dumps({"situacao": "falhou", "erro": str(erro)}, ensure_ascii=False))
         return 1
-    for caminho, dados in gravar:
-        _escrever(caminho, dados)
-    if args.resumo:
-        args.resumo.write_text(resumo.markdown(), encoding="utf-8")
     print(
         json.dumps(
             {
