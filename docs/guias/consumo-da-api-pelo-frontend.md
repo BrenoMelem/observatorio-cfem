@@ -260,6 +260,7 @@ Há duas famílias, com populações diferentes:
 | `mineradores_ri` | "Mineradores da RI (total por habitante)" | Parauapebas, Canaã dos Carajás, Marabá e Curionópolis | 2013 a 2025 |
 | `nao_mineradores_ri` | "Não mineradores da RI (total por habitante)" | os outros 8 | 2017 a 2024 |
 
+- **Quem é minerador:** os 10 municípios do Pará que mais geraram CFEM de 2015 a 2024, pela ANM (RN-TER-09); quatro deles são da RI.
 - **É razão das somas, não média** (RN-MOD-18): não use o rótulo "média dos mineradores", que é o do `obcefem`.
 - **Os valores não são os do `obcefem`.** Os de lá são médias simples a preços de abril de 2026, e a linha dos mineradores não inclui Canaã dos Carajás ([registro](../registros/mineradores-da-ri-2026-12-28.md)). Os da API são nominais. Troque a série inteira, inclusive a de Canaã; não misture as duas no gráfico.
 - **Não confunda com os outros grupos:** `mineradores_pa` e `demais_ri` deixam de fora Parauapebas e Canaã dos Carajás e são médias simples, com outra população; `maiores_mineradores` são 10 municípios do Brasil, quase todos de Minas Gerais.
