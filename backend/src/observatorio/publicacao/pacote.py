@@ -5,6 +5,7 @@ import io
 import json
 import re
 import tempfile
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -38,7 +39,8 @@ def publicar(
     categoria de um ponto numa edição nova (as atividades de maior valor adicionado, RN-FNT-02): neles o município e
     ano não pode sumir, mas a categoria pode mudar.
     """
-    if not resultado.aprovado or not resultado.observacoes or resultado.erros:
+    vazio_permitido = bool(indicadores_da_fonte) and indicadores_da_fonte <= podem_encolher
+    if not resultado.aprovado or resultado.erros or (not resultado.observacoes and not vazio_permitido):
         raise ValueError("Lote reprovado ou vazio: publicação preservada")
     for indicador in {o.indicador for o in resultado.observacoes}:
         linhas = [o for o in resultado.observacoes if o.indicador == indicador]
@@ -204,9 +206,23 @@ def _montar(
                 if o.indicador == indicador
             }
             publicadas = _chaves(antigas)
-            if indicador in categoria_revisavel:  # a categoria é o último campo da chave
-                novas_sem_categoria = {c[:-1] for c in novas}
-                publicadas = {c for c in publicadas if c[:-1] not in novas_sem_categoria}
+            if indicador in categoria_revisavel:
+                com_valor = {
+                    (o.municipio_id, o.grupo, o.territorio_id, o.ano, o.mes, o.categoria)
+                    for o in resultado.observacoes
+                    if o.indicador == indicador and o.valor is not None and o.estado_validacao == "validado"
+                }
+                antigas_com_valor = _chaves(antigas.filter(pl.col("valor").is_not_null()))
+                qtde_antiga = Counter(c[:-1] for c in antigas_com_valor)
+                qtde_nova: Counter[tuple[object, ...]] = Counter(c[:-1] for c in com_valor)
+                revisadas = {c for c, n in qtde_antiga.items() if qtde_nova[c] >= n}
+                preservadas = {c[:-1] for c in novas}
+                publicadas = {
+                    c
+                    for c in publicadas
+                    if c[:-1] not in revisadas and (c in antigas_com_valor or c[:-1] not in preservadas)
+                }
+                novas = (novas - antigas_com_valor) | com_valor
             sumidas = {c for c in publicadas if c not in novas and (c[0], c[3]) not in retificados}
             if sumidas and indicador not in podem_encolher:
                 raise ValueError(

@@ -24,7 +24,7 @@ import polars as pl
 
 from observatorio.fontes.cfem_arrecadacao import descompactar, hash_arquivo
 from observatorio.modelo.lote import Lote
-from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.observacao import Observacao, natureza_calculada
 from observatorio.modelo.territorios import MUNICIPIOS
 
 URL = "https://dadosabertos.anm.gov.br/CFEM/CFEM_Distribuicao.csv"
@@ -55,6 +55,7 @@ AVISO_LANCAMENTO = (
     "faltam meses e outubro reúne duas remessas"
 )
 ANOS_DO_LANCAMENTO = frozenset({2022, 2023})
+VERSAO_TRATAMENTO = "1.1.0"
 """RN-CFE-08, exceção de 19/12/2026: anos publicados como vêm, com `AVISO_LANCAMENTO`."""
 CENTAVO = Decimal(".01")
 
@@ -163,12 +164,12 @@ def _ler(convertido: Path, bruto: Path, sha256: str, origem: str) -> Lote:
     entre_remessas = recorte.height - recorte.unique(subset=list(SEM_REMESSA)).height - duplicatas
     mensal = (
         recorte.group_by("CodigoEnte", "Ano", "Mês", "TipoDistribuição")
-        .agg(pl.col("dinheiro").sum().alias("valor"))
+        .agg(pl.col("dinheiro").sum().alias("valor"), pl.col("registro").any())
         .sort("CodigoEnte", "Ano", "Mês", "TipoDistribuição")
     )
     agora = datetime.now(UTC).isoformat()
     observacoes: list[Observacao] = []
-    for codigo, ano, mes, tipo, soma in mensal.iter_rows():
+    for codigo, ano, mes, tipo, soma, tem_valor_nao_zero in mensal.iter_rows():
         if not isinstance(soma, Decimal) or not isinstance(codigo, str):
             raise TypeError("Tipo monetário/municipal inesperado no Polars")
         valor = soma.quantize(CENTAVO, rounding=ROUND_HALF_UP)
@@ -183,12 +184,12 @@ def _ler(convertido: Path, bruto: Path, sha256: str, origem: str) -> Lote:
                 mes=int(mes),
                 valor=valor,
                 unidade="BRL nominal",
-                natureza_valor="zero real" if valor == 0 else "informado",
+                natureza_valor=natureza_calculada(soma, valor, zero_da_fonte=not tem_valor_nao_zero),
                 estado_validacao="provisório",
                 fonte=FONTE,
                 edicao_fonte=sha256,
                 atualizado_em=agora,
-                versao_tratamento="1.0.0",
+                versao_tratamento=VERSAO_TRATAMENTO,
                 categoria=categoria,
                 categoria_nome=categoria_nome,
                 aviso=AVISO_LANCAMENTO if int(ano) in ANOS_DO_LANCAMENTO else None,
