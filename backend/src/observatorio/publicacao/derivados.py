@@ -6,6 +6,7 @@ observações no modelo comum. Se falta o parcial de uma delas, o indicador não
 `qualidade-derivados.json`; a montagem segue, porque os indicadores de origem continuam válidos.
 """
 
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
@@ -120,7 +121,7 @@ DERIVADORES: tuple[Derivador, ...] = (
 def derivar(
     tabelas: Tabelas, derivadores: tuple[Derivador, ...]
 ) -> tuple[list[Observacao], dict[str, object]]:
-    """RN-VPU-06: roda cada derivador com todas as entradas presentes e relata os que ficaram de fora."""
+    """RN-VPU-06/11: roda cada derivador disponível e rejeita chaves duplicadas antes da publicação."""
     observacoes: list[Observacao] = []
     relatorio: dict[str, object] = {}
     publicados = set(tabelas)
@@ -134,6 +135,21 @@ def derivar(
             raise ValueError(f"Derivador {derivador.nome} publicou indicadores não declarados: {fora}")
         if repetidos := sorted(indicadores & publicados):
             raise ValueError(f"Indicador derivado já publicado por outra fonte: {repetidos}")
+        chaves = Counter(
+            (
+                o.indicador,
+                o.nivel_territorial,
+                o.municipio_id,
+                o.territorio_id,
+                o.grupo,
+                o.ano,
+                o.mes,
+                o.categoria,
+            )
+            for o in novas
+        )
+        if duplicadas := sum(n - 1 for n in chaves.values() if n > 1):
+            raise ValueError(f"Derivador {derivador.nome}: {duplicadas} linha(s) duplicada(s) (RN-VPU-11)")
         publicados |= indicadores
         observacoes.extend(novas)
         relatorio[derivador.nome] = {

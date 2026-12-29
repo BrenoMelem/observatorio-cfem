@@ -11,6 +11,7 @@ Os denominadores de 2022 e 2023 (RN-IND-12) são conferidos com a população im
 from collections import defaultdict
 from decimal import Decimal
 
+from observatorio.fontes import populacao_ibge
 from observatorio.modelo.lote import LotePopulacao, Resultado
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
@@ -26,17 +27,20 @@ def resumo_edicao(lote: LotePopulacao, sha256_referencias: str) -> dict[str, obj
         "periodos": lote.periodos,
         "arquivos_sha256": lote.arquivos,
         "referencias_sha256": sha256_referencias,
+        "versao_tratamento": populacao_ibge.VERSAO_TRATAMENTO,
     }
 
 
 def _motivo(pontos: list[Observacao], referencia: dict[str, int] | None) -> str:
     """Por que o ano fica fora; texto vazio se os 12 conferem."""
     valores = {o.municipio_id or "": o.valor for o in pontos}
+    if len(valores) != len(pontos):
+        return "ano com município repetido (RN-FNT-19)"
     if set(valores) != set(MUNICIPIOS) or any(v is None for v in valores.values()):
         return "ano sem valor para algum dos 12 municípios (RN-MOD-10)"
     if fora := sorted(c for c, v in valores.items() if v is None or not FAIXA[0] <= v <= FAIXA[1]):
         return f"população fora da faixa plausível em {fora} (RN-VPU-02)"
-    if referencia is None:
+    if referencia is None or set(referencia) != set(MUNICIPIOS):
         return "sem tabela oficial do IBGE capturada para o ano (RN-VPU-07)"
     if divergentes := {c: (int(v or 0), referencia[c]) for c, v in valores.items() if v != referencia[c]}:
         lista = "; ".join(f"{c}: {lido} ≠ {oficial}" for c, (lido, oficial) in sorted(divergentes.items()))
@@ -55,17 +59,28 @@ def validar(lote: LotePopulacao, referencias: ReferenciaPopulacao) -> Resultado:
     publicaveis: list[Observacao] = []
     conferidos: dict[str, list[int]] = {}
     fora: dict[str, dict[str, str]] = {}
-    for grupo, referencia in ((lote.estimadas, oficiais), (lote.censitarias, implicitas)):
+    for indicador, grupo, referencia in (
+        (populacao_ibge.INDICADOR_ESTIMADA, lote.estimadas, oficiais),
+        (populacao_ibge.INDICADOR_CENSITARIA, lote.censitarias, implicitas),
+    ):
         por_ano: dict[int, list[Observacao]] = defaultdict(list)
         for o in grupo:
             por_ano[o.ano].append(o)
-        indicador = grupo[0].indicador
         motivos = {ano: _motivo(p, referencia.get(str(ano))) for ano, p in sorted(por_ano.items())}
+        if indicador == populacao_ibge.INDICADOR_CENSITARIA:
+            for ano, fonte in populacao_ibge.FONTES_CENSITARIA.items():
+                if not por_ano.get(ano):
+                    motivos[ano] = f"denominador de {ano} ausente (RN-IND-12)"
+                elif any(o.fonte != fonte for o in por_ano[ano]):
+                    motivos[ano] = f"fonte do denominador de {ano} diferente de {fonte} (RN-IND-12)"
         conferidos[indicador] = [ano for ano, motivo in motivos.items() if not motivo]
         fora[indicador] = {str(ano): motivo for ano, motivo in motivos.items() if motivo}
         for ano in conferidos[indicador]:
             publicaveis.extend(o.model_copy(update={"estado_validacao": "validado"}) for o in por_ano[ano])
     erros = [f"{indicador}: nenhum ano conferido (RN-VPU-07)" for indicador, a in conferidos.items() if not a]
+    censitaria = populacao_ibge.INDICADOR_CENSITARIA
+    for ano in sorted(set(populacao_ibge.FONTES_CENSITARIA) - set(conferidos[censitaria])):
+        erros.append(f"{censitaria} {ano}: {fora[censitaria][str(ano)]}")
     relatorio: dict[str, object] = {
         "situacao": "reprovado" if erros else "aprovado",
         "fonte": "IBGE SIDRA 6579, Censo 2022 (1ª apuração) e relação enviada ao TCU em 2023",

@@ -85,19 +85,21 @@ Estado: decidido em 30/10/2026 (RN-MOD-03 e RN-MOD-27): nomes em português, a p
 
 ### RN-MOD-06: Natureza do valor
 - **Status:** DECIDIDA
-- **Regra:** Todo valor publicado deve ter uma natureza, e só pode ser uma destas: informado, zero real, ausente, não divulgado ou não aplicável.
+- **Regra:** Todo valor publicado deve indicar sua natureza: informado, zero real, zero calculado, zero arredondado, ausente, não divulgado ou não aplicável.
 - **Motivo:** Ausência, não divulgação e zero são situações diferentes e uma não pode ser lida como outra.
 
   | Natureza | Significado |
   | --- | --- |
-  | informado | a fonte informou um valor diferente de zero |
+  | informado | valor diferente de zero na precisão publicada |
   | zero real | a fonte informou explicitamente o valor zero |
+  | zero calculado | o resultado do cálculo é exatamente zero antes do arredondamento |
+  | zero arredondado | o resultado do cálculo é diferente de zero e aparece como zero na precisão publicada |
   | ausente | a fonte não tem o valor, ou não há linha para o município e o período |
   | não divulgado | a fonte tem o valor, mas não o divulga (por exemplo, participação insuficiente) |
   | não aplicável | a medida não faz sentido para o município ou o período |
 
 - **Exemplo:** A nota do IDEB 2023 de um município sem divulgação por participação insuficiente é "não divulgado", não zero. Julho de 2025 sem nenhuma linha no arquivo de distribuição da CFEM é "ausente", não zero.
-- **Fonte:** DECISÃO-MANTENEDOR de 24/10/2026 (resposta à pergunta 3); VAL-15/10 §Marco 1; CONSUMO §Sociedade, §Contrato de dados para o front-end.
+- **Fonte:** DECISÃO-MANTENEDOR de 24/10/2026 (resposta à pergunta 3); VAL-15/10 §Marco 1; CONSUMO §Sociedade, §Contrato de dados para o front-end; solicitação do mantenedor sobre centavos e natureza do valor na revisão dos PRs de 28/12/2026.
 - **Relacionadas:** RN-MOD-07, RN-MOD-08, RN-MOD-09, RN-MOD-10, RN-MOD-11
 
 ### RN-MOD-07: Estado de validação

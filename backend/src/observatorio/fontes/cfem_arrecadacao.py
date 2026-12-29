@@ -25,7 +25,7 @@ from urllib.request import Request, urlopen
 import polars as pl
 
 from observatorio.modelo.lote import AcumuladoNacional, Lote
-from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.observacao import Observacao, natureza_calculada
 from observatorio.modelo.territorios import MUNICIPIOS, MUNICIPIOS_FOCO
 
 URL = "https://dadosabertos.anm.gov.br/CFEM/CFEM_Arrecadacao.csv"
@@ -45,6 +45,102 @@ CABECALHO = (
     "ValorRecolhido",
     "DataCriacao",
 )
+
+UFS_IBGE = dict(
+    zip(
+        (
+            "11",
+            "12",
+            "13",
+            "14",
+            "15",
+            "16",
+            "17",
+            "21",
+            "22",
+            "23",
+            "24",
+            "25",
+            "26",
+            "27",
+            "28",
+            "29",
+            "31",
+            "32",
+            "33",
+            "35",
+            "41",
+            "42",
+            "43",
+            "50",
+            "51",
+            "52",
+            "53",
+        ),
+        (
+            "RO",
+            "AC",
+            "AM",
+            "RR",
+            "PA",
+            "AP",
+            "TO",
+            "MA",
+            "PI",
+            "CE",
+            "RN",
+            "PB",
+            "PE",
+            "AL",
+            "SE",
+            "BA",
+            "MG",
+            "ES",
+            "RJ",
+            "SP",
+            "PR",
+            "SC",
+            "RS",
+            "MS",
+            "MT",
+            "GO",
+            "DF",
+        ),
+        strict=True,
+    )
+)
+# Códigos oficiais cujo dígito foge do módulo 10, conforme o Manual da NF-e, § 8.2.2.
+CODIGOS_IBGE_EXCEPCIONAIS = {
+    codigo[:6]: codigo
+    for codigo in (
+        "4305871",
+        "2201919",
+        "2202251",
+        "2201988",
+        "2611533",
+        "3117836",
+        "3152131",
+        "5203939",
+        "5203962",
+    )
+}
+
+
+def _codigo_coerente(codigo: str, uf: str) -> bool:
+    """RN-CFE-27: o código municipal de sete dígitos deve ter dígito verificador e UF coerentes."""
+    if (
+        len(codigo) != 7
+        or not codigo.isascii()
+        or not codigo.isdecimal()
+        or codigo[2:6] == "0000"
+        or UFS_IBGE.get(codigo[:2]) != uf.strip().upper()
+    ):
+        return False
+    if oficial := CODIGOS_IBGE_EXCEPCIONAIS.get(codigo[:6]):
+        return codigo == oficial
+    produtos = (int(digito) * peso for digito, peso in zip(codigo[:6], (1, 2, 1, 2, 1, 2), strict=True))
+    soma = sum(p // 10 + p % 10 for p in produtos)
+    return (soma + int(codigo[-1])) % 10 == 0
 
 
 def hash_arquivo(arquivo: Path) -> str:
@@ -113,11 +209,13 @@ def _detalhar(recorte: pl.DataFrame, sha256: str, agora: str) -> tuple[Observaca
             pl.col("CPF_CNPJ").fill_null("").str.strip_chars().replace("", "não informado").alias("titular"),
         )
         .group_by("CodigoMunicipio", "Ano", "Mês", "substancia", "titular")
-        .agg(pl.col("dinheiro").sum().alias("valor"))
+        .agg(
+            pl.col("dinheiro").sum().alias("valor"), (pl.col("dinheiro") == 0).all().alias("zeros_explicitos")
+        )
         .sort("CodigoMunicipio", "Ano", "Mês", "substancia", "titular")
     )
     saida: list[Observacao] = []
-    for codigo, ano, mes, substancia, titular, soma in grupos.iter_rows():
+    for codigo, ano, mes, substancia, titular, soma, zeros_explicitos in grupos.iter_rows():
         valor = soma.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
         saida.append(
             Observacao(
@@ -129,7 +227,7 @@ def _detalhar(recorte: pl.DataFrame, sha256: str, agora: str) -> tuple[Observaca
                 mes=int(mes),
                 valor=valor,
                 unidade="BRL nominal",
-                natureza_valor="zero real" if valor == 0 else "informado",
+                natureza_valor=natureza_calculada(soma, valor, zero_da_fonte=zeros_explicitos),
                 estado_validacao="provisório",
                 fonte="ANM, CFEM_Arrecadacao.csv",
                 edicao_fonte=sha256,
@@ -149,13 +247,30 @@ def _acumular(por_municipio: pl.DataFrame) -> tuple[tuple[AcumuladoNacional, ...
     Com e sem Parauapebas e Canaã. A linha sem código IBGE de 7 dígitos não entra numa média por município; a soma
     dela, por ano, volta à parte para o relatório.
     """
-    identificado = pl.col("CodigoMunicipio").fill_null("").str.contains(r"^\d{7}$")
-    fora = por_municipio.filter(~identificado).group_by("Ano").agg(pl.col("total").sum()).sort("Ano")
+    chaves = ("CodigoMunicipio", "UF")
+    pares = [
+        (codigo, uf)
+        for codigo, uf in por_municipio.select(chaves).unique().iter_rows()
+        if isinstance(codigo, str) and isinstance(uf, str) and _codigo_coerente(codigo, uf)
+    ]
+    identificados = pl.DataFrame(pares, schema={"CodigoMunicipio": pl.String, "UF": pl.String}, orient="row")
+    fora = (
+        por_municipio.join(identificados, on=chaves, how="anti")
+        .group_by("Ano")
+        .agg(pl.col("total").sum())
+        .sort("Ano")
+    )
     sem_municipio = {
         str(ano): str(total.quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
         for ano, total in fora.iter_rows()
     }
-    com_valor = por_municipio.filter(identificado & (pl.col("total") != 0)).with_columns(
+    com_valor = (
+        por_municipio.join(identificados, on=chaves, how="semi")
+        .with_columns(pl.col("UF").str.strip_chars().str.to_uppercase())
+        .group_by("CodigoMunicipio", "UF", "Ano", "Mês")
+        .agg(pl.col("total").sum())
+        .filter(pl.col("total") != 0)
+    ).with_columns(
         # O município conta uma vez no ano: no primeiro mês em que tem registro.
         (pl.col("Mês") == pl.col("Mês").min().over("CodigoMunicipio", "Ano")).alias("novo")
     )
@@ -166,6 +281,7 @@ def _acumular(por_municipio: pl.DataFrame) -> tuple[tuple[AcumuladoNacional, ...
         "1": com_valor,
     }
     for territorio, do_territorio in territorios.items():
+        anos = sorted(do_territorio["Ano"].unique().to_list())
         for sem_foco in (False, True):
             recorte = (
                 do_territorio.filter(~pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS_FOCO)))
@@ -173,17 +289,17 @@ def _acumular(por_municipio: pl.DataFrame) -> tuple[tuple[AcumuladoNacional, ...
                 else do_territorio
             )
             mensal = {
-                (int(ano), int(mes)): (total, int(novos))
+                (int(ano), int(mes)): (total, tuple(novos))
                 for ano, mes, total, novos in recorte.group_by("Ano", "Mês")
-                .agg(pl.col("total").sum(), pl.col("novo").sum())
+                .agg(pl.col("total").sum(), pl.col("CodigoMunicipio").filter(pl.col("novo")).sort())
                 .iter_rows()
             }
-            for ano in sorted({ano for ano, _ in mensal}):
+            for ano in anos:
                 soma, municipios = Decimal(0), 0
                 for mes in range(1, 13):
-                    total, novos = mensal.get((ano, mes), (Decimal(0), 0))
-                    soma, municipios = soma + total, municipios + novos
-                    saida.append(AcumuladoNacional(territorio, ano, mes, sem_foco, soma, municipios))
+                    total, novos = mensal.get((ano, mes), (Decimal(0), ()))
+                    soma, municipios = soma + total, municipios + len(novos)
+                    saida.append(AcumuladoNacional(territorio, ano, mes, sem_foco, soma, municipios, novos))
     return tuple(saida), sem_municipio
 
 
@@ -263,15 +379,20 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
         duplicatas = recorte.height - recorte.unique(subset=list(CABECALHO)).height
         mensal = (
             recorte.group_by("CodigoMunicipio", "Ano", "Mês")
-            .agg(pl.col("dinheiro").sum().alias("valor"))
+            .agg(
+                pl.col("dinheiro").sum().alias("valor"),
+                (pl.col("dinheiro") == 0).all().alias("zeros_explicitos"),
+            )
             .sort("CodigoMunicipio", "Ano", "Mês")
         )
         agora = datetime.now(UTC).isoformat()
         observacoes: list[Observacao] = []
-        for codigo, ano, mes, soma in mensal.iter_rows():
+        municipais: dict[tuple[str, int, int], Decimal] = {}
+        for codigo, ano, mes, soma, zeros_explicitos in mensal.iter_rows():
             if not isinstance(soma, Decimal) or not isinstance(codigo, str):
                 raise TypeError("Tipo monetário/municipal inesperado no Polars")
             valor = soma.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+            municipais[(codigo, int(ano), int(mes))] = soma
             observacoes.append(
                 Observacao(
                     indicador="cfem_arrecadada",
@@ -282,7 +403,7 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
                     mes=int(mes),
                     valor=valor,
                     unidade="BRL nominal",
-                    natureza_valor="zero real" if valor == 0 else "informado",
+                    natureza_valor=natureza_calculada(soma, valor, zero_da_fonte=zeros_explicitos),
                     estado_validacao="provisório",
                     fonte="ANM, CFEM_Arrecadacao.csv",
                     edicao_fonte=sha256,
@@ -325,6 +446,9 @@ def converter(arquivo: Path, pasta_bruta: Path, origem: str = URL) -> Lote:
             detalhe=_detalhar(recorte, sha256, agora),
             acumulados=acumulados,
             sem_municipio=sem_municipio,
+            totais_municipais_exatos=municipais,
+            totais_nacionais_exatos=totais,
+            totais_por_uf_exatos=totais_uf,
         )
     except pl.exceptions.PolarsError as erro:
         raise ValueError("ANM: falha explícita de leitura/conversão tabular") from erro
