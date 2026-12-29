@@ -16,7 +16,7 @@ from typing import Any
 import polars as pl
 
 from observatorio.modelo.observacao import Observacao
-from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.modelo.territorios import GRUPOS_DA_RI, MINERADORES_RI, MUNICIPIOS, NAO_MINERADORES_RI
 from observatorio.publicacao.por_habitante import (
     AVISO_SEM_POPULACAO,
     POPULACAO_CENSITARIA,
@@ -53,6 +53,7 @@ SUFIXO_PERCENTUAL = "_percentual"
 SUFIXO_MEDIA_ANUAL = "_media_anual"
 SUFIXO_MEDIA_RI = "_media_ri"
 SUFIXO_POR_HABITANTE_RI = f"{SUFIXO}_ri"
+SUFIXO_GRUPOS_RI = "_grupos_ri"
 TOTAL = "total"
 
 VAB_TOTAL = "vab_total"
@@ -127,6 +128,23 @@ class Recorte:
 
 RI: dict[str, object] = {"nivel_territorial": "RI", "municipio_id": None, "municipio_nome": None}
 RI_CARAJAS = Recorte(MUNICIPIOS, RI, "da RI", "_ri")
+
+
+def _grupo_da_ri(grupo: str, nome: str, aviso: str) -> Recorte:
+    """RN-MOD-03: o nível `grupo`; os dois grupos ficam no mesmo indicador, e o campo `grupo` os separa."""
+    territorio = {"nivel_territorial": "grupo", "municipio_id": None, "municipio_nome": None, "grupo": grupo}
+    return Recorte(GRUPOS_DA_RI[grupo], territorio, nome, SUFIXO_GRUPOS_RI, aviso)
+
+
+_QUATRO = "Parauapebas, Canaã dos Carajás, Marabá e Curionópolis"
+GRUPOS = (
+    _grupo_da_ri(MINERADORES_RI, "dos mineradores da RI", f"Mineradores da RI: {_QUATRO}"),
+    _grupo_da_ri(
+        NAO_MINERADORES_RI,
+        "dos não mineradores da RI",
+        f"Não mineradores da RI: os 8 municípios da RI fora {_QUATRO}",
+    ),
+)
 
 
 def _municipais(
@@ -514,6 +532,19 @@ def por_habitante_da_ri(indicador: str, tabelas: Tabelas, recorte: Recorte = RI_
                 aviso = _faltam(partes, do_ano[ano], "com declaração, mas sem linha nesta categoria", recorte)
                 saida.append(_ausente(conta, partes, aviso, recorte.territorio, **campos))
     return saida
+
+
+def por_habitante_dos_grupos_da_ri(indicador: str, tabelas: Tabelas) -> list[Observacao]:
+    """RN-MOD-18 (28/12/2026): a conta da RI para os 4 mineradores dela e para os outros 8, cada um com o seu `grupo`.
+
+    Ano sem algum município do grupo sai `ausente` (RN-TER-02). A função sem linha segue a RI (RN-MOD-10), escolha da
+    implementação para as três linhas serem comparáveis.
+    """
+    return [
+        o if o.valor is None else o.model_copy(update={"municipios_na_media": recorte.total})
+        for recorte in GRUPOS
+        for o in por_habitante_da_ri(indicador, tabelas, recorte)
+    ]
 
 
 def setores_no_vab(tabelas: Tabelas) -> list[Observacao]:

@@ -118,6 +118,15 @@ CONTAS_PRONTAS = (
         for origem in por_habitante.NUMERADORES
         if origem not in por_habitante.MENSAIS
     ),
+    *(
+        Derivador(
+            nome=origem + por_habitante.SUFIXO + contas_prontas.SUFIXO_GRUPOS_RI,
+            entradas=por_habitante.POPULACOES | {origem},
+            saidas=frozenset({origem + por_habitante.SUFIXO + contas_prontas.SUFIXO_GRUPOS_RI}),
+            calcular=partial(contas_prontas.por_habitante_dos_grupos_da_ri, origem),
+        )
+        for origem in ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga")
+    ),
 )
 """RN-ENT-01 (26/12/2026): as contas fixas que o front-end e o assistente não fazem mais."""
 

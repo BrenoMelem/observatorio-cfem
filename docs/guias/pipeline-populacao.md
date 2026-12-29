@@ -53,6 +53,12 @@ Outros quatro indicadores trazem o valor da **RI Carajás inteira** (RN-MOD-18):
 - O ano sem algum dos 12 sai `ausente`, com quem falta no `aviso` (RN-TER-02). O município com declaração mas sem linha na função conta como zero se a soma das suas funções fecha com o total, com o nome no `aviso`; na subfunção, conta como falta (RN-MOD-10, exceção de 28/12/2026).
 - O cálculo está em `publicacao/contas_prontas.py` (`por_habitante_da_ri`), usado também pelo grupo dos [maiores mineradores](pipeline-maiores-mineradores.md), que tem coleta própria.
 
+Três indicadores dividem a RI em **mineradores e não mineradores** (RN-MOD-18, 28/12/2026): `despesa_funcao_<estágio>_por_habitante_grupos_ri`, com `nivel_territorial` = `grupo`.
+
+- O campo `grupo` separa as linhas: `mineradores_ri` (Parauapebas, Canaã dos Carajás, Marabá e Curionópolis) e `nao_mineradores_ri` (os outros 8). A lista está em `modelo/territorios.py`.
+- A conta e o tratamento das faltas são os da RI, com os municípios do grupo; `municipios_na_media` traz 4 ou 8.
+- Saem na montagem, sem coleta própria, dos parciais do SICONFI e da população.
+
 ## A cadeia
 
 ```

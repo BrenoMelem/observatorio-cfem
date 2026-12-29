@@ -135,6 +135,10 @@
   "linhas": 7547,
   "mensal": false
  },
+ "despesa_funcao_empenhada_por_habitante_grupos_ri": {
+  "linhas": 2568,
+  "mensal": false
+ },
  "despesa_funcao_empenhada_por_habitante_maiores_mineradores": {
   "linhas": 1708,
   "mensal": false
@@ -155,6 +159,10 @@
   "linhas": 7523,
   "mensal": false
  },
+ "despesa_funcao_liquidada_por_habitante_grupos_ri": {
+  "linhas": 2562,
+  "mensal": false
+ },
  "despesa_funcao_liquidada_por_habitante_maiores_mineradores": {
   "linhas": 1707,
   "mensal": false
@@ -173,6 +181,10 @@
  },
  "despesa_funcao_paga_por_habitante": {
   "linhas": 7504,
+  "mensal": false
+ },
+ "despesa_funcao_paga_por_habitante_grupos_ri": {
+  "linhas": 2560,
   "mensal": false
  },
  "despesa_funcao_paga_por_habitante_maiores_mineradores": {
