@@ -135,6 +135,10 @@
   "linhas": 7547,
   "mensal": false
  },
+ "despesa_funcao_empenhada_por_habitante_maiores_mineradores": {
+  "linhas": 1708,
+  "mensal": false
+ },
  "despesa_funcao_empenhada_por_habitante_ri": {
   "linhas": 1552,
   "mensal": false
@@ -151,6 +155,10 @@
   "linhas": 7523,
   "mensal": false
  },
+ "despesa_funcao_liquidada_por_habitante_maiores_mineradores": {
+  "linhas": 1707,
+  "mensal": false
+ },
  "despesa_funcao_liquidada_por_habitante_ri": {
   "linhas": 1548,
   "mensal": false
@@ -165,6 +173,10 @@
  },
  "despesa_funcao_paga_por_habitante": {
   "linhas": 7504,
+  "mensal": false
+ },
+ "despesa_funcao_paga_por_habitante_maiores_mineradores": {
+  "linhas": 1699,
   "mensal": false
  },
  "despesa_funcao_paga_por_habitante_ri": {
@@ -233,6 +245,10 @@
  },
  "investimento_pago_por_habitante": {
   "linhas": 144,
+  "mensal": false
+ },
+ "investimento_pago_por_habitante_maiores_mineradores": {
+  "linhas": 13,
   "mensal": false
  },
  "investimento_pago_por_habitante_ri": {
@@ -337,6 +353,10 @@
  },
  "pib_indice": {
   "linhas": 210,
+  "mensal": false
+ },
+ "pib_per_capita_maiores_mineradores": {
+  "linhas": 14,
   "mensal": false
  },
  "pib_per_capita_ri": {

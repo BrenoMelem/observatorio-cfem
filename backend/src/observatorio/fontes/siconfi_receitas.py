@@ -541,7 +541,10 @@ def referencias_msc(itens: list[dict[str, Any]], ano: int) -> dict[str, Decimal]
 
 
 def converter(
-    dca: Mapping[tuple[str, int], ValoresDca], entregas: Iterable[Entrega], coletado_em: str
+    dca: Mapping[tuple[str, int], ValoresDca],
+    entregas: Iterable[Entrega],
+    coletado_em: str,
+    municipios: Mapping[str, str] = MUNICIPIOS,
 ) -> tuple[Observacao, ...]:
     """Valores da DCA → observações ainda `provisório`, com o código do ano e a marca da troca (RN-ENT-12)."""
     edicoes = {
@@ -560,7 +563,7 @@ def converter(
                 Observacao(
                     indicador=indicador,
                     municipio_id=codigo,
-                    municipio_nome=MUNICIPIOS[codigo],
+                    municipio_nome=municipios[codigo],
                     nivel_territorial="município",
                     ano=ano,
                     mes=None,

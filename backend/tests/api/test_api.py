@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from observatorio.api.main import app
-from observatorio.api.services.dimensoes import CONTAS_PRONTAS
+from observatorio.api.services.dimensoes import CONTAS_PRONTAS, MAIORES_MINERADORES
 
 
 def _cliente(
@@ -55,7 +55,7 @@ def test_lacunas_explicitas_sem_publicacao(
         assert corpo["lacunas"]
         assert all(s["situacao"] == "sem_dado_validado" and s["motivo"] for s in corpo["status"])
     status = cliente.get("/api/v1/indicadores/status").json()
-    assert len(status) == 108
+    assert len(status) == 113
     assert all(s["situacao"] == "sem_dado_validado" for s in status)
     assert all(
         "Pink Sheet" in s["motivo"]
@@ -66,7 +66,7 @@ def test_lacunas_explicitas_sem_publicacao(
         "PIB dos Municípios" in s["motivo"]
         for s in status
         if s["indicador"].startswith(("pib", "vab_", "participacao_pib_", "atividade_"))  # RN-FNT-02
-        and s["indicador"] not in CONTAS_PRONTAS
+        and s["indicador"] not in (*CONTAS_PRONTAS, *MAIORES_MINERADORES)
     )
     assert all(
         "Distribuição da CFEM" in s["motivo"] for s in status if s["indicador"] == "cfem_recebida"
