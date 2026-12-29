@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from observatorio import config
 from observatorio.api.dtos.publicacao import Observacao
-from observatorio.modelo.pacote import DescricaoPacote
+from observatorio.modelo.pacote import RENOMEADOS, DescricaoPacote
 
 MANIFESTO = "indicadores.json"
 CAMPOS_MANIFESTO = ("fonte", "metodo", "limitacoes")
@@ -80,6 +80,8 @@ def indicadores_publicados(pasta: Path, descricao: DescricaoPacote) -> list[Obse
     """RN-VPU-01, RN-MOD-03: confere tipos, chaves, indicador e estado em cada parquet."""
     observacoes: list[Observacao] = []
     try:
+        if len({RENOMEADOS.get(i, i) for i in descricao.indicadores}) != len(descricao.indicadores):
+            raise ValueError("Indicador publicado com o nome anterior e o atual")
         for indicador, item in descricao.indicadores.items():
             conteudo = (pasta / item.arquivo).read_bytes()
             if hashlib.sha256(conteudo).hexdigest() != item.sha256:
@@ -131,6 +133,8 @@ def indicadores_publicados(pasta: Path, descricao: DescricaoPacote) -> list[Obse
             ]
             if len(chaves) != len(set(chaves)):
                 raise ValueError("Chaves duplicadas")
+            if (atual := RENOMEADOS.get(indicador)) is not None:
+                linhas = [o.model_copy(update={"indicador": atual}) for o in linhas]
             observacoes.extend(linhas)
         return observacoes
     # Bytes trocados podem dar pânico no polars, que não é `Exception`.
@@ -149,6 +153,14 @@ def _ler_json(caminho: Path) -> object:
     return bruto
 
 
+def normalizar_ids(indicadores: dict[str, dict[str, object]]) -> dict[str, dict[str, object]]:
+    """RN-FNT-02: interpreta os manifestos anteriores à renomeação do PIB sem modificar o pacote."""
+    atuais = {RENOMEADOS.get(id_, id_): definicao for id_, definicao in indicadores.items()}
+    if len(atuais) != len(indicadores):
+        raise PublicacaoInvalida("Manifesto contém o nome anterior e o atual de um indicador")
+    return atuais
+
+
 def manifesto_publicado(pasta: Path | None = None) -> dict[str, dict[str, object]]:
     """Manifesto de indicadores (RN-MOD-25), lido de dentro do pacote publicado (ADR-014)."""
     caminho = (pasta or pasta_publicada()) / MANIFESTO
@@ -165,7 +177,7 @@ def manifesto_publicado(pasta: Path | None = None) -> dict[str, dict[str, object
         for d in bruto.values()
     ):
         raise PublicacaoInvalida("Manifesto de indicadores inválido")
-    return bruto
+    return normalizar_ids(bruto)
 
 
 def populacao_publicada(pasta: Path | None = None) -> list[Observacao]:

@@ -106,6 +106,24 @@ def test_agrupa_minerio_de_e_marca_titular_vazio(tmp_path: Path) -> None:
     }
 
 
+def test_distingue_zeros_na_arrecadacao_e_no_detalhe(tmp_path: Path) -> None:
+    """RN-CFE-11 e RN-MOD-12: presença de zero, arredondamento e cancelamento têm origens diferentes."""
+    bruto = _csv(
+        tmp_path,
+        [
+            ("1", VALE, "FERRO", "0,00"),
+            ("2", VALE, "FERRO", "0,0001"),
+            ("3", VALE, "FERRO", "0,01"),
+            ("3", VALE, "FERRO", "-0,01"),
+        ],
+    )
+    lote = converter(bruto, tmp_path / "bruto")
+    detalhe = _detalhe(acrescentar(_aprovado(lote), lote, {}))
+    esperado = {1: "zero real", 2: "zero arredondado", 3: "zero calculado"}
+    assert {o.mes: o.natureza_valor for o in lote.observacoes} == esperado
+    assert {o.mes: o.natureza_valor for o in detalhe} == esperado
+
+
 def test_soma_diferente_fica_fora_e_lote_reprovado_nao_muda(tmp_path: Path) -> None:
     """RN-VPU-07, RN-VPU-01: trava por município e mês; sem arrecadação aprovada não há detalhe."""
     lote = converter(RECORTE, tmp_path)

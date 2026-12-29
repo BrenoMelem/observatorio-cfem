@@ -9,6 +9,8 @@ export type NivelTerritorial = "município" | "RI" | "global" | "grupo" | "estad
 export type NaturezaValor =
   | "informado"
   | "zero real"
+  | "zero calculado"
+  | "zero arredondado"
   | "ausente"
   | "não divulgado"
   | "não aplicável";
