@@ -27,7 +27,7 @@ from observatorio.api.services.dimensoes import (
     conferir_tamanho,
     status_indicador,
 )
-from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.modelo.territorios import MAIORES_MINERADORES_PARA, MUNICIPIOS
 from observatorio.modelo.totais_anuais import MESES_AUSENTES_NO_ARQUIVO
 
 Grupo = Literal["periodo", "ano", "mes", "municipio", "categoria", "substancia", "titular"]
@@ -118,9 +118,20 @@ class Recorte:
     @property
     def media_usada(self) -> tuple[str, ...]:
         """RN-CFE-27: os indicadores com a média do mesmo período e substância de cada soma."""
-        nome = MEDIA_DE[self.indicador]
         if self.detalhado:
             return (MEDIA_POR_SUBSTANCIA,)
+        return self._do_periodo(MEDIA_DE[self.indicador])
+
+    @property
+    def media_dos_mineradores(self) -> tuple[str, ...]:
+        """RN-TER-09: o mesmo para os mineradores do Pará, que não têm média por substância."""
+        return (
+            ()
+            if self.detalhado
+            else self._do_periodo(f"{MEDIA_DE[self.indicador]}_{MAIORES_MINERADORES_PARA}")
+        )
+
+    def _do_periodo(self, nome: str) -> tuple[str, ...]:
         return (nome, f"{nome}_acumulada") if "ano" in self.agrupar else (f"{nome}_periodo",)
 
     def _conferir_media(self) -> str | None:
@@ -424,7 +435,7 @@ def _sem_anos_diferentes(
 
 @dataclass(frozen=True)
 class _Medias:
-    """RN-CFE-27: as médias publicadas da RI, do Pará e do Brasil no mesmo período de cada soma.
+    """RN-CFE-27: as médias publicadas da RI, do Pará, do Brasil e dos mineradores do Pará no período de cada soma.
 
     A chave é o território, o ano, o último mês da média e o detalhe: o ano inicial, na de vários anos; a substância, na
     dela; nulo, nas demais.
@@ -439,14 +450,17 @@ class _Medias:
             return cls({})
         rotulos = {"RI": "ri", **{codigo: base for base, codigo in TERRITORIO_DA_BASE.items()}}
         por_chave: dict[tuple[str, int, int, str | None], Observacao] = {}
-        for indicador in recorte.media_usada:
+        for indicador in (*recorte.media_usada, *recorte.media_dos_mineradores):
             for o in pacote.por_indicador.get(indicador, []):
                 denominador, _, detalhe = (o.categoria or "").partition(".")
-                if denominador != recorte.comparar_media or o.valor is None:
+                pedido: str = recorte.comparar_media
+                if o.grupo:  # os mineradores do Pará nunca têm Parauapebas e Canaã (RN-TER-09)
+                    pedido = pedido.removesuffix("_sem_foco")
+                if denominador != pedido or o.valor is None:
                     continue
                 # Com a acumulada no pacote, a do ano em aberto é a mesma do último mês.
                 mes = o.mes or o.mes_referencia or 12
-                territorio = rotulos[o.territorio_id or o.nivel_territorial]
+                territorio = o.grupo or rotulos[o.territorio_id or o.nivel_territorial]
                 por_chave[(territorio, o.ano, mes, detalhe or None)] = o
         if recorte.detalhado:
             return cls(por_chave, "substancia")
@@ -461,7 +475,7 @@ class _Medias:
         if not self.por_chave or anos is None or ultimo_mes is None:
             return campos, provisoria
         detalhe = {None: None, "inicio": str(anos[0]), "substancia": substancia}[self.detalhe]
-        for territorio in ("ri", *TERRITORIO_DA_BASE):
+        for territorio in ("ri", *TERRITORIO_DA_BASE, MAIORES_MINERADORES_PARA):
             media = self.por_chave.get((territorio, anos[1], ultimo_mes, detalhe))
             if media is None or not media.valor:
                 continue
@@ -582,6 +596,10 @@ def _notas(
             "`vezes_media_*` é o valor dividido pela média por município do mesmo período (RN-CFE-27), publicada em "
             f"`{recorte.media_usada[0]}`, com o denominador `{recorte.comparar_media}`. No ano em aberto, a "
             "média vai até o mesmo mês da soma; sem ela, os campos ficam nulos."
+        )
+        notas.append(
+            "`media_maiores_mineradores_para` é a dos 8 mineradores do Pará, sem Parauapebas e Canaã dos Carajás em qualquer "
+            "opção (RN-TER-09): vem nula antes de 2013, por substância e em pacote anterior a ela."
         )
         if not tem_medias:
             notas.append(

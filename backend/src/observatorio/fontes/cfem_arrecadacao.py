@@ -29,7 +29,12 @@ import polars as pl
 
 from observatorio.modelo.lote import AcumuladoNacional, Lote, PosicaoNoRanking
 from observatorio.modelo.observacao import Observacao
-from observatorio.modelo.territorios import MUNICIPIOS, MUNICIPIOS_FOCO
+from observatorio.modelo.territorios import (
+    MAIORES_MINERADORES_PARA,
+    MINERADORES_DO_PARA_SEM_FOCO,
+    MUNICIPIOS,
+    MUNICIPIOS_FOCO,
+)
 
 URL = "https://dadosabertos.anm.gov.br/CFEM/CFEM_Arrecadacao.csv"
 CABECALHO = (
@@ -159,7 +164,7 @@ def _identificados(tabela: pl.DataFrame) -> pl.DataFrame:
 
 
 def _recortes(tabela: pl.DataFrame) -> Iterator[tuple[str, bool, pl.DataFrame]]:
-    """RN-CFE-27: RI, Pará e Brasil, com e sem Parauapebas e Canaã dos Carajás."""
+    """RN-CFE-27: RI, Pará e Brasil, com e sem Parauapebas e Canaã dos Carajás; RN-TER-09: os 8 mineradores do Pará."""
     fora_do_foco = ~pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS_FOCO))
     for territorio, do_territorio in (
         ("RI", tabela.filter(pl.col("CodigoMunicipio").is_in(list(MUNICIPIOS)))),
@@ -168,6 +173,8 @@ def _recortes(tabela: pl.DataFrame) -> Iterator[tuple[str, bool, pl.DataFrame]]:
     ):
         yield territorio, False, do_territorio
         yield territorio, True, do_territorio.filter(fora_do_foco)
+    mineradores = pl.col("CodigoMunicipio").is_in(list(MINERADORES_DO_PARA_SEM_FOCO))
+    yield MAIORES_MINERADORES_PARA, True, tabela.filter(mineradores)
 
 
 def _sem_municipio(por_municipio: pl.DataFrame) -> dict[str, str]:
@@ -185,9 +192,10 @@ def _sem_municipio(por_municipio: pl.DataFrame) -> dict[str, str]:
 
 
 def _acumular(tabela: pl.DataFrame, por_substancia: bool = False) -> tuple[AcumuladoNacional, ...]:
-    """RN-CFE-27: soma de janeiro a cada mês e municípios com valor no período, na RI, no Pará e no Brasil.
+    """RN-CFE-27: soma de janeiro a cada mês e municípios com valor no período, em cada recorte de `_recortes`.
 
-    `por_substancia`: o mesmo para cada substância agrupada (RN-CFE-28), só em dezembro e nos meses do último ano.
+    `por_substancia`: o mesmo para cada substância agrupada (RN-CFE-28), só em dezembro e nos meses do último ano,
+    e sem os mineradores do Pará, que não têm média por substância.
     """
     extra = ["substancia"] if por_substancia else []
     com_valor = tabela.with_columns(
@@ -197,6 +205,8 @@ def _acumular(tabela: pl.DataFrame, por_substancia: bool = False) -> tuple[Acumu
     ultimo_ano = tabela["Ano"].max()
     saida: list[AcumuladoNacional] = []
     for territorio, sem_foco, recorte in _recortes(com_valor):
+        if por_substancia and territorio == MAIORES_MINERADORES_PARA:
+            continue
         mensal: dict[tuple[int, str | None], dict[int, tuple[Decimal, int]]] = {}
         for ano, mes, total, novos, *resto in (
             recorte.group_by("Ano", "Mês", *extra)

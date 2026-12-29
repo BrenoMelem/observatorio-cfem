@@ -811,13 +811,16 @@ paths:
           - cfem_arrecadada
           - cfem_arrecadada_detalhada
           - cfem_arrecadada_media
+          - cfem_arrecadada_media_maiores_mineradores_para
           - cfem_arrecadada_media_substancia
           - cfem_arrecadada_municipios_no_ranking
           - cfem_arrecadada_por_habitante
           - cfem_autuada
           - cfem_autuada_media
           - cfem_cota_municipal_media
+          - cfem_cota_municipal_media_maiores_mineradores_para
           - cfem_cota_municipal_regra_atual_media
+          - cfem_cota_municipal_regra_atual_media_maiores_mineradores_para
           - cfem_estimada
           - cfem_estimada_regra_atual
           - cfem_recebida
@@ -1020,13 +1023,16 @@ paths:
           - cfem_arrecadada
           - cfem_arrecadada_detalhada
           - cfem_arrecadada_media
+          - cfem_arrecadada_media_maiores_mineradores_para
           - cfem_arrecadada_media_substancia
           - cfem_arrecadada_municipios_no_ranking
           - cfem_arrecadada_por_habitante
           - cfem_autuada
           - cfem_autuada_media
           - cfem_cota_municipal_media
+          - cfem_cota_municipal_media_maiores_mineradores_para
           - cfem_cota_municipal_regra_atual_media
+          - cfem_cota_municipal_regra_atual_media_maiores_mineradores_para
           - cfem_estimada
           - cfem_estimada_regra_atual
           - cfem_recebida
@@ -1399,6 +1405,20 @@ components:
           - type: 'null'
           title: Vezes Media Brasil
           description: '`valor` ÷ `media_brasil`, com 2 casas: quantas vezes a média do Brasil.'
+        media_maiores_mineradores_para:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Media Maiores Mineradores Para
+          description: Média por município dos 8 mineradores do Pará, sem Parauapebas e Canaã dos Carajás, no mesmo
+            período, só com `comparar_media` (RN-TER-09, RN-CFE-27). Desde 2013; não existe por substância.
+        vezes_media_maiores_mineradores_para:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Vezes Media Maiores Mineradores Para
+          description: '`valor` ÷ `media_maiores_mineradores_para`, com 2 casas: quantas vezes a média dos mineradores
+            do Pará.'
         posicao:
           anyOf:
           - type: integer
@@ -1689,7 +1709,8 @@ components:
             Canaã dos Carajás; `maiores_mineradores`, os dez que mais recebem CFEM, sem os mesmos dois (RN-TER-09,
             28/12/2026). Na despesa por habitante da RI dividida em dois grupos (RN-MOD-18, 28/12/2026), `mineradores_ri`
             (Parauapebas, Canaã dos Carajás, Marabá e Curionópolis) e `nao_mineradores_ri` (os outros 8 da RI).
-            Nulo nos outros níveis.'
+            Nas médias da CFEM, `maiores_mineradores_para`: os 8 mineradores do Pará sem Parauapebas e Canaã dos
+            Carajás (RN-TER-09). Nulo nos outros níveis.'
           examples:
           - mineradores_pa
         conferencia:

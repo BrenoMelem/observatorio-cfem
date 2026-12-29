@@ -25,6 +25,7 @@ from observatorio.api.repositories.publicacao import (
     resolver_pacote,
 )
 from observatorio.modelo.pacote import DescricaoPacote
+from observatorio.modelo.territorios import MINERADORES_DO_PARA_SEM_FOCO
 from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO, MESES_AUSENTES_NO_ARQUIVO
 
 MEDIAS_CFEM = (
@@ -42,7 +43,27 @@ MEDIAS_DO_PERIODO = (
 )
 MEDIA_POR_SUBSTANCIA = "cfem_arrecadada_media_substancia"
 POSICOES = ("cfem_arrecadada_posicao", "cfem_arrecadada_municipios_no_ranking")
-COMPLEMENTOS_CFEM = (*MEDIAS_DO_PERIODO, MEDIA_POR_SUBSTANCIA, *POSICOES)
+MEDIAS_MINERADORES_PARA = (
+    "cfem_arrecadada_media_maiores_mineradores_para",
+    "cfem_arrecadada_media_maiores_mineradores_para_acumulada",
+    "cfem_cota_municipal_media_maiores_mineradores_para",
+    "cfem_cota_municipal_media_maiores_mineradores_para_acumulada",
+    "cfem_cota_municipal_regra_atual_media_maiores_mineradores_para",
+    "cfem_cota_municipal_regra_atual_media_maiores_mineradores_para_acumulada",
+)
+PERIODO_MINERADORES_PARA = (
+    "cfem_arrecadada_media_maiores_mineradores_para_periodo",
+    "cfem_cota_municipal_media_maiores_mineradores_para_periodo",
+    "cfem_cota_municipal_regra_atual_media_maiores_mineradores_para_periodo",
+)
+"""RN-TER-09, RN-CFE-27: as médias dos 8 mineradores do Pará (nível `grupo`), separadas das da RI, do Pará e do Brasil."""
+COMPLEMENTOS_CFEM = (
+    *MEDIAS_DO_PERIODO,
+    MEDIA_POR_SUBSTANCIA,
+    *POSICOES,
+    *MEDIAS_MINERADORES_PARA,
+    *PERIODO_MINERADORES_PARA,
+)
 """Saem da coleta da CFEM arrecadada desde 28/12/2026; um parcial anterior não os tem."""
 AUTUACOES = ("cfem_autuada", "cfem_autuacao", "cfem_autuada_media")
 POR_HABITANTE_IBGE = (
@@ -816,9 +837,20 @@ def consultar(
             "ano em aberto entram só os meses fechados, até `mes_referencia`, como provisória. O filtro de município "
             "esconde as médias."
         )
-    if any(o.indicador in MEDIAS_DO_PERIODO for o in todas):
+    if any(o.indicador in (*MEDIAS_MINERADORES_PARA, *PERIODO_MINERADORES_PARA) for o in todas):
         notas.append(
-            "Médias de vários anos somados (`*_media_periodo`, RN-CFE-27): `ano` é o último ano do período, e o primeiro "
+            "Média dos mineradores do Pará (`*_media_maiores_mineradores_para`, nível `grupo`, RN-TER-09, RN-CFE-27): a média "
+            f"por município de {', '.join(MINERADORES_DO_PARA_SEM_FOCO.values())}. São os 10 municípios do Pará que mais "
+            "geraram CFEM de 2015 a 2024, sem Parauapebas e Canaã dos Carajás; a lista é fixa e vale para toda a série, que "
+            "começa em 2013. A `categoria` diz o denominador: `com_registro` (os da lista com CFEM no período) ou `todos` "
+            "(os 8); só diferem quando um deles não tem CFEM, como em 2013 e 2014, e o `aviso` diz. Na cota, é "
+            "estimativa pela lei, não repasse (RN-CFE-26). Não é a média do Pará `com_registro_sem_foco`, que conta todo município com "
+            "CFEM, nem `mineradores_pa`, da CFEM declarada (RN-CFE-24), nem `maiores_mineradores`, os do Brasil. O filtro "
+            "de município não esconde estas linhas."
+        )
+    if any(o.indicador in (*MEDIAS_DO_PERIODO, *PERIODO_MINERADORES_PARA) for o in todas):
+        notas.append(
+            "Médias de vários anos somados (`*_periodo`, RN-CFE-27): `ano` é o último ano do período, e o primeiro "
             "vem na `categoria`, depois do denominador, por exemplo `com_registro.2015`. O denominador conta uma vez só o "
             "município com registro em vários anos: não some nem tire a média das anuais para chegar a ela. O filtro "
             "de anos vale para o último ano do período."
