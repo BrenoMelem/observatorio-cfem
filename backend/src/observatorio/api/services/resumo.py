@@ -5,21 +5,24 @@ dependem do período escolhido e por isso não cabem no pacote (critério D1 do 
 """
 
 from collections import defaultdict
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Context, Decimal
+from decimal import ROUND_HALF_UP, Context, Decimal, localcontext
+from itertools import pairwise
+from typing import TypedDict
 
 from observatorio.api.dtos.publicacao import Observacao
 from observatorio.api.dtos.resumo import RespostaResumo, Resumo
-from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.dimensoes import (
     DIMENSOES,
     MENSAIS,
-    POSTERIORES_AO_MANIFESTO,
     Pacote,
     agregar_anos,
     conferir_tamanho,
     status_indicador,
+    validar_manifesto_indicadores,
 )
+from observatorio.modelo.observacao import natureza_calculada
 from observatorio.modelo.territorios import MUNICIPIOS
 from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO
 
@@ -65,6 +68,14 @@ class Pedido:
 Serie = dict[int, Observacao]
 
 
+class _Proveniencia(TypedDict):
+    fonte: str
+    edicao_fonte: str | None
+    versao_tratamento: str
+    conferencia: str | None
+    atualizado_em: str | None
+
+
 def _comparavel(o: Observacao) -> bool:
     """RN-CFE-05/06/08, RN-TMP-12: só o ano fechado, validado e inteiro se compara com outro."""
     return (
@@ -81,9 +92,43 @@ def _chave(o: Observacao) -> tuple[str, ...]:
     return tuple(p or "" for p in (*partes, o.categoria, o.substancia, o.titular_id))
 
 
-def _somadas(series: dict[tuple[str, ...], Serie], pedido: Pedido) -> dict[tuple[str, ...], Serie]:
+def _juntar(valores: Iterable[str | None]) -> str | None:
+    return "; ".join(sorted({parte for valor in valores if valor for parte in valor.split("; ")})) or None
+
+
+def _proveniencia(partes: Collection[Observacao]) -> _Proveniencia:
+    """RN-ENT-05 e RN-VPU-07: reúne origens e preserva a pior conferência das partes."""
+    marcas = {o.conferencia for o in partes}
+    return {
+        "fonte": _juntar(o.fonte for o in partes) or "",
+        "edicao_fonte": _juntar(o.edicao_fonte for o in partes),
+        "versao_tratamento": _juntar(o.versao_tratamento for o in partes) or "",
+        "conferencia": next((m for m in ("divergente", "sem referência", "conferido") if m in marcas), None),
+        "atualizado_em": max((o.atualizado_em for o in partes if o.atualizado_em), default=None),
+    }
+
+
+def _anuais(linhas: list[Observacao]) -> list[Observacao]:
+    """RN-ENT-05: cada total anual leva a proveniência dos meses que o compõem."""
+    partes: dict[tuple[tuple[str, ...], int], list[Observacao]] = defaultdict(list)
+    anuais = {(_chave(o), o.ano) for o in linhas if o.mes is None}
+    for o in linhas:
+        if o.mes is not None:
+            partes[(_chave(o), o.ano)].append(o)
+    totais, _ = agregar_anos(linhas)
+    return [
+        o.model_copy(update=_proveniencia(meses))
+        if (chave := (_chave(o), o.ano)) not in anuais and (meses := partes.get(chave))
+        else o
+        for o in totais
+    ]
+
+
+def _somadas(
+    series: dict[tuple[str, ...], Serie], municipios: tuple[str, ...]
+) -> dict[tuple[str, ...], Serie]:
     """RN-TER-02: soma os municípios pedidos ano a ano; o ano em que falta algum fica fora."""
-    esperados = len(pedido.municipios or MUNICIPIOS)
+    esperados = frozenset(municipios)
     juntas: dict[tuple[str, ...], dict[int, list[Observacao]]] = defaultdict(lambda: defaultdict(list))
     for serie in series.values():
         for ano, o in serie.items():
@@ -92,25 +137,39 @@ def _somadas(series: dict[tuple[str, ...], Serie], pedido: Pedido) -> dict[tuple
             juntas[(o.categoria or "", o.substancia or "", o.titular_id or "")][ano].append(o)
     saida: dict[tuple[str, ...], Serie] = {}
     for chave, anos in juntas.items():
-        completos = {
-            ano: partes[0].model_copy(
+        completos = {}
+        for ano, partes in anos.items():
+            if len(partes) != len(esperados) or {o.municipio_id for o in partes} != esperados:
+                continue
+            total = sum((Decimal(str(o.valor)) for o in partes), Decimal(0))
+            completos[ano] = partes[0].model_copy(
                 update={
                     "municipio_id": None,
                     "municipio_nome": None,
-                    "valor": sum((Decimal(str(o.valor)) for o in partes), Decimal(0)),
-                    "aviso": "; ".join(sorted({o.aviso for o in partes if o.aviso})) or None,
-                    "atualizado_em": max((o.atualizado_em for o in partes if o.atualizado_em), default=None),
+                    "valor": total,
+                    "natureza_valor": natureza_calculada(total, total),
+                    "aviso": _juntar(o.aviso for o in partes),
+                    **_proveniencia(partes),
                 }
             )
-            for ano, partes in anos.items()
-            if len(partes) == esperados
-        }
         if completos:
             saida[chave] = completos
     return saida
 
 
-def _resumir(serie: Serie) -> Resumo:
+def _lacunas(anos: list[int]) -> str | None:
+    """Representa os anos entre pontos consecutivos, com trabalho proporcional à série publicada."""
+    return (
+        ", ".join(
+            str(anterior + 1) if seguinte - anterior == 2 else f"{anterior + 1} a {seguinte - 1}"
+            for anterior, seguinte in pairwise(anos)
+            if seguinte - anterior > 1
+        )
+        or None
+    )
+
+
+def _resumir(serie: Serie, municipios: tuple[str, ...]) -> Resumo:
     anos = sorted(serie)
     valores = {ano: Decimal(str(serie[ano].valor)) for ano in anos}
     final = serie[anos[-1]]
@@ -121,11 +180,13 @@ def _resumir(serie: Serie) -> Resumo:
     if final.unidade != "%" and primeiro > 0 and len(anos) > 1:
         variacao = ((ultimo - primeiro) / primeiro * 100).quantize(Decimal("0.01"), ROUND_HALF_UP, PRECISAO)
     soma = final.unidade in SOMAVEIS and "_media" not in final.indicador
+    nivel: str = final.nivel_territorial
+    if municipios:
+        nivel = "RI" if len(municipios) == len(MUNICIPIOS) else "recorte"
     return Resumo(
         **final.model_dump(
             include={
                 "indicador",
-                "nivel_territorial",
                 "municipio_id",
                 "municipio_nome",
                 "territorio_id",
@@ -137,9 +198,10 @@ def _resumir(serie: Serie) -> Resumo:
                 "titular_id",
                 "titular_nome",
                 "unidade",
-                "fonte",
             }
         ),
+        nivel_territorial=nivel,
+        municipios_agregados=", ".join(municipios) or None,
         ano_inicial=anos[0],
         valor_inicial=primeiro,
         ano_final=anos[-1],
@@ -152,12 +214,14 @@ def _resumir(serie: Serie) -> Resumo:
         valor_menor=valores[menor],
         soma=sum(valores.values(), Decimal(0)) if soma else None,
         anos_com_valor=len(anos),
-        anos_sem_valor=", ".join(str(a) for a in range(anos[0], anos[-1]) if a not in serie) or None,
+        anos_sem_valor=_lacunas(anos),
         aviso=" ".join(
             f"{ano}: {serie[ano].aviso}" for ano in dict.fromkeys((anos[0], anos[-1])) if serie[ano].aviso
         )
         or None,
-        atualizado_em=max((o.atualizado_em for o in serie.values() if o.atualizado_em), default=None),
+        natureza_valor="; ".join(sorted({o.natureza_valor for o in serie.values()})),
+        estado_validacao="validado",
+        **_proveniencia(serie.values()),
     )
 
 
@@ -165,8 +229,7 @@ def resumir(pedido: Pedido, pacote: Pacote) -> RespostaResumo:
     """RN-ENT-01: uma linha por série, com as contas entre anos já feitas."""
     if erro := pedido.conferir():
         raise ValueError(erro)
-    if pedido.indicador not in pacote.definicoes and pedido.indicador not in POSTERIORES_AO_MANIFESTO:
-        raise PublicacaoInvalida(f"Manifesto de indicadores sem: {pedido.indicador}")
+    validar_manifesto_indicadores((pedido.indicador,), pacote)
     linhas = [
         o
         for o in pacote.por_indicador.get(pedido.indicador, [])
@@ -179,14 +242,17 @@ def resumir(pedido: Pedido, pacote: Pacote) -> RespostaResumo:
         o.unidade not in SOMAVEIS | {"pessoas"} for o in linhas if o.nivel_territorial == "município"
     ):
         raise ValueError("Percentuais, índices e valores por habitante não se somam entre municípios")
-    if pedido.indicador in MENSAIS:
-        linhas, _ = agregar_anos(linhas)
-    series: dict[tuple[str, ...], Serie] = defaultdict(dict)
-    for o in linhas:
-        if _comparavel(o):
-            series[_chave(o)][o.ano] = o
-    prontas = _somadas(series, pedido) if pedido.somar_municipios else series
-    conferir_tamanho(len(prontas), "filtre por `municipio_id` ou `categoria`")
+    municipios = tuple(sorted(set(pedido.municipios or MUNICIPIOS))) if pedido.somar_municipios else ()
+    with localcontext(PRECISAO):
+        if pedido.indicador in MENSAIS:
+            linhas = _anuais(linhas)
+        series: dict[tuple[str, ...], Serie] = defaultdict(dict)
+        for o in linhas:
+            if _comparavel(o):
+                series[_chave(o)][o.ano] = o
+        prontas = _somadas(series, municipios) if municipios else series
+        conferir_tamanho(len(prontas), "filtre por `municipio_id` ou `categoria`")
+        dados = [_resumir(prontas[chave], municipios) for chave in sorted(prontas)]
     return RespostaResumo(
         filtros={
             "indicador": pedido.indicador,
@@ -204,6 +270,6 @@ def resumir(pedido: Pedido, pacote: Pacote) -> RespostaResumo:
             ),
             "Valores nominais, sem descontar a inflação: a variação em reais inclui a alta de preços.",
         ],
-        dados=[_resumir(prontas[chave]) for chave in sorted(prontas)],
+        dados=dados,
         status=status_indicador(pedido.indicador, pacote),
     )

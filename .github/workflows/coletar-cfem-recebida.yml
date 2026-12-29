@@ -6,12 +6,14 @@
 # Extra não aceita o GitHub Actions). A categoria produtor só sai onde confere ao centavo com a página da ANM; a
 # afetado sai sem referência (RN-VPU-07). Guia: docs/guias/pipeline-cfem-recebida.md.
 #
-# Sem agendamento próprio: arquivar-anm.yml o chama (workflow_call) quando a distribuição muda, e um push na main que
+# Sem agendamento próprio: arquivar-anm.yml o chama (workflow_call) quando a distribuição arquivada ainda precisa de
+# coleta, e um push na main que
 # mude as referências da distribuição também o dispara. Roda à mão. Só trabalha quando o arquivo ou as referências
 # mudaram desde o pacote parcial anterior (--somente-se-mudou), salvo com "forcar"; sem as referências versionadas,
 # termina com um aviso, sem falhar. Parte do pacote parcial anterior da própria fonte (fonte-cfem-recebida-*), que
 # alimenta a checagem "a série não encolheu" (RN-VPU-02). Lote aprovado: Release fonte-cfem-recebida-* e
-# publicar-pacote.yml (workflow_call). Falha ou reprovação abre a issue "Coleta da CFEM recebida falhou", ou comenta.
+# publicar-pacote.yml (workflow_call). Se a parcial já estiver aprovada, a montagem ainda pode ser retomada.
+# Falha ou reprovação abre a issue "Coleta da CFEM recebida falhou", ou comenta.
 name: Coletar CFEM recebida
 
 on:
@@ -46,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      publicar: ${{ steps.release.outputs.publicar }}
+      publicar: ${{ steps.release.outputs.publicar == 'true' || (steps.coleta.outputs.situacao == 'sem_mudanca' && steps.edicao.outputs.base != '') }}
     env:
       GH_TOKEN: ${{ github.token }}
       FORCAR: ${{ inputs.forcar }}
@@ -75,9 +77,11 @@ jobs:
         if: steps.referencias.outputs.existem == 'true'
         run: |
           set -o pipefail
-          ANM=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("anm-"))][0].tagName // empty')
+          source .github/scripts/releases.sh
+          carregar_releases
+          ANM=$(ultima_release anm)
           if [ -z "$ANM" ]; then echo "::error::Nenhuma Release anm-* encontrada"; exit 1; fi
-          BASE=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | test("^fonte-cfem-recebida-[0-9]"))][0].tagName // empty')
+          BASE=$(ultima_release fonte-cfem-recebida)
           echo "Edição da ANM: $ANM; pacote parcial de partida: ${BASE:-nenhum}"
           {
             echo "anm=$ANM"

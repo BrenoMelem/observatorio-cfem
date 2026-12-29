@@ -19,6 +19,7 @@ from decimal import Decimal
 from observatorio.modelo.lote import Lote, Resultado
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO
 from observatorio.validacao.cfem import Referencia, ReferenciaNacional, calendario, serie_encolheu
 
 __all__ = ["ANOS_FORA_DO_CONTROLE", "SEM_REFERENCIA", "validar"]
@@ -34,6 +35,8 @@ def _controle_nacional(
     anos_com_referencia: set[int],
     referencias_nacionais: list[ReferenciaNacional],
     hoje: date,
+    anos_abertos_anm: frozenset[int],
+    julho_ausente: bool,
 ) -> tuple[list[dict[str, object]], list[str], dict[str, str]]:
     """RN-CFE-12: o total nacional do tipo `Produtor` em cada ano fechado com referência municipal."""
     controle: list[dict[str, object]] = []
@@ -46,7 +49,10 @@ def _controle_nacional(
             continue
         por_ano[referencia.ano] = referencia
     for ano in sorted(a for a in anos_com_referencia if a < hoje.year):
-        if ano in ANOS_FORA_DO_CONTROLE:
+        if ano in anos_abertos_anm:
+            fora[str(ano)] = "ano ainda aberto na tabela da ANM (RN-CFE-06/12)"
+            continue
+        if ano in ANOS_FORA_DO_CONTROLE and julho_ausente:
             fora[str(ano)] = ANOS_FORA_DO_CONTROLE[ano]
             continue
         oficial = por_ano.get(ano)
@@ -77,6 +83,8 @@ def validar(
     anterior: dict[str, object] | None = None,
     referencias_nacionais: list[ReferenciaNacional] | None = None,
     hoje: date | None = None,
+    *,
+    anos_abertos_anm: frozenset[int] = frozenset(),
 ) -> Resultado:
     """RN-VPU-07 (modos trava e sem referência), RN-CFE-06/07/12, RN-VPU-02/06: o que publicar e o relatório.
 
@@ -102,6 +110,9 @@ def validar(
     anos_com_referencia = {r.ano for r in refs.values()}
     anos = sorted({o.ano for o in lote.observacoes})
     meses = calendario(lote.registros_mensais, anos)
+    julho_ausente = {m for m in range(1, 13) if lote.registros_mensais.get(f"2025:{m}")} == (
+        set(range(1, 13)) - {7}
+    )
     aprovadas: list[Observacao] = []
     fora: list[dict[str, object]] = []
     comparacoes: list[dict[str, object]] = []
@@ -116,7 +127,10 @@ def validar(
         if not meses.volume_suficiente(ano, mes):
             aguardando_volume.append(rotulo)
             continue
-        estado = "provisório" if meses.ano_aberto and ano == meses.ultimo_ano else "validado"
+        aberto = ano in anos_abertos_anm or (meses.ano_aberto and ano == meses.ultimo_ano)
+        estado = "provisório" if aberto else "validado"
+        if ano == 2025 and julho_ausente:
+            item = item.model_copy(update={"aviso": AVISO_INCOMPLETO})
         if categoria != "produtor":  # afetado: modo sem referência (RN-VPU-07, 20/12/2026)
             aprovadas.append(
                 item.model_copy(update={"estado_validacao": estado, "conferencia": SEM_REFERENCIA})
@@ -125,7 +139,7 @@ def validar(
         ref = refs.get((codigo, ano, mes))
         valor = Decimal(str(item.valor))
         if ref is None:
-            if ano in anos_com_referencia and valor == 0:
+            if ano in anos_com_referencia and item.natureza_valor == "zero real":
                 conferidos_zero.append(rotulo)
                 aprovadas.append(item.model_copy(update={"estado_validacao": estado}))
             else:
@@ -163,7 +177,7 @@ def validar(
         f"{c}:{a}:{m}" for (c, a, m) in refs if (c, a, m, "produtor") not in por_chave
     )
     controle, erros_nacionais, fora_do_controle = _controle_nacional(
-        lote, anos_com_referencia, referencias_nacionais or [], hoje
+        lote, anos_com_referencia, referencias_nacionais or [], hoje, anos_abertos_anm, julho_ausente
     )
     erros.extend(erros_nacionais)
     erros.extend(serie_encolheu(anterior, lote.totais_nacionais, lote.registros_municipais, hoje))
@@ -228,7 +242,10 @@ def validar(
         "fora_do_controle_nacional": fora_do_controle,
         "publicadas": publicadas,
         "erros": erros,
-        "ano_aberto": meses.ultimo_ano if meses.ano_aberto else None,
+        "ano_aberto": max(
+            (a for a in anos if a in anos_abertos_anm or (meses.ano_aberto and a == meses.ultimo_ano)),
+            default=None,
+        ),
         "provisorias": sum(o.estado_validacao == "provisório" for o in aprovadas),
         "aguardando_volume": aguardando_volume,
     }

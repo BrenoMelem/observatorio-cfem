@@ -6,6 +6,7 @@ e as referências municipais e nacionais dos testes são sintéticas (iguais ao 
 o país inteiro; a linha do Pará da tabela da ANM por estado é a real de 2018 (`anm-extra-brasil-2018.html`).
 """
 
+import csv
 import gzip
 import hashlib
 import json
@@ -18,7 +19,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from observatorio.fontes.cfem_arrecadacao import converter
+from observatorio.fontes.cfem_arrecadacao import CABECALHO, converter
 from observatorio.fontes.referencia_anm import extrair_estado
 from observatorio.modelo.lote import Lote
 from observatorio.modelo.observacao import Observacao
@@ -100,6 +101,44 @@ def _valores(observacoes: tuple[Observacao, ...] | list[Observacao], **filtro: o
         str(o.categoria): Decimal(str(o.valor))
         for o in observacoes
         if all(getattr(o, campo) == valor for campo, valor in filtro.items())
+    }
+
+
+def test_reparticao_usa_base_exata_mensal_e_anual(tmp_path: Path) -> None:
+    """RN-CFE-11/26: arredondar a base antes da repartição altera o centavo no município e nos totais."""
+    bruto = tmp_path / "sintetico.csv"
+    with bruto.open("w", encoding="latin-1", newline="") as arquivo:
+        escritor = csv.writer(arquivo)
+        escritor.writerow(CABECALHO)
+        for mes in range(1, 13):
+            escritor.writerow(
+                [
+                    2018,
+                    mes,
+                    "1",
+                    2018,
+                    "PJ",
+                    "",
+                    "FERRO",
+                    "PA",
+                    ELDORADO,
+                    "X",
+                    "0",
+                    "t",
+                    "0,0079",
+                    "2018-01-01",
+                ]
+            )
+    lote = converter(bruto, tmp_path / "bruto")
+    assert lote.totais_nacionais["2018"] == "0.09"
+    assert lote.totais_nacionais_exatos["2018"] == Decimal("0.0948")
+    assert lote.observacoes[0].valor == Decimal("0.01")
+    saida = estimar(lote.observacoes, lote, [_nacional(2018, "0.09")], [_estadual(2018, "0.09")])
+    cota = [o for o in saida.observacoes if o.indicador == INDICADOR and o.categoria == "municipio"]
+    assert {(o.valor, o.natureza_valor) for o in cota if o.mes} == {(Decimal("0.00"), "zero arredondado")}
+    assert {(o.territorio_id, o.valor) for o in cota if not o.mes} == {
+        ("1", Decimal("0.06")),
+        ("15", Decimal("0.06")),
     }
 
 
