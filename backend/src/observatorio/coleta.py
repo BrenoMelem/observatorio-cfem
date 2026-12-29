@@ -90,7 +90,7 @@ from observatorio.fontes.referencia_anm import (
     total_dos_mineradores,
 )
 from observatorio.modelo.financas_brasil import INDICADORES as INDICADORES_FINANCAS_BRASIL
-from observatorio.modelo.lote import Resultado
+from observatorio.modelo.lote import LoteDespesa, Resultado
 from observatorio.modelo.maiores_mineradores import INDICADORES as INDICADORES_MINERADORES
 from observatorio.modelo.maiores_mineradores import GrupoMineradores
 from observatorio.modelo.observacao import Observacao
@@ -99,6 +99,7 @@ from observatorio.modelo.referencia_populacao import ReferenciaPopulacao, Refere
 from observatorio.modelo.valor_real import INDICADOR as IPCA
 from observatorio.publicacao import financas_brasil as contas_brasil
 from observatorio.publicacao import maiores_mineradores as contas_mineradores
+from observatorio.publicacao import receitas_mineradores_para
 from observatorio.publicacao.montagem import montar
 from observatorio.publicacao.pacote import publicar
 from observatorio.validacao import cfem_autuacoes, cfem_detalhe, cfem_estimada, cfem_medias, cfem_posicao
@@ -122,7 +123,7 @@ INDICADORES_SICONFI = (
     | frozenset(siconfi_receitas.INDICADORES)
     | {siconfi_receitas.INDICADOR_PERCENTUAL_INVESTIMENTO}
     | frozenset(validacao_siconfi.INDICADORES_ICMS)
-    | {validacao_siconfi.INDICADOR_PERCENTUAL_IMPOSTOS}
+    | {validacao_siconfi.INDICADOR_PERCENTUAL_IMPOSTOS, receitas_mineradores_para.INDICADOR}
 )
 
 
@@ -631,7 +632,7 @@ def executar_siconfi(
                 investimento_brasil=investimento_brasil,
                 filtros={**lote.filtros, "cache_brasil": filtro_brasil},
             )
-            resultado = validacao_siconfi.validar(lote, anterior)
+            resultado = _com_mineradores_do_para(lote, validacao_siconfi.validar(lote, anterior))
             relatorio.update(resultado.relatorio)
             relatorio["bruto"] = str(pasta_bruta)
             if resultado.aprovado:
@@ -671,6 +672,36 @@ def executar_siconfi(
         "cfem": _resumo_cfem(relatorio.get("cfem")),
         "versao_pacote": relatorio.get("versao_pacote"),
     }
+
+
+def _com_mineradores_do_para(lote: LoteDespesa, resultado: Resultado) -> Resultado:
+    """RN-TER-09, RN-IND-14 (28/12/2026): junta ao lote aprovado a composição da receita dos mineradores do Pará.
+
+    Usa a DCA e a MSC que a coleta do Pará já baixou. Dos 8 municípios, os 6 de fora da RI só entram na soma.
+    """
+    if not resultado.aprovado:
+        return resultado
+    partes, relatorio = validacao_siconfi.partes_dos_mineradores_para(
+        lote, resultado.observacoes, receitas_mineradores_para.ENTRADAS
+    )
+    do_grupo = tuple(receitas_mineradores_para.calcular(partes))
+    receitas = resultado.relatorio["receitas"]
+    assert isinstance(receitas, dict)
+    relatorio["linhas"] = len(do_grupo)
+    relatorio["sem_valor"] = [f"{o.ano}:{o.categoria}" for o in do_grupo if o.valor is None]
+    return replace(
+        resultado,
+        observacoes=(*resultado.observacoes, *do_grupo),
+        relatorio=resultado.relatorio
+        | {
+            "receitas": receitas | {"mineradores_para": relatorio},
+            # Entra mesmo sem linha: diz que esta coleta já calcula o indicador, e a próxima pode parar em
+            # `sem_mudanca` (RN-TMP-02).
+            "indicadores": sorted(
+                {*_lista(resultado.relatorio["indicadores"]), receitas_mineradores_para.INDICADOR}
+            ),
+        },
+    )
 
 
 def _filtro(anterior: dict[str, object], nome: str) -> object:

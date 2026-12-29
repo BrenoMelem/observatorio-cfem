@@ -243,6 +243,10 @@ class LoteDespesa:
 
     Impostos próprios (RN-IND-14, 26/12/2026): `impostos_uf`, o par (impostos, receita corrente bruta) dos demais
     municípios do Pará em cada ano encerrado desde 2013, ou o motivo de não haver valor.
+
+    Mineradores do Pará (RN-TER-09, RN-IND-14, 28/12/2026): `receitas_mineradores`, os valores da DCA, Anexo I-C, dos
+    membros do grupo de fora da RI, que só entram na soma do grupo; `ausencias_mineradores` e `avisos_mineradores`, o
+    motivo de cada valor que a DCA, ou a MSC no caso da CFEM, não deu e a conta que faltou.
     """
 
     observacoes: tuple[Observacao, ...]
@@ -276,6 +280,9 @@ class LoteDespesa:
     icms_uf: dict[tuple[str, int], Decimal | str] = field(default_factory=dict)
     municipios_uf: tuple[str, ...] = ()
     impostos_uf: dict[tuple[str, int], tuple[Decimal, Decimal] | str] = field(default_factory=dict)
+    receitas_mineradores: tuple[Observacao, ...] = ()
+    ausencias_mineradores: dict[tuple[str, int, str], str] = field(default_factory=dict)
+    avisos_mineradores: dict[tuple[str, int, str], str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
