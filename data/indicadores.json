@@ -1587,5 +1587,19 @@
       "3146107",
       "3106408"
     ]
+  },
+  "ipca": {
+    "nome": "IPCA, número-índice",
+    "bloco": "Economia",
+    "fonte": "IBGE, IPCA (SIDRA, tabela 1737)",
+    "agregado": "1737",
+    "variavel": "2266",
+    "unidade": "número-índice (dezembro de 1993 = 100)",
+    "frequencia": "mensal",
+    "metodo": "Número-índice mensal do IPCA, variável 2266 do agregado 1737 do SIDRA, Brasil (nível `pais`, `territorio_id` 1), desde janeiro de 2003, sem interpolação. Só sai o mês em que a variação refeita do número-índice é igual, em duas casas, à variação mensal que o Banco Central publica (SGS 433) (RN-VPU-07). É o índice do valor real de todos os indicadores em reais, os `*_real` (RN-MOD-28); a data-base é dezembro do último ano com os 12 meses (RN-MOD-24).",
+    "limitacoes": "É a inflação do Brasil, não a da região. Não é um preço nem um percentual: a inflação de um período é a razão entre dois meses. O Banco Central republica o IPCA do IBGE: a conferência pega erro de leitura e de transcrição, não de apuração.",
+    "licenca": "Fonte IBGE; verificar termos de atribuição antes de redistribuição externa.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
   }
 }
