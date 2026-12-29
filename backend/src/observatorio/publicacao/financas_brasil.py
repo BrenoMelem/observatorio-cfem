@@ -8,6 +8,8 @@ do numerador e do denominador, e nunca entra como zero (RN-MOD-10).
   RI (RN-MOD-10, exceção de 28/12/2026); se não fecha, ele sai das duas somas daquela função.
 - **Composição da receita:** a mesma base de municípios em todas as partes, para elas somarem 100%: os que têm a receita
   corrente e todas as partes, com resto não negativo. De 2013 a 2018 a CFEM e `demais` não saem, como na RI.
+- **Cobertura mínima** (RN-ENT-12): o ano só tem valor se os municípios que declararam o item somam ao menos 90% da
+  população; senão sai `ausente`, com o motivo. Acontece nos primeiros meses do ano, com o exercício recém-encerrado.
 
 Só sai o Brasil: nenhum município vira observação. Os municípios são lidos um por vez e só as somas ficam na memória.
 """
@@ -48,6 +50,8 @@ PARTES = (*COMPOSICAO, *REPASSES)
 NOMES = {**ITENS_DA_RECEITA, **REPASSES}
 DETALHES = ("iptu", "issqn")
 """Já estão nos impostos próprios: saem ao lado da composição, e não nela (RN-IND-14)."""
+COBERTURA_MINIMA = Decimal("0.90")
+"""RN-ENT-12 (28/12/2026): parte da população do país que os municípios que declararam o item precisam somar."""
 EXTREMO = 10
 """Quantas vezes acima (ou abaixo) da mediana nacional um valor por habitante vai para o relatório."""
 FONTE = "Calculado pelo observatório a partir de SICONFI, DCA Anexo {anexo} (soma dos municípios) ÷ "
@@ -77,6 +81,8 @@ class Somas:
 
     populacao: PopulacaoBrasil
     razoes: dict[tuple[str, int, str | None], _Soma] = field(default_factory=lambda: defaultdict(_Soma))
+    declararam: dict[tuple[str, int], int] = field(default_factory=lambda: defaultdict(int))
+    """(Indicador, ano) → população dos municípios que declararam o item, estejam ou não na base da conta."""
     fora: dict[int, dict[str, int]] = field(default_factory=lambda: defaultdict(lambda: defaultdict(int)))
     """Ano → motivo → municípios."""
     por_habitante: dict[tuple[str, int], dict[str, Decimal]] = field(
@@ -108,6 +114,7 @@ class Somas:
             self.fora[ano]["sem o investimento na DCA"] += 1
             return
         self.razoes[(INVESTIMENTO_BRASIL, ano, None)].somar(valor, pessoas)
+        self.declararam[(INVESTIMENTO_BRASIL, ano)] += pessoas
         self._medir(INVESTIMENTO, ano, codigo, valor, pessoas)
 
     def _despesa(self, codigo: str, ano: int, estagio: str, f: FinancasAno, pessoas: int) -> None:
@@ -117,6 +124,7 @@ class Somas:
             return
         indicador = DESPESA_BRASIL[estagio]
         self.razoes[(indicador, ano, TOTAL)].somar(total, pessoas)
+        self.declararam[(indicador, ano)] += pessoas
         self._medir(f"despesa_{estagio}", ano, codigo, total, pessoas)
         funcoes = {funcao: v for (e, funcao), v in f.funcoes.items() if e == estagio}
         for funcao, valor in funcoes.items():
@@ -134,6 +142,7 @@ class Somas:
             self.fora[ano]["sem a receita corrente na DCA"] += 1
             return
         self._medir(RECEITA, ano, codigo, receita, pessoas)
+        self.declararam[(RECEITA_BRASIL, ano)] += pessoas
         com_cfem = ano >= PRIMEIRO_ANO_CFEM
         valores = dict(f.receitas) | ({CFEM_DECLARADA: f.cfem} if f.cfem is not None else {})
         exigidas = [p for p in PARTES if com_cfem or p != CFEM_DECLARADA]
@@ -168,6 +177,10 @@ class Somas:
             soma.municipios += soma.zeros
             soma.baixo += todos.baixo - com_linha.baixo
         self.fechados.clear()
+
+    def cobertura(self, indicador: str, ano: int) -> Decimal:
+        """RN-ENT-12: a parte da população do país nos municípios que declararam o item no ano."""
+        return Decimal(self.declararam[(indicador, ano)]) / sum(self.universo(ano).values())
 
     def universo(self, ano: int) -> dict[str, int]:
         """Os municípios que existiam no ano, sem os que não entregam a DCA municipal."""
@@ -225,6 +238,14 @@ def calcular(somas: Somas, edicao: str, atualizado_em: str) -> list[Observacao]:
         if valor == 0 and soma.cima != 0:
             avisos.append("Menos de 0,005, arredondado a zero")
         avisos.append(AVISO_AUSENTES)
+        parte = somas.cobertura(indicador, ano)
+        suficiente = parte >= COBERTURA_MINIMA
+        if not suficiente:
+            avisos.insert(
+                0,
+                f"Sem valor: os municípios que já declararam têm {_por_cento(parte, 1)} da população, e o mínimo é "
+                f"{_por_cento(COBERTURA_MINIMA, 1)} (RN-ENT-12)",
+            )
         saida.append(
             Observacao(
                 indicador=indicador,
@@ -235,9 +256,9 @@ def calcular(somas: Somas, edicao: str, atualizado_em: str) -> list[Observacao]:
                 territorio_nome="Brasil",
                 ano=ano,
                 mes=None,
-                valor=valor,
+                valor=valor if suficiente else None,
                 unidade="%" if percentual else UNIDADE,
-                natureza_valor="zero real" if valor == 0 else "informado",
+                natureza_valor="ausente" if not suficiente else "zero real" if valor == 0 else "informado",
                 estado_validacao="validado",
                 fonte=FONTE.format(anexo=anexo) + denominador,
                 edicao_fonte=edicao,
@@ -245,7 +266,7 @@ def calcular(somas: Somas, edicao: str, atualizado_em: str) -> list[Observacao]:
                 versao_tratamento=VERSAO_TRATAMENTO,
                 categoria=categoria,
                 categoria_nome=_nome(indicador, categoria),
-                conferencia="sem referência",
+                conferencia="sem referência" if suficiente else None,
                 municipios_na_media=soma.municipios,
                 aviso=". ".join(avisos) + ".",
             )

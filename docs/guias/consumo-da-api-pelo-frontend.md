@@ -262,7 +262,7 @@ Cinco indicadores, com `nivel_territorial` = `pais` e `territorio_id` = `1`: `in
 - **Mostre o `aviso`:** ele diz quantos municípios entraram, quantos ficaram fora e, nos valores por habitante, a parte da população coberta. `municipios_na_media` traz o número de municípios.
 - A função usa a mesma `categoria` da RI (`total` e o código da função). Não há subfunções do Brasil.
 - Na composição, as categorias são as de `percentual_na_receita_corrente`, e somam 100% desde 2019. De 2013 a 2018 não há `cfem_declarada` nem `demais`, como na RI.
-- No começo do ano, o último ano pode ter poucos municípios: confira `municipios_na_media` antes de mostrá-lo.
+- O ano só tem valor quando os municípios que declararam somam ao menos 90% da população (RN-ENT-12). No começo do ano, o último ano pode vir com `valor` nulo: mostre a lacuna e o `aviso`.
 - São valores nominais, sem conferência com outra publicação (`conferencia` = `sem referência`).
 - O filtro `municipio_id` esconde estas linhas.
 

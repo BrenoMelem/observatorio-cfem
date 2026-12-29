@@ -107,6 +107,7 @@ Não consulta o SICONFI: lê o ciclo completo e a população de todos os munic�
 - **Composição:** a base são os municípios com a receita corrente e todas as partes, com partes que não passam da receita. A CFEM vem da MSC de dezembro e conta como zero para quem não está entre os candidatos do ciclo. De 2013 a 2018 não há CFEM nem `demais`.
 - **População:** a das linhas comparáveis (RN-IND-12). A soma dos municípios tem de ser igual ao total oficial do ano, senão o ano não sai. Em 2023 há uma diferença conhecida de 2.088 pessoas entre as duas tabelas do IBGE.
 - **Brasília e Fernando de Noronha** ficam fora da conta e da contagem: não entregam a DCA como município (o Distrito Federal a entrega como estado).
+- **Cobertura mínima:** o ano só tem valor quando os municípios que declararam o item somam ao menos 90% da população; senão sai `ausente`, com o motivo no `aviso` (RN-ENT-12, `COBERTURA_MINIMA`).
 - **Relatório** (`qualidade-financas-brasil.json`): a cobertura por ano, os motivos de quem ficou fora e os valores por habitante a mais de 10 vezes da mediana, com o peso no total do país. Nada é excluído por ser extremo.
 
 

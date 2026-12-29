@@ -142,6 +142,8 @@ def test_do_ciclo_a_api(
     """RN-MOD-18, RN-MOD-10, RN-VPU-03: soma ÷ soma só de quem declarou, com o aviso; segunda execução sem mudança."""
     monkeypatch.setenv("OBS_DATA_DIR", str(tmp_path / "dados"))
     monkeypatch.setenv("OBS_PUBLICADO_DIR", str(tmp_path / "parcial"))
+    # No recorte, só Itabira tem o Anexo I-C de 2024: aqui se confere a conta; o mínimo de 90% tem teste próprio.
+    monkeypatch.setattr(contas, "COBERTURA_MINIMA", Decimal(0))
     monkeypatch.setenv("OBS_MANIFESTO", str(manifesto))
     resumo = coleta.executar_financas_brasil(ciclo, buscar=_ibge, referencia=referencia)
     assert resumo["situacao"] == "aprovado", resumo["erros"]
@@ -325,3 +327,17 @@ def test_extremo_e_relatado_e_nao_excluido() -> None:
     assert extremo["municipio_id"] == "3" and extremo["peso_no_total_percentual"] == "99.7805"
     (total,) = contas.calcular(somas, "teste", "2026-12-28")
     assert total.valor == Decimal("334.07")
+
+
+@pytest.mark.parametrize(("fora", "sai"), [(100, True), (101, False)])
+def test_ano_com_menos_de_90_por_cento_da_populacao_sai_ausente(fora: int, sai: bool) -> None:
+    """RN-ENT-12 (28/12/2026): o mínimo vale para quem declarou o item; quem só sai da composição não o derruba."""
+    pessoas = {"1": 450, "2": 450, "3": fora}
+    somas = contas.Somas(PopulacaoBrasil({2024: pessoas}, {}, {}, {}))
+    somas.acrescentar("1", {2024: _receita("20")})
+    somas.acrescentar("2", {2024: _receita(None)})  # declarou a receita, sem a CFEM: fora da base
+    somas.fechar()
+    pontos = contas.calcular(somas, "teste", "2026-12-28")
+    assert pontos and {o.valor is not None for o in pontos} == {sai}
+    assert {o.natureza_valor for o in pontos} == {"informado" if sai else "ausente"}
+    assert all(("o mínimo é 90,0%" in (o.aviso or "")) is not sai for o in pontos)
