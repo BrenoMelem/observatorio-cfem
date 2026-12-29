@@ -14,7 +14,9 @@ from pathlib import Path
 
 import polars as pl
 
+from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.pacote import ArquivoIndicador, DescricaoPacote
+from observatorio.publicacao.contas_prontas import POPULACAO_BRASIL_DIVERGENTE
 from observatorio.publicacao.derivados import DERIVADORES, Derivador, derivar
 from observatorio.publicacao.pacote import atualizar_nomes, escrever_parquet, gravar_versao
 
@@ -36,6 +38,16 @@ def _ler_parcial(pasta: Path) -> tuple[DescricaoPacote, dict[str, bytes]]:
     return descricao, arquivos
 
 
+def _populacao_divergente(relatorio: bytes) -> pl.DataFrame | None:
+    """RN-VPU-07: os totais do Brasil que a trava da população barrou, do relatório dela; None num parcial antigo."""
+    conferencia = json.loads(relatorio).get("conferencia") or {}
+    linhas = (conferencia.get("brasil") or {}).get("divergentes")
+    if linhas is None:
+        return None
+    observacoes = [Observacao.model_validate(x) for x in linhas]
+    return pl.read_parquet(io.BytesIO(escrever_parquet(observacoes))) if observacoes else pl.DataFrame()
+
+
 def _acrescentar_derivados(
     derivadores: tuple[Derivador, ...],
     arquivos: dict[str, bytes],
@@ -49,6 +61,10 @@ def _acrescentar_derivados(
         i: pl.read_parquet(io.BytesIO(arquivos[item.arquivo])) if i in entradas else pl.DataFrame()
         for i, item in indicadores.items()
     }
+    if (lido := arquivos.get("qualidade-populacao.json")) and (
+        tabela := _populacao_divergente(lido)
+    ) is not None:
+        tabelas[POPULACAO_BRASIL_DIVERGENTE] = tabela  # não é indicador: só o PIB per capita do Brasil a lê
     observacoes, relatorio = derivar(tabelas, derivadores)
     for indicador in sorted({o.indicador for o in observacoes}):
         linhas = [o for o in observacoes if o.indicador == indicador]

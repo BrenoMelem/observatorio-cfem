@@ -35,8 +35,8 @@ TODOS = len(MUNICIPIOS)
 AVISO_ZERO = "Menos de 0,005, arredondado a zero"
 BRASIL = "1"
 AVISO_SEM_POPULACAO_BRASIL = (
-    "Sem valor por habitante: a população do Brasil não foi publicada pelo IBGE para este ano ou não confere com a "
-    "tabela oficial dos municípios (RN-IND-12, RN-VPU-07)"
+    "Sem valor por habitante: a população do Brasil não foi publicada pelo IBGE para este ano ou não tem "
+    "tabela oficial para conferir (RN-IND-12, RN-VPU-07)"
 )
 AVISO_CONTAS_NACIONAIS = "Não é o PIB per capita das Contas Nacionais do IBGE, que divide o mesmo PIB pela projeção revista da população"
 
@@ -44,6 +44,8 @@ PIB = "pib"
 PIB_PER_CAPITA = "pib_per_capita"
 PIB_PER_CAPITA_RI = f"{PIB_PER_CAPITA}_ri"
 PIB_PER_CAPITA_BRASIL = f"{PIB_PER_CAPITA}_brasil"
+POPULACAO_BRASIL_DIVERGENTE = "populacao_brasil_divergente"
+"""Entrada da montagem, e não indicador: os totais do Brasil que a trava da população não deixa publicar."""
 PIB_INDICE = "pib_indice"
 PARTICIPACAO_PIB_RI = "participacao_municipio_no_pib_ri"
 PERCENTUAL_VAB = "percentual_setor_no_vab"
@@ -407,7 +409,9 @@ def pib_per_capita_do_brasil(tabelas: Tabelas) -> list[Observacao]:
     """RN-IND-09 (exceção de 28/12/2026), RN-MOD-18: PIB do Brasil ÷ população do Brasil no mesmo ano.
 
     A população é a da RN-IND-12, como nos municípios, na RI e no grupo dos maiores mineradores. O ano sem ela sai
-    `ausente`. Um parcial da população anterior a 28/12/2026 não tem o Brasil, e o indicador não sai.
+    `ausente`. A conferência é informativa (RN-VPU-07, 28/12/2026): o ano em que a população diverge da soma dos
+    municípios sai com a marca `divergente`, embora a trava não a publique como população. Um parcial da população
+    anterior a 28/12/2026 não tem o Brasil, e o indicador não sai.
     """
     pessoas: dict[int, Linha] = {}
     for indicador in (POPULACAO_ESTIMADA, POPULACAO_CENSITARIA):
@@ -417,6 +421,10 @@ def pib_per_capita_do_brasil(tabelas: Tabelas) -> list[Observacao]:
         pessoas |= do_indicador
     if not pessoas:
         return []
+    divergentes: dict[int, Linha] = {}
+    if POPULACAO_BRASIL_DIVERGENTE in tabelas and tabelas[POPULACAO_BRASIL_DIVERGENTE].height:
+        divergentes = _do_pais(_linhas(tabelas, POPULACAO_BRASIL_DIVERGENTE, "pessoas"))
+    pessoas = divergentes | pessoas  # o total conferido prevalece
     conta = _Conta(
         PIB_PER_CAPITA_BRASIL, UNIDADE, "IBGE, PIB dos Municípios (Brasil) ÷ população do IBGE (Brasil)"
     )
@@ -434,7 +442,7 @@ def pib_per_capita_do_brasil(tabelas: Tabelas) -> list[Observacao]:
                 Decimal(str(pib["valor"])) * MIL / total,
                 [pib, populacao],
                 (f"População usada: {total:.0f} pessoas, total do Brasil", natureza, AVISO_CONTAS_NACIONAIS),
-                **_territorio(pib),
+                **{**_territorio(pib), "conferencia": populacao["conferencia"] or "conferido"},
             )
         )
     return saida

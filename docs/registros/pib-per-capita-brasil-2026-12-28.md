@@ -54,3 +54,7 @@ Em 28/12/2026 (horário de Brasília), numa branch de teste, com Releases de pre
 
 - **Primeira execução** ([52412732859](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52412732859)): partiu do parcial de produção, viu a mudança, publicou e montou o pacote com os outros parciais de produção. `pib_per_capita_brasil` é igual ao da execução local. Dos 94 indicadores do pacote em produção, 93 ficaram iguais, salvo a data da coleta; `percentual_na_receita_corrente` mudou o nome da categoria `demais`, pelo PR #130, ainda sem merge. Nenhuma issue foi aberta.
 - **Segunda execução** ([52412976338](https://github.com/BrenoMelem/observatorio-cfem/actions/runs/52412976338)): `sem_mudanca`, sem publicar nem montar.
+
+## Conferência informativa (acréscimo de 28/12/2026)
+
+Depois da execução acima, o mantenedor decidiu que a conferência do PIB per capita do Brasil é informativa (RN-VPU-07). O total do Brasil que diverge da soma dos municípios continua fora de `populacao_estimada`, mas vai para o relatório da população, e a montagem o usa com a marca `divergente`. O efeito é um só: 2012 passa de ausente a R$ 24.830,64, com 193.904.015 pessoas. 2010 continua ausente, e os demais anos não mudam. A mudança só aparece em produção depois de uma nova coleta da população.

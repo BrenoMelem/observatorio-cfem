@@ -10,6 +10,8 @@ Os denominadores de 2022 e 2023 (RN-IND-12) são conferidos com a população im
 O total do Brasil (nível `pais`), denominador do PIB per capita do Brasil, é conferido à parte, ano a ano, e nunca tira um
 ano dos municípios: a estimativa, com a soma de todos os municípios da mesma tabela oficial, em tolerância zero; 2022
 e 2023, com a população do Brasil implícita na base do PIB, na margem do arredondamento do PIB per capita ao centavo.
+O total que diverge não sai como população, mas vai para `conferencia.brasil.divergentes`: o PIB per capita do Brasil, de
+conferência informativa, o usa com a marca.
 """
 
 from collections import defaultdict
@@ -22,6 +24,9 @@ from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
 
 FAIXA = (Decimal(1), Decimal(5_000_000))
 """RN-VPU-02: faixa plausível da população de um município, a do laboratório."""
+
+
+DIVERGE = "diverge da soma dos municípios"
 
 
 def resumo_edicao(lote: LotePopulacao, sha256_referencias: str) -> dict[str, object]:
@@ -61,11 +66,26 @@ def _motivo_brasil(o: Observacao, referencias: ReferenciaPopulacao) -> str:
     if oficial is None:
         return "sem total do Brasil capturado para o ano (RN-VPU-07)"
     if abs(Decimal(str(o.valor)) - oficial) > margem:
-        return f"diverge da soma dos municípios (RN-VPU-07): {o.valor:.0f} ≠ {oficial}"
+        return f"{DIVERGE} (RN-VPU-07): {o.valor:.0f} ≠ {oficial}"
     return ""
 
 
-def _resumo_brasil(motivos: dict[tuple[str, int], str]) -> dict[str, object]:
+def _divergentes(brasil: tuple[Observacao, ...], motivos: dict[tuple[str, int], str]) -> list[object]:
+    """RN-VPU-07 (28/12/2026): os totais do Brasil com valor que não batem com a referência, para o PIB per capita."""
+    return [
+        o.model_copy(
+            update={
+                "estado_validacao": "validado",
+                "conferencia": "divergente",
+                "aviso": ". ".join(a.rstrip(".") for a in (o.aviso, f"População do Brasil: {motivo}") if a),
+            }
+        ).model_dump(mode="json")
+        for o in brasil
+        if (motivo := motivos[(o.indicador, o.ano)]).startswith(DIVERGE)
+    ]
+
+
+def _resumo_brasil(brasil: tuple[Observacao, ...], motivos: dict[tuple[str, int], str]) -> dict[str, object]:
     """RN-VPU-06: os anos do Brasil conferidos e os que ficaram fora, separados dos anos dos municípios."""
     conferidos: dict[str, list[int]] = {indicador: [] for indicador, _ in motivos}
     fora: dict[str, dict[str, str]] = {indicador: {} for indicador, _ in motivos}
@@ -74,7 +94,11 @@ def _resumo_brasil(motivos: dict[tuple[str, int], str]) -> dict[str, object]:
             fora[indicador][str(ano)] = motivo
         else:
             conferidos[indicador].append(ano)
-    return {"anos_conferidos": conferidos, "anos_fora": fora}
+    return {
+        "anos_conferidos": conferidos,
+        "anos_fora": fora,
+        "divergentes": _divergentes(brasil, motivos),
+    }
 
 
 def validar(lote: LotePopulacao, referencias: ReferenciaPopulacao) -> Resultado:
@@ -127,7 +151,7 @@ def validar(lote: LotePopulacao, referencias: ReferenciaPopulacao) -> Resultado:
         "linhas_lidas": len(lote.estimadas) + len(lote.censitarias) + len(lote.brasil),
         "linhas_publicaveis": len(publicaveis),
         "conferencia": {"anos_conferidos": conferidos, "anos_fora": fora}
-        | ({"brasil": _resumo_brasil(motivos_brasil)} if motivos_brasil else {}),
+        | ({"brasil": _resumo_brasil(lote.brasil, motivos_brasil)} if motivos_brasil else {}),
         "tolerancia": "0 pessoas",
         "erros": erros,
     }
