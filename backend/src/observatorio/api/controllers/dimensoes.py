@@ -15,7 +15,9 @@ from observatorio.api.services.dimensoes import (
     DIMENSOES,
     Pacote,
     RespostaGrande,
+    SemValorReal,
     consultar,
+    fora_da_dimensao,
     ler_pacote,
     status_geral,
     validar_manifesto_dimensao,
@@ -57,8 +59,10 @@ INDICADOR = Query(
     description=(
         "Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`). "
         "Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03). "
-        "Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000 linhas "
-        "por resposta; acima dele, a consulta responde 422."
+        "Indicador de fora da dimensão responde 422. Com o sufixo `_real`, o indicador em reais nominais vem corrigido pelo "
+        "IPCA (RN-MOD-28), em reais da data-base que está em `unidade`; o que não é em reais nominais, e as médias "
+        "`*_acumulada` e `*_periodo`, respondem 422. O valor real só vem se pedido pelo nome. Omitido: todos os nominais "
+        "da dimensão, se couberem no limite de 25.000 linhas por resposta; acima dele, a consulta responde 422."
     ),
     examples=[["cfem_arrecadada", "pib"]],
 )
@@ -90,7 +94,7 @@ def _validar(
         raise HTTPException(422, "municipio_id deve ter sete dígitos")
     if ano_inicio is not None and ano_fim is not None and ano_inicio > ano_fim:
         raise HTTPException(422, "ano_inicio maior que ano_fim")
-    if indicador and (fora := sorted(set(indicador) - set(DIMENSOES[dimensao]))):
+    if fora := fora_da_dimensao(dimensao, indicador):
         raise HTTPException(422, f"Indicador fora da dimensão {dimensao}: {', '.join(fora)}")
 
 
@@ -128,7 +132,7 @@ def _consultar(
         )
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
-    except RespostaGrande as erro:
+    except (RespostaGrande, SemValorReal) as erro:
         raise HTTPException(422, detail=str(erro)) from erro
 
 

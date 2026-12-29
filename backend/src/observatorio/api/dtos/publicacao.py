@@ -6,7 +6,16 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from observatorio.modelo.observacao import Observacao
 
-__all__ = ["Erro", "ErroFiltro", "Metadados", "Observacao", "RespostaDimensao", "Saude", "StatusIndicador"]
+__all__ = [
+    "Erro",
+    "ErroFiltro",
+    "Metadados",
+    "Observacao",
+    "RespostaDimensao",
+    "Saude",
+    "StatusIndicador",
+    "ValorReal",
+]
 
 
 class Metadados(BaseModel):
@@ -26,6 +35,19 @@ class Metadados(BaseModel):
     limitacoes: str = Field(description="O que o valor não diz e cuidados de leitura.")
 
 
+class ValorReal(BaseModel):
+    """O par nominal e real de um indicador, igual nos dois, para o botão que troca um pelo outro (RN-MOD-28)."""
+
+    indicador_nominal: str = Field(description="O valor como a fonte o informou.", examples=["pib"])
+    indicador_real: str = Field(description="O mesmo valor corrigido pelo índice.", examples=["pib_real"])
+    indice: str = Field(description="Índice de preços da correção.", examples=["IPCA"])
+    data_base: str = Field(description="Ano e mês da data-base (RN-MOD-24).", examples=["2025-12"])
+    rotulo: str = Field(
+        description="Texto pronto para a versão real no gráfico, com o rótulo próprio do PIB.",
+        examples=["em reais de dezembro de 2025 (IPCA)"],
+    )
+
+
 class StatusIndicador(BaseModel):
     """Situação de publicação de um indicador (RN-ENT-04)."""
 
@@ -41,6 +63,13 @@ class StatusIndicador(BaseModel):
     ano_referencia: int | None = Field(default=None, description="Ano mais recente publicado.")
     atualizado_em: str | None = Field(
         default=None, description="Data ISO 8601 da coleta mais recente publicada."
+    )
+    valor_real: ValorReal | None = Field(
+        default=None,
+        description=(
+            "O par nominal e real, preenchido nos dois indicadores do par. Nulo quando não há versão real: a unidade não é "
+            "em reais nominais, a série já soma vários meses ou anos numa linha, ou o pacote não traz o IPCA."
+        ),
     )
     metadados: Metadados
 
