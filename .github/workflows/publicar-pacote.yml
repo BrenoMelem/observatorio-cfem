@@ -1,14 +1,24 @@
 # Monta o pacote publicado a partir do último pacote parcial aprovado de cada fonte (fonte-cfem-*, fonte-cfem-recebida-*,
 # fonte-cfem-autuacoes-*, fonte-siconfi-*, fonte-pinksheet-*, fonte-pib-*, fonte-populacao-*,
-# fonte-maiores-mineradores-*, fonte-financas-brasil-*) e o publica numa Release pacote-* (ADR-011, ADR-015;
-# RN-VPU-01/03). Não coleta nada: cada fonte tem o seu
-# workflow (coletar-*.yml), que o chama ao fim de uma coleta aprovada (workflow_call, decisão do mantenedor de
-# 25/11/2026). Se a montagem reprova, o pacote publicado anterior continua valendo. Também roda à mão.
+# fonte-maiores-mineradores-*, fonte-financas-brasil-*)
+# e o publica numa Release pacote-* (ADR-011, ADR-015; RN-VPU-01/03). Não coleta nada: cada fonte tem o seu
+# workflow (coletar-*.yml), que o chama ao fim de uma coleta aprovada ou para retomar uma publicação pendente
+# (workflow_call). Se a montagem reprova, o pacote publicado anterior continua valendo. Também roda à mão.
 name: Publicar pacote
 
 on:
   workflow_call:
+    inputs:
+      forcar:
+        description: "Montar mesmo com as mesmas parciais"
+        type: boolean
+        default: false
   workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Montar mesmo com as mesmas parciais"
+        type: boolean
+        default: true
 
 permissions:
   contents: write # cria a Release do pacote
@@ -24,41 +34,62 @@ jobs:
     timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
+      FORCAR: ${{ inputs.forcar }}
     steps:
       - uses: actions/checkout@v6
 
-      - uses: astral-sh/setup-uv@v7
-
-      - name: Instalar o backend
-        run: uv sync --project backend --frozen --no-dev
-
-      - name: Baixar o último pacote parcial de cada fonte
+      - name: Conferir quais parciais precisam ser montadas
         id: fontes
         run: |
-          mkdir -p "$RUNNER_TEMP/parciais" "$RUNNER_TEMP/dados/publicado"
-          ARGS=()
-          LISTA=""
-          # A tag é fonte-<fonte>-AAAA-MM-DD-HHMM: o dígito depois do nome separa fonte-cfem-* de fonte-cfem-recebida-*.
+          source .github/scripts/releases.sh
+          carregar_releases
+          FONTES=()
+          : > "$RUNNER_TEMP/parciais.tsv"
           for FONTE in cfem cfem-recebida cfem-autuacoes siconfi pinksheet pib populacao maiores-mineradores financas-brasil; do
-            TAG=$(gh release list --limit 1000 --json tagName,isDraft --jq "[.[] | select(.isDraft | not) | select(.tagName | test(\"^fonte-$FONTE-[0-9]\"))][0].tagName // empty")
+            TAG=$(ultima_release "fonte-$FONTE")
             if [ -z "$TAG" ]; then
               echo "Fonte $FONTE: nenhum pacote parcial ainda"
               continue
             fi
+            FONTES+=("$TAG")
+            printf '%s\t%s\n' "$FONTE" "$TAG" >> "$RUNNER_TEMP/parciais.tsv"
+          done
+          if [ ${#FONTES[@]} -eq 0 ]; then echo "::error::Nenhuma fonte tem pacote parcial"; exit 1; fi
+          ANTERIOR=$(ultima_release pacote)
+          MONTADAS=$(parciais_da_montagem "$ANTERIOR")
+          if [ "$FORCAR" != "true" ] && [ "${FONTES[*]}" = "$MONTADAS" ]; then
+            echo "O pacote $ANTERIOR já contém as parciais aprovadas de todas as fontes."
+            echo "montar=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "montar=true" >> "$GITHUB_OUTPUT"
+            echo "fontes=${FONTES[*]}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: astral-sh/setup-uv@v7
+        if: steps.fontes.outputs.montar == 'true'
+
+      - name: Instalar o backend
+        if: steps.fontes.outputs.montar == 'true'
+        run: uv sync --project backend --frozen --no-dev
+
+      - name: Baixar o último pacote parcial de cada fonte
+        if: steps.fontes.outputs.montar == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/parciais" "$RUNNER_TEMP/dados/publicado"
+          ARGS=()
+          while IFS=$'\t' read -r FONTE TAG; do
             mkdir -p "$RUNNER_TEMP/parciais/$FONTE"
             gh release download "$TAG" --pattern publicado.tar.gz --dir "$RUNNER_TEMP/parciais/$FONTE"
             uv run --project backend --no-dev python -m observatorio.publicacao.extrair_pacote \
               "$RUNNER_TEMP/parciais/$FONTE/publicado.tar.gz" "$RUNNER_TEMP/parciais/$FONTE"
             ARGS+=(--parcial "$RUNNER_TEMP/parciais/$FONTE")
-            LISTA="$LISTA $TAG"
-          done
-          if [ ${#ARGS[@]} -eq 0 ]; then echo "::error::Nenhuma fonte tem pacote parcial"; exit 1; fi
-          echo "fontes=${LISTA# }" >> "$GITHUB_OUTPUT"
+          done < "$RUNNER_TEMP/parciais.tsv"
           printf '%s\n' "${ARGS[@]}" > "$RUNNER_TEMP/args.txt"
           echo "OBS_DATA_DIR=$RUNNER_TEMP/dados" >> "$GITHUB_ENV"
           echo "OBS_PUBLICADO_DIR=$RUNNER_TEMP/dados/publicado" >> "$GITHUB_ENV"
 
       - name: Montar o pacote
+        if: steps.fontes.outputs.montar == 'true'
         run: |
           set -o pipefail
           mapfile -t ARGS < "$RUNNER_TEMP/args.txt"
@@ -70,6 +101,7 @@ jobs:
           exit $SAIDA
 
       - name: Publicar o pacote numa Release
+        if: steps.fontes.outputs.montar == 'true'
         env:
           FONTES: ${{ steps.fontes.outputs.fontes }}
         run: |

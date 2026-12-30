@@ -120,29 +120,49 @@ class _Tabela(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.linhas: list[list[str]] = []
         self.rodape: list[list[str]] = []
+        self.legendas: list[str] = []
+        self.cabecalhos: list[list[str]] = []
+        self._legenda: list[str] | None = None
+        self._cabecalho: list[str] | None = None
         self._linha: list[str] | None = None
         self._celula: list[str] | None = None
         self._no_rodape = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "tfoot":
+        if tag == "caption":
+            self._legenda = []
+        elif tag == "thead":
+            self._cabecalho = []
+        elif tag == "tfoot":
             self._no_rodape = True
         elif tag == "tr":
             self._linha = []
-        elif tag == "td" and self._linha is not None:
+        elif tag in {"td", "th"} and (self._linha is not None or self._cabecalho is not None):
             self._celula = []
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "tfoot":
+        if tag == "caption" and self._legenda is not None:
+            self.legendas.append(_chave_nome(" ".join(self._legenda)))
+            self._legenda = None
+        elif tag == "thead" and self._cabecalho is not None:
+            self.cabecalhos.append(self._cabecalho)
+            self._cabecalho = None
+        elif tag == "tfoot":
             self._no_rodape = False
-        elif tag == "td" and self._linha is not None and self._celula is not None:
-            self._linha.append(" ".join("".join(self._celula).split()))
+        elif tag in {"td", "th"} and self._celula is not None:
+            texto = " ".join("".join(self._celula).split())
+            if self._cabecalho is not None:
+                self._cabecalho.append(texto)
+            elif self._linha is not None:
+                self._linha.append(texto)
             self._celula = None
         elif tag == "tr" and self._linha is not None:
             (self.rodape if self._no_rodape else self.linhas).append(self._linha)
             self._linha = None
 
     def handle_data(self, data: str) -> None:
+        if self._legenda is not None:
+            self._legenda.append(data)
         if self._celula is not None:
             self._celula.append(data)
 
@@ -286,6 +306,7 @@ def extrair_distribuicao_nacional(html: str) -> dict[int, AnoDistribuicao]:
     de cada ano tem de fechar com o total do ano, senão a leitura está errada.
     """
     anos: dict[int, AnoDistribuicao] = {}
+    vistos: set[int] = set()
     atual: int | None = None
     for linha in _ler(html).linhas:
         if len(linha) != 3:
@@ -299,10 +320,15 @@ def extrair_distribuicao_nacional(html: str) -> dict[int, AnoDistribuicao]:
             if total is None:
                 raise ValueError(f"ANM Extra, distribuição: total de {atual} vazio")
             anos[atual] = AnoDistribuicao(total, {}, "ABERTO" in rotulo)
+            vistos.clear()
         elif rotulo in MESES_POR_NOME and atual is not None:
+            mes = MESES_POR_NOME[rotulo]
+            if mes in vistos:
+                raise ValueError(f"ANM Extra, distribuição {atual}: mês repetido: {rotulo}")
+            vistos.add(mes)
             valor = valor_brl(linha[2])
             if valor is not None:
-                anos[atual].meses[MESES_POR_NOME[rotulo]] = valor
+                anos[atual].meses[mes] = valor
     if not anos:
         raise ValueError("ANM Extra, distribuição: nenhum ano na tabela nacional (layout alterado?)")
     for ano, dados in anos.items():
@@ -340,6 +366,16 @@ def referencias_municipais(
     `distribuicao`: a página é a da distribuição (`distribuicao_cfem_muni.aspx`, RN-CFE-12, decisão de
     19/12/2026), com o mesmo layout da arrecadação.
     """
+    tabela = _ler(pagina.html)
+    tipo = "DISTRIBUICAO" if distribuicao else "ARRECADACAO"
+    legenda = f"{tipo} CFEM DO ESTADO: PA E ANO: {ano}"
+    meses_esperados = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
+    tem_meses = any(
+        [_chave_nome(c).rstrip(".") for c in cabecalho[1:-1]] == meses_esperados
+        for cabecalho in tabela.cabecalhos
+    )
+    if legenda not in tabela.legendas or not tem_meses or not 1 <= ate_mes <= MESES:
+        raise ValueError(f"ANM Extra, PA {ano}: cabeçalho ou intervalo de meses inesperado (RN-VPU-04)")
     if distribuicao:
         documento = f"ANM Extra: Distribuição CFEM por Município, PA, {ano}; tabela municipal"
         url = url_distribuicao_municipal(ano)
@@ -367,6 +403,8 @@ def referencias_municipais(
 
 
 def referencia_nacional(pagina: Pagina, ano: int, consultado_em: str) -> ReferenciaNacional:
+    if f"ARRECADACAO CFEM ANO: {ano}" not in _ler(pagina.html).legendas:
+        raise ValueError(f"ANM Extra, Brasil {ano}: cabeçalho de ano inesperado (RN-VPU-04)")
     return {
         "ano": ano,
         "valor": f"{extrair_nacional(pagina.html, ano):.2f}",

@@ -56,7 +56,7 @@ from observatorio.modelo.lote import (
     ReceitaDca,
     Resultado,
 )
-from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.observacao import Observacao, natureza_calculada
 from observatorio.modelo.territorios import MINERADORES_DO_PARA_SEM_FOCO, MUNICIPIOS, MUNICIPIOS_FOCO
 
 ESTAGIOS = ("empenhada", "liquidada", "paga")
@@ -865,7 +865,8 @@ def divisao_icms(lote: LoteDespesa, receitas: list[Observacao]) -> tuple[list[Ob
     relatorio: dict[str, object] = {}
     for ano in sorted({a for _, a in icms}):
         da_ri = {c: o for (c, a), o in icms.items() if a == ano}
-        soma_ri = sum((Decimal(str(o.valor)) for o in da_ri.values()), ZERO)
+        valores_ri = {c: Decimal(str(o.valor)) for c, o in da_ri.items()}
+        soma_ri = sum(valores_ri.values(), ZERO)
         avisos_ri = (
             []
             if len(da_ri) == len(MUNICIPIOS)
@@ -896,24 +897,40 @@ def divisao_icms(lote: LoteDespesa, receitas: list[Observacao]) -> tuple[list[Ob
                     aviso="; ".join(avisos_ri) or None,
                 )
             )
+        faltam_ri = sorted(set(MUNICIPIOS) - valores_ri.keys())
+        sem_apuracao = "cota-parte do ICMS não apurada neste lote"
+        ausencias_ri = {
+            c: lote.ausencias_receitas.get((c, ano, INDICADOR_ICMS), sem_apuracao) for c in faltam_ri
+        }
         item: dict[str, object] = {
             "municipios_ri": len(da_ri),
-            "ri_sem_dca": sorted(set(MUNICIPIOS) - set(da_ri)),
+            # Chave histórica preservada; os motivos precisos estão em ausencias_ri.
+            "ri_sem_dca": faltam_ri,
+            "ausencias_ri": ausencias_ri,
+            "contribuicoes_ri": {c: str(v) for c, v in sorted(valores_ri.items())},
+            "numerador_ri": str(soma_ri),
         }
         relatorio[str(ano)] = item
         if ano not in anos_uf:
             item["para"] = "não calculado: sem a DCA dos demais municípios do Pará neste lote"
             continue
         fora = [c for c in lote.municipios_uf if c not in MUNICIPIOS]
-        com_valor = {c: v for c in fora if isinstance(v := lote.icms_uf.get((c, ano)), Decimal)}
-        faltam = sorted(c for c in fora if c not in com_valor)
-        soma_pa = soma_ri + sum(com_valor.values(), ZERO)
-        item.update(municipios_pa=len(com_valor) + len(da_ri), pa_sem_valor=faltam)
+        cotas_fora = {c: lote.icms_uf.get((c, ano), sem_apuracao) for c in fora}
+        ausencias_fora = {c: v for c, v in sorted(cotas_fora.items()) if isinstance(v, str)}
+        valores_pa = valores_ri | {c: v for c, v in cotas_fora.items() if isinstance(v, Decimal)}
+        soma_pa = sum(valores_pa.values(), ZERO)
+        item.update(
+            municipios_pa=len(valores_pa),
+            pa_sem_valor=list(ausencias_fora),
+            ausencias_pa=ausencias_ri | ausencias_fora,
+            contribuicoes_pa={c: str(v) for c, v in sorted(valores_pa.items())},
+            denominador_pa=str(soma_pa),
+        )
         if (valor := percentual(soma_ri, soma_pa)) is None:
             continue
         avisos = [*avisos_ri]
-        if faltam:
-            avisos.append(f"{len(faltam)} município(s) do Pará sem DCA no ano")
+        if ausencias_fora:
+            avisos.append(f"{len(ausencias_fora)} município(s) do Pará sem DCA no ano")
         saida.append(
             Observacao(
                 indicador=INDICADOR_RI_NO_ICMS_PA,
@@ -938,7 +955,8 @@ def divisao_icms(lote: LoteDespesa, receitas: list[Observacao]) -> tuple[list[Ob
     resumo: dict[str, object] = {
         "regra": (
             "RN-ENT-12 (19/12/2026): cota-parte do ICMS da DCA Anexo I-C; parte de cada município na soma da RI "
-            "e parte da RI na soma dos municípios do Pará com DCA (nível estado); sem conferência própria"
+            "e parte da RI na soma dos municípios do Pará (nível estado). As contagens consideram as cotas-partes "
+            "apuráveis. Os valores e motivos de ausência são registrados por código IBGE; sem conferência própria"
         ),
         "municipios": sum(1 for o in saida if o.indicador == INDICADOR_ICMS_NA_RI),
         "para": sum(1 for o in saida if o.indicador == INDICADOR_RI_NO_ICMS_PA),
@@ -971,9 +989,9 @@ FONTE_PERCENTUAL_IMPOSTOS = "SICONFI, DCA Anexo I-C (impostos próprios ÷ recei
 FONTE_IMPOSTOS_PA = "SICONFI, DCA Anexo I-C (soma dos impostos próprios dos municípios do Pará com DCA)"
 
 
-def _marca_da_razao(numerador: str | None, denominador: str | None) -> str:
+def _marca_da_razao(*partes: str | None) -> str:
     """RN-IND-14: a razão só é `conferido` se os dois lados forem; um lado divergente a torna `divergente`."""
-    marcas = {numerador, denominador}
+    marcas = set(partes)
     if "divergente" in marcas:
         return "divergente"
     return "conferido" if marcas == {"conferido"} else "sem referência"
@@ -1013,26 +1031,40 @@ def percentual_impostos(
         }
         return Observacao.model_validate(base | campos)
 
+    def montar_razao(
+        ano: int, impostos: Decimal, receita: Decimal, fonte: str, marca: str, **campos: object
+    ) -> Observacao | None:
+        valor = percentual(impostos, receita)
+        if valor is None:
+            return None
+        return montar(
+            INDICADOR_PERCENTUAL_IMPOSTOS,
+            ano,
+            valor,
+            fonte,
+            conferencia=marca,
+            natureza_valor=natureza_calculada(100 * impostos / receita, valor),
+            **campos,
+        )
+
     saida: list[Observacao] = []
     relatorio: dict[str, object] = {}
     anos_uf = {a for _, a in lote.impostos_uf}
     for ano, da_ri in sorted(pares.items()):
         for codigo, (impostos, receita) in sorted(da_ri.items()):
-            valor = percentual(Decimal(str(impostos.valor)), Decimal(str(receita.valor)))
-            if valor is not None:
-                saida.append(
-                    montar(
-                        INDICADOR_PERCENTUAL_IMPOSTOS,
-                        ano,
-                        valor,
-                        FONTE_PERCENTUAL_IMPOSTOS,
-                        nivel_territorial="município",
-                        municipio_id=codigo,
-                        municipio_nome=MUNICIPIOS[codigo],
-                        edicao_fonte=impostos.edicao_fonte,
-                        conferencia=_marca_da_razao(impostos.conferencia, receita.conferencia),
-                    )
-                )
+            linha = montar_razao(
+                ano,
+                Decimal(str(impostos.valor)),
+                Decimal(str(receita.valor)),
+                FONTE_PERCENTUAL_IMPOSTOS,
+                _marca_da_razao(impostos.conferencia, receita.conferencia),
+                nivel_territorial="município",
+                municipio_id=codigo,
+                municipio_nome=MUNICIPIOS[codigo],
+                edicao_fonte=impostos.edicao_fonte,
+            )
+            if linha is not None:
+                saida.append(linha)
         soma_impostos = sum((Decimal(str(i.valor)) for i, _ in da_ri.values()), ZERO)
         soma_receita = sum((Decimal(str(r.valor)) for _, r in da_ri.values()), ZERO)
         avisos = (
@@ -1042,18 +1074,20 @@ def percentual_impostos(
         )
         edicoes = [i.edicao_fonte for i, _ in da_ri.values() if i.edicao_fonte]
         edicao = max(edicoes, key=lambda e: e.rsplit(" ", 1)[-1], default=None)
-        if (valor := percentual(soma_impostos, soma_receita)) is not None:
-            saida.append(
-                montar(
-                    INDICADOR_PERCENTUAL_IMPOSTOS,
-                    ano,
-                    valor,
-                    f"{FONTE_PERCENTUAL_IMPOSTOS}; razão das somas",
-                    nivel_territorial="RI",
-                    edicao_fonte=edicao,
-                    aviso="; ".join(avisos) or None,
-                )
-            )
+        marca_ri = _marca_da_razao(*(o.conferencia for par in da_ri.values() for o in par))
+        fonte_somas = f"{FONTE_PERCENTUAL_IMPOSTOS}; razão das somas"
+        linha = montar_razao(
+            ano,
+            soma_impostos,
+            soma_receita,
+            fonte_somas,
+            marca_ri,
+            nivel_territorial="RI",
+            edicao_fonte=edicao,
+            aviso="; ".join(avisos) or None,
+        )
+        if linha is not None:
+            saida.append(linha)
         item: dict[str, object] = {
             "municipios_ri": len(da_ri),
             "ri_sem_valor": sorted(set(MUNICIPIOS) - set(da_ri)),
@@ -1078,9 +1112,11 @@ def percentual_impostos(
             "aviso": "; ".join(avisos) or None,
         }
         saida.append(montar(INDICADOR_IMPOSTOS, ano, total_impostos, FONTE_IMPOSTOS_PA, **estado))
-        if (valor := percentual(total_impostos, total_receita)) is not None:
-            fonte = f"{FONTE_PERCENTUAL_IMPOSTOS}; razão das somas"
-            saida.append(montar(INDICADOR_PERCENTUAL_IMPOSTOS, ano, valor, fonte, **estado))
+        # A coleta dos demais municípios do Pará dá os valores da DCA sem conferir cada lado da razão.
+        marca_pa = _marca_da_razao(marca_ri, None) if com_valor else marca_ri
+        linha = montar_razao(ano, total_impostos, total_receita, fonte_somas, marca_pa, **estado)
+        if linha is not None:
+            saida.append(linha)
     resumo: dict[str, object] = {
         "regra": (
             "RN-IND-14 (26/12/2026): impostos próprios ÷ receita corrente bruta (DCA Anexo I-C); RI e Pará pela "
