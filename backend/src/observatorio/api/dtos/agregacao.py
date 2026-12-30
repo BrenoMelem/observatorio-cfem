@@ -91,6 +91,19 @@ class Agregado(BaseModel):
     vezes_media_brasil: Decimal | None = Field(
         default=None, description="`valor` ÷ `media_brasil`, com 2 casas: quantas vezes a média do Brasil."
     )
+    media_maiores_mineradores_para: Decimal | None = Field(
+        default=None,
+        description=(
+            "Média por município dos 8 mineradores do Pará, sem Parauapebas e Canaã dos Carajás, no mesmo período, só "
+            "com `comparar_media` (RN-TER-09, RN-CFE-27). Desde 2013; não existe por substância."
+        ),
+    )
+    vezes_media_maiores_mineradores_para: Decimal | None = Field(
+        default=None,
+        description=(
+            "`valor` ÷ `media_maiores_mineradores_para`, com 2 casas: quantas vezes a média dos mineradores do Pará."
+        ),
+    )
     posicao: int | None = Field(
         default=None,
         description=(

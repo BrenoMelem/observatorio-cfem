@@ -17,6 +17,7 @@ from observatorio.api.services.dimensoes import (
     DIMENSOES,
     MEDIAS_DO_PERIODO,
     MENSAIS,
+    PERIODO_MINERADORES_PARA,
     Pacote,
     agregar_anos,
     conferir_tamanho,
@@ -33,6 +34,7 @@ SEM_RESUMO = frozenset(
         "cfem_arrecadada_posicao",  # idem
         "cfem_autuacao",  # uma linha por auto, não uma série
         *MEDIAS_DO_PERIODO,  # cada linha já é um período; juntas, não são uma série
+        *PERIODO_MINERADORES_PARA,
         "preco_minerio_ferro_spot",  # mensais: a série anual é a `_media_anual`
         "preco_cobre",
     }

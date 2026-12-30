@@ -18,7 +18,8 @@
         "1507151": 20570,
         "1507458": 27573,
         "1507508": 12979
-      }
+      },
+      "brasil": 172385826
     },
     "2002": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2002/UF_Municipio.zip",
@@ -38,7 +39,8 @@
         "1507151": 21208,
         "1507458": 27531,
         "1507508": 13659
-      }
+      },
+      "brasil": 174632960
     },
     "2003": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2003/UF_Municipio.zip",
@@ -58,7 +60,8 @@
         "1507151": 21766,
         "1507458": 27477,
         "1507508": 14314
-      }
+      },
+      "brasil": 176871437
     },
     "2004": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2004/UF_Municipio.zip",
@@ -78,7 +81,8 @@
         "1507151": 23033,
         "1507458": 27356,
         "1507508": 15801
-      }
+      },
+      "brasil": 181581024
     },
     "2005": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2005/UF_Municipio.zip",
@@ -98,7 +102,8 @@
         "1507151": 23587,
         "1507458": 27303,
         "1507508": 16452
-      }
+      },
+      "brasil": 184184264
     },
     "2006": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2006/UF_Municipio.zip",
@@ -118,7 +123,8 @@
         "1507151": 24230,
         "1507458": 27242,
         "1507508": 17207
-      }
+      },
+      "brasil": 186770562
     },
     "2008": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2008/UF_Municipio.zip",
@@ -138,7 +144,8 @@
         "1507151": 21889,
         "1507458": 25291,
         "1507508": 11963
-      }
+      },
+      "brasil": 189612814
     },
     "2009": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2009/UF_Municipio.zip",
@@ -158,7 +165,8 @@
         "1507151": 22063,
         "1507458": 25027,
         "1507508": 11923
-      }
+      },
+      "brasil": 191506729
     },
     "2011": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2011/tab_Municipios_TCU.zip",
@@ -178,7 +186,8 @@
         "1507151": 23370,
         "1507458": 25429,
         "1507508": 13225
-      }
+      },
+      "brasil": 192379287
     },
     "2012": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2012/estimativa_2012_TCU_20170614.xls",
@@ -198,7 +207,8 @@
         "1507151": 23602,
         "1507458": 25277,
         "1507508": 13293
-      }
+      },
+      "brasil": 193946886
     },
     "2013": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2013/estimativa_2013_TCU_20170614.xls",
@@ -218,7 +228,8 @@
         "1507151": 24012,
         "1507458": 25056,
         "1507508": 13419
-      }
+      },
+      "brasil": 201032714
     },
     "2014": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2014/estimativa_TCU_2014_20170614.xls",
@@ -238,7 +249,8 @@
         "1507151": 24235,
         "1507458": 24828,
         "1507508": 13470
-      }
+      },
+      "brasil": 202768562
     },
     "2015": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2015/estimativa_TCU_2015_20170614.xls",
@@ -258,7 +270,8 @@
         "1507151": 24451,
         "1507458": 24607,
         "1507508": 13521
-      }
+      },
+      "brasil": 204450049
     },
     "2016": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2016/estimativa_TCU_2016_20170614.xls",
@@ -278,7 +291,8 @@
         "1507151": 24659,
         "1507458": 24394,
         "1507508": 13569
-      }
+      },
+      "brasil": 206081432
     },
     "2017": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2017/POP2017_20220905.xls",
@@ -298,7 +312,8 @@
         "1507151": 24859,
         "1507458": 24188,
         "1507508": 13616
-      }
+      },
+      "brasil": 207660929
     },
     "2018": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2018/POP2018_20220905.xls",
@@ -318,7 +333,8 @@
         "1507151": 25358,
         "1507458": 24991,
         "1507508": 13940
-      }
+      },
+      "brasil": 208494900
     },
     "2019": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2019/POP2019_20220905.xls",
@@ -338,7 +354,8 @@
         "1507151": 25557,
         "1507458": 24847,
         "1507508": 13996
-      }
+      },
+      "brasil": 210147125
     },
     "2020": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2020/POP2020_20220905.xls",
@@ -358,7 +375,8 @@
         "1507151": 25753,
         "1507458": 24705,
         "1507508": 14051
-      }
+      },
+      "brasil": 211755692
     },
     "2021": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2021/POP2021_20240624.xls",
@@ -378,7 +396,8 @@
         "1507151": 25945,
         "1507458": 24566,
         "1507508": 14105
-      }
+      },
+      "brasil": 213317639
     },
     "2024": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2024/POP2024_20241230.xls",
@@ -398,7 +417,8 @@
         "1507151": 21638,
         "1507458": 24978,
         "1507508": 14246
-      }
+      },
+      "brasil": 212583750
     },
     "2025": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2025/POP2025_20260828.xls",
@@ -418,7 +438,8 @@
         "1507151": 21555,
         "1507458": 24929,
         "1507508": 14293
-      }
+      },
+      "brasil": 213421037
     },
     "2026": {
       "url": "https://ftp.ibge.gov.br/Estimativas_de_Populacao/Estimativas_2026/POP2026_20261029.xlsx",
@@ -438,7 +459,8 @@
         "1507151": 21475,
         "1507458": 24882,
         "1507508": 14338
-      }
+      },
+      "brasil": 214211951
     }
   },
   "denominadores": {
@@ -546,6 +568,16 @@
           "pib_mil_reais": "235495.215",
           "pib_per_capita": "17234.72"
         }
+      }
+    },
+    "brasil": {
+      "2022": {
+        "pessoas": 203062512,
+        "margem": 34
+      },
+      "2023": {
+        "pessoas": 203080757,
+        "margem": 30
       }
     }
   }

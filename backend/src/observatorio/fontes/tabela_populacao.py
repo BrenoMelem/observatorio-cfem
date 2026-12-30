@@ -20,6 +20,8 @@ ULTIMO_ANO_SEM_DIGITO = 2006
 GRAFIAS = {"1502954": ("Eldorado dos Carajás",)}
 """Grafias que o IBGE usou além da oficial: Eldorado dos Carajás, nas tabelas até 2015."""
 TABELA_CENSO = "tabela_2_1_{uf}.xlsx"
+MINIMO_MUNICIPIOS = 5560
+"""Os municípios que o Brasil tinha em 2001, o menor número da série: uma tabela com menos está incompleta."""
 LIMITE_DOWNLOAD = 32 * 1024 * 1024
 LIMITE_XLSX_DESCOMPACTADO = 128 * 1024 * 1024
 LIMITE_ABAS = 40
@@ -227,3 +229,67 @@ def ler_censo(corpo: bytes, onde: str, municipios: Mapping[str, str] = MUNICIPIO
                 raise ValueError(f"População: coluna da população ausente em {onde}, {codigo} (RN-VPU-04)")
             valores[codigo] = _inteiro(linha[1], f"{onde}, {codigo}")
     return _conferir(valores, onde, municipios)
+
+
+def _pessoas(celula: object, onde: str) -> int:
+    """O número da tabela oficial; a célula com chamada de nota vem como texto ("15.464(1)", "59.881(*)")."""
+    if achado := re.fullmatch(r"(\d{1,3}(?:\.\d{3})+|\d+)\s*\((?:\d+|\*)\)", str(celula).strip()):
+        return int(achado[1].replace(".", ""))
+    return _inteiro(celula, onde)
+
+
+def somar_municipios(corpo: bytes, onde: str) -> int:
+    """RN-VPU-07: a população do Brasil na tabela oficial, como soma de todos os municípios dela.
+
+    Nem toda edição traz a linha do Brasil, e a de 2015 a traz com erro de 600 pessoas; a soma existe em todas.
+    Quem chama já conferiu o título com `ler_municipios`.
+    """
+    valores: dict[tuple[int, int], int] = {}
+    for linhas in _abas(_planilha(corpo, onde), onde).values():
+        for linha in linhas:
+            if len(linha) < 5 or not re.fullmatch(r"[A-Z]{2}", str(linha[0]).strip()):
+                continue
+            uf, municipio = _numero(linha[1]), _numero(linha[2])
+            if uf is None or municipio is None:
+                continue
+            if (uf, municipio) in valores:
+                raise ValueError(f"População: município {uf}/{municipio} repetido em {onde} (RN-FNT-19)")
+            valores[(uf, municipio)] = _pessoas(linha[4], f"{onde}, {linha[3]}")
+    if len(valores) < MINIMO_MUNICIPIOS:
+        raise ValueError(f"População: só {len(valores)} municípios na tabela de {onde} (RN-VPU-04)")
+    return sum(valores.values())
+
+
+def _linha_do_brasil(linhas: Linhas, coluna: int, onde: str) -> int:
+    achadas = [linha for linha in linhas if linha and sem_acento(linha[0]) == "brasil"]
+    if len(achadas) != 1 or len(achadas[0]) <= coluna:
+        raise ValueError(f"População: {len(achadas)} linhas do Brasil em {onde} (RN-VPU-04)")
+    return _inteiro(achadas[0][coluna], f"{onde}, Brasil")
+
+
+def ler_censo_brasil(corpo: bytes, onde: str) -> int:
+    """RN-IND-12: o total do Brasil na primeira apuração do Censo 2022, no mesmo zip das tabelas das UFs."""
+    linhas = next(iter(_abas(_planilha(corpo, onde, TABELA_CENSO.format(uf="BR_GR_UF")), onde).values()))
+    if (
+        len(linhas) < 5
+        or len(linhas[2]) < 2
+        or len(linhas[3]) < 2
+        or linhas[2][1] != "2022"
+        or linhas[3][1] != "População residente (Pessoas)"
+    ):
+        raise ValueError(f"População: cabeçalho inesperado na tabela do Brasil em {onde} (RN-VPU-04)")
+    return _linha_do_brasil(linhas, 1, onde)
+
+
+def ler_relacao_brasil(corpo: bytes, titulo: str, onde: str) -> int:
+    """RN-IND-12: o total do Brasil na planilha das UFs da relação enviada ao TCU."""
+    abas = [
+        linhas
+        for linhas in _abas(_planilha(corpo, onde), onde).values()
+        if any(linha and sem_acento(linha[0]) == "brasil e unidades da federacao" for linha in linhas[:4])
+    ]
+    if len(abas) != 1:
+        raise ValueError(f"População: {len(abas)} tabelas do Brasil e das UFs em {onde} (RN-VPU-04)")
+    if sem_acento(titulo) not in sem_acento(abas[0][0][0]):
+        raise ValueError(f"População: a tabela do Brasil em {onde} não traz {titulo!r} no título (RN-VPU-04)")
+    return _linha_do_brasil(abas[0], 2, onde)

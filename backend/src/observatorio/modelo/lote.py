@@ -12,6 +12,7 @@ from observatorio.modelo.observacao import Observacao
 class AcumuladoNacional:
     """Soma da arrecadação de janeiro ao `mes` na RI (`RI`), no Pará (15) ou no Brasil (1) e os municípios com registro nela.
 
+    Também nos mineradores do Pará (`maiores_mineradores_para`, RN-TER-09), que só existem sem o foco.
     Base das médias por município (RN-CFE-27). Só conta linha com município identificado. Com `substancia`, a soma e
     os municípios são só os dela (RN-CFE-28).
     """
@@ -312,7 +313,8 @@ class LotePopulacao:
 
     `estimadas`: a série do SIDRA 6579; `censitarias`: o Censo 2022 e a relação enviada ao TCU em 2023, que não são
     estimativas e ficam em indicador próprio (RN-MOD-13). `periodos` traz a data de modificação de cada ano no
-    SIDRA (RN-TMP-02); `arquivos`, o SHA-256 de cada bruto de dados.
+    SIDRA (RN-TMP-02); `arquivos`, o SHA-256 de cada bruto de dados. `brasil`: os dois indicadores no nível `pais`
+    (RN-MOD-03), vazio na coleta do grupo dos maiores mineradores.
     """
 
     estimadas: tuple[Observacao, ...]
@@ -323,6 +325,7 @@ class LotePopulacao:
     coletado_em: str
     origem: str
     filtros: dict[str, object]
+    brasil: tuple[Observacao, ...] = ()
 
 
 @dataclass(frozen=True)

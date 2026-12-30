@@ -38,6 +38,7 @@ PARAMETROS = {
         "limite",
         "substancia",
         "titular_id",
+        "tipo_titular",
         "comparar_media",
     ),
     "/api/v1/agregacoes/cfem_arrecadada.csv": (*COMUNS, "agrupar", "base", "mes_inicio", "mes_fim", "limite"),

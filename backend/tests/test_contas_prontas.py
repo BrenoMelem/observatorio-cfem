@@ -108,6 +108,61 @@ def test_pib_per_capita_da_ri() -> None:
     assert all(o.fonte.startswith("Calculado pelo observatório") for o in saida)
 
 
+PAIS = {"nivel_territorial": "pais", "territorio_id": "1", "territorio_nome": "Brasil"}
+
+
+def _do_brasil(indicador: str, ano: int, valor: str, **campos: Any) -> Observacao:
+    return obs(indicador, ano, valor, None, **(PAIS | campos))
+
+
+def test_pib_per_capita_do_brasil() -> None:
+    """RN-IND-09 (exceção de 28/12/2026), RN-IND-12, RN-MOD-18: valores reais do IBGE; 2023 é o que ele publica."""
+    saida = rodar(
+        *(
+            _do_brasil("pib", a, v, **PIB)
+            for a, v in ((2012, "4814760000"), (2021, "9012142000"), (2023, "10943345439"))
+        ),
+        *dos_doze("pib", 2021, "45", "5", **PIB),
+        obs("pib", 2021, "7", None, **PIB, **PARA),
+        *dos_doze("populacao_estimada", 2012, "900", "100", unidade="pessoas"),
+        *dos_doze("populacao_estimada", 2021, "900", "100", unidade="pessoas"),
+        _do_brasil("populacao_estimada", 2021, "213317639", unidade="pessoas"),
+        _do_brasil("populacao_censitaria", 2023, "203080756", unidade="pessoas", aviso="Quebra: relação"),
+    )
+    pontos = saida["pib_per_capita_brasil"]
+    assert [(o.ano, o.valor, o.natureza_valor) for o in pontos] == [
+        (2012, None, "ausente"),
+        (2021, Decimal("42247.52"), "informado"),
+        (2023, Decimal("53886.67"), "informado"),
+    ]
+    assert {(o.nivel_territorial, o.territorio_id, o.municipio_id, o.unidade) for o in pontos} == {
+        ("pais", "1", None, "BRL nominal por habitante")
+    }
+    avisos = [o.aviso or "" for o in pontos]
+    assert "não confere com a tabela oficial" in avisos[0]
+    assert "213317639 pessoas, total do Brasil" in avisos[1] and "Contas Nacionais" in avisos[1]
+    assert "Quebra: relação" in avisos[2]
+    # A linha do país não entra na conta da RI nem na média da população.
+    ri = [o for o in saida["pib_per_capita_ri"] if o.ano == 2021]
+    assert [o.valor for o in ri] == [Decimal("50.00")]
+    assert {o.valor for o in saida["populacao_estimada_media_ri"]} == {Decimal("166.67")}
+
+
+def test_pib_per_capita_do_brasil_sem_a_populacao_do_pais() -> None:
+    """RN-VPU-03: com o parcial antigo da população, o indicador não sai; população repetida reprova."""
+    pib = _do_brasil("pib", 2021, "10", **PIB)
+    municipais = [
+        *dos_doze("populacao_estimada", 2021, "900", "100", unidade="pessoas"),
+        *dos_doze("populacao_censitaria", 2022, "900", "100", unidade="pessoas"),
+    ]
+    assert "pib_per_capita_brasil" not in rodar(pib, *municipais)
+    duas = [
+        _do_brasil(i, 2021, "5", unidade="pessoas") for i in ("populacao_estimada", "populacao_censitaria")
+    ]
+    with pytest.raises(ValueError, match="Duas populações do Brasil"):
+        rodar(pib, *municipais, *duas)
+
+
 def test_setores_do_vab() -> None:
     """RN-MOD-18: a RI é soma sobre soma, e não a média dos percentuais."""
     setores = [

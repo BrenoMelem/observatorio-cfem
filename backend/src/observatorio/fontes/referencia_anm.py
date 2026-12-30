@@ -23,7 +23,7 @@ from typing import TypedDict
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.modelo.territorios import MINERADORES_DO_PARA_SEM_FOCO, MUNICIPIOS
 
 BASE = "https://sistemas.anm.gov.br/arrecadacao/extra/relatorios"
 AGENTE = "Mozilla/5.0 ObservatorioCFEM/1.0"
@@ -217,11 +217,8 @@ def extrair_municipal(html: str, ano: int, arredondada: bool = False) -> dict[st
     return saida
 
 
-def ranking_municipal(html: str, ano: int) -> tuple[dict[str, int], int]:
-    """RN-VPU-07: a posição dos 12 na tabela do Pará, pelo total do ano, e quantos municípios têm valor nela.
-
-    A tabela traz todos os municípios do estado com arrecadação. Empate tem a mesma posição (1, 1, 3).
-    """
+def _totais_do_para(html: str, ano: int) -> dict[str, Decimal]:
+    """RN-VPU-07: o total do ano de cada município com valor na tabela do Pará, pelo nome normalizado."""
     totais: dict[str, Decimal] = {}
     for linha in _ler(html).linhas:
         if len(linha) != 2 + MESES or _chave_nome(linha[-1]) == "TOTAL":  # a última é o cabeçalho
@@ -234,6 +231,25 @@ def ranking_municipal(html: str, ano: int) -> tuple[dict[str, int], int]:
             totais[nome] = total
     if not totais:
         raise ValueError(f"ANM Extra, {ano}: nenhum município na tabela (layout alterado?)")
+    return totais
+
+
+def total_dos_mineradores(html: str, ano: int) -> Decimal:
+    """RN-TER-09, RN-VPU-07: a soma do ano dos 8 mineradores do Pará na tabela da ANM.
+
+    A tabela não lista município sem arrecadação no ano: o que falta nela não soma.
+    """
+    totais = _totais_do_para(html, ano)
+    nomes = (_chave_nome(nome) for nome in MINERADORES_DO_PARA_SEM_FOCO.values())
+    return sum((totais.get(nome, Decimal(0)) for nome in nomes), Decimal(0))
+
+
+def ranking_municipal(html: str, ano: int) -> tuple[dict[str, int], int]:
+    """RN-VPU-07: a posição dos 12 na tabela do Pará, pelo total do ano, e quantos municípios têm valor nela.
+
+    A tabela traz todos os municípios do estado com arrecadação. Empate tem a mesma posição (1, 1, 3).
+    """
+    totais = _totais_do_para(html, ano)
     posicoes = {
         codigo: 1 + sum(outro > totais[nome] for outro in totais.values())
         for nome, codigo in _CODIGO_POR_NOME.items()

@@ -19,6 +19,18 @@
   "linhas": 3240,
   "mensal": true
  },
+ "cfem_arrecadada_media_maiores_mineradores_para": {
+  "linhas": 28,
+  "mensal": false
+ },
+ "cfem_arrecadada_media_maiores_mineradores_para_acumulada": {
+  "linhas": 324,
+  "mensal": true
+ },
+ "cfem_arrecadada_media_maiores_mineradores_para_periodo": {
+  "linhas": 210,
+  "mensal": false
+ },
  "cfem_arrecadada_media_periodo": {
   "linhas": 3312,
   "mensal": false
@@ -59,6 +71,18 @@
   "linhas": 3240,
   "mensal": true
  },
+ "cfem_cota_municipal_media_maiores_mineradores_para": {
+  "linhas": 28,
+  "mensal": false
+ },
+ "cfem_cota_municipal_media_maiores_mineradores_para_acumulada": {
+  "linhas": 324,
+  "mensal": true
+ },
+ "cfem_cota_municipal_media_maiores_mineradores_para_periodo": {
+  "linhas": 210,
+  "mensal": false
+ },
  "cfem_cota_municipal_media_periodo": {
   "linhas": 3312,
   "mensal": false
@@ -70,6 +94,18 @@
  "cfem_cota_municipal_regra_atual_media_acumulada": {
   "linhas": 3240,
   "mensal": true
+ },
+ "cfem_cota_municipal_regra_atual_media_maiores_mineradores_para": {
+  "linhas": 28,
+  "mensal": false
+ },
+ "cfem_cota_municipal_regra_atual_media_maiores_mineradores_para_acumulada": {
+  "linhas": 324,
+  "mensal": true
+ },
+ "cfem_cota_municipal_regra_atual_media_maiores_mineradores_para_periodo": {
+  "linhas": 210,
+  "mensal": false
  },
  "cfem_cota_municipal_regra_atual_media_periodo": {
   "linhas": 3312,
@@ -367,6 +403,10 @@
   "linhas": 210,
   "mensal": false
  },
+ "pib_per_capita_brasil": {
+  "linhas": 14,
+  "mensal": false
+ },
  "pib_per_capita_maiores_mineradores": {
   "linhas": 14,
   "mensal": false
@@ -376,7 +416,7 @@
   "mensal": false
  },
  "populacao_censitaria": {
-  "linhas": 24,
+  "linhas": 26,
   "mensal": false
  },
  "populacao_estimada_media_ri": {

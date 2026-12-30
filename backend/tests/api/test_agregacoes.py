@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from observatorio.api.dtos.agregacao import RespostaAgregacao
 from observatorio.api.dtos.publicacao import Observacao
 from observatorio.api.main import app
-from observatorio.api.services.agregacao import Grupo, Recorte, agregar
+from observatorio.api.services.agregacao import Grupo, Media, Recorte, TipoTitular, agregar
 from observatorio.api.services.dimensoes import Pacote
 from observatorio.modelo.lote import Resultado
 from observatorio.modelo.territorios import MUNICIPIOS
@@ -175,6 +176,72 @@ def test_aviso_distingue_o_detalhe_sem_linha_da_cobertura_da_arrecadacao(manifes
     assert any("2024, meses 1 a 2" in nota for nota in vazia.notas)
 
 
+PESSOA = "***123456**"
+
+
+def _com_tipos() -> list[Observacao]:
+    """Em 2024, Parauapebas tem 114 de CNPJ e 6 sem CPF/CNPJ, em março; Piçarra, 0,30 de CPF. Em 2026, só CNPJ."""
+    itens = []
+    for o in _detalhe():
+        titular = "não informado" if o.titular_id == OUTRO else PESSOA if o.municipio_id == PICARRA else VALE
+        itens.append(o.model_copy(update={"titular_id": titular}))
+    return _arrecadada() + itens
+
+
+def test_filtro_por_tipo_de_titular(manifesto: Path) -> None:
+    """RN-CFE-18, RN-MOD-10: CPF, CNPJ e o que não tem documento, que fica fora dos dois, com o valor na resposta."""
+    pacote = _pacote(manifesto, _com_tipos())
+
+    def pedir(tipo: TipoTitular | None, **filtros: object) -> RespostaAgregacao:
+        return agregar(Recorte("cfem_arrecadada", ano_fim=2024, tipo_titular=tipo, **filtros), pacote)  # type: ignore[arg-type]
+
+    fisica, juridica = pedir("fisica"), pedir("juridica")
+    assert [a.valor for a in fisica.dados] == [Decimal("0.30")]
+    assert [a.valor for a in juridica.dados] == [Decimal("114.00")]
+    assert pedir(None).dados[0].valor == Decimal("120.30")
+    for resposta in (fisica, juridica):
+        assert resposta.filtros["tipo_titular"] in ("fisica", "juridica")
+        assert any("não informa o CPF/CNPJ" in n and "R$ 6,00 em 2024" in n for n in resposta.notas)
+        aviso = resposta.dados[0].aviso
+        assert aviso is not None and "Fora da soma, sem CPF/CNPJ do titular: R$ 6,00." in aviso
+        # RN-CFE-07: a cobertura é a do município, e não a do tipo.
+        assert resposta.meses_ausentes == pedir(None).meses_ausentes
+    assert not any("CPF" in n for n in pedir(None).notas)
+
+
+def test_tipo_de_titular_com_os_outros_filtros(manifesto: Path) -> None:
+    """RN-ENT-01, RN-MOD-17: junta-se a município, substância, titular e meses; a base da RI tem o mesmo filtro."""
+    pacote = _pacote(manifesto, _com_tipos())
+    comum = Recorte("cfem_arrecadada", ano_fim=2024, tipo_titular="juridica")
+    peso = agregar(replace(comum, municipios=(PARAUAPEBAS,), base="ri"), pacote).dados[0]
+    assert (peso.valor, peso.valor_base, peso.participacao) == (Decimal(114), Decimal(114), Decimal(100))
+    assert agregar(replace(comum, mes_inicio=3, mes_fim=3), pacote).dados[0].valor == Decimal(4)
+    ferro = agregar(replace(comum, substancias=("FERRO",)), pacote)
+    assert ferro.dados[0].valor == Decimal(114) and not any("Fora da soma" in n for n in ferro.notas)
+    maiores = agregar(replace(comum, agrupar=("titular",), tipo_titular="fisica"), pacote).dados
+    assert [(a.titular_id, a.posicao) for a in maiores] == [(PESSOA, 1)]
+    vazia = agregar(replace(comum, titulares=(PESSOA,)), pacote)
+    assert vazia.dados == [] and any("ausente, não zero" in n for n in vazia.notas)
+    picarra = agregar(replace(comum, municipios=(PICARRA,), base="ri", tipo_titular="fisica"), pacote)
+    assert not any("Fora da soma" in n for n in picarra.notas)
+    assert any("Fora também de `valor_base`" in n and "R$ 6,00" in n for n in picarra.notas)
+    # O CSV não traz as notas: a linha diz que a participação saiu sobre uma base menor.
+    aviso = picarra.dados[0].aviso
+    assert aviso is not None and aviso.endswith("Fora de `valor_base`, sem CPF/CNPJ do titular: R$ 6,00.")
+    assert "Fora da soma" not in aviso
+
+
+@pytest.mark.parametrize("documento", ["não informado", "-", "", "1", "1234567890123", "***.123.456-**"])
+def test_documento_fora_do_formato_nao_tem_tipo(manifesto: Path, documento: str) -> None:
+    """RN-MOD-10: nada que não seja CPF ou CNPJ vira pessoa física ou jurídica, nem com 14 caracteres."""
+    itens = [o.model_copy(update={"titular_id": documento}) for o in _detalhe()]
+    pacote = _pacote(manifesto, _arrecadada() + itens)
+    tipos: tuple[TipoTitular, ...] = ("fisica", "juridica")
+    for tipo in tipos:
+        resposta = agregar(Recorte("cfem_arrecadada", ano_fim=2024, tipo_titular=tipo), pacote)
+        assert resposta.dados == [] and any("R$ 120,30 em 2024" in n for n in resposta.notas)
+
+
 def test_municipio_sem_nenhuma_linha(manifesto: Path) -> None:
     """RN-CFE-07: sem soma e sem zero; os meses ausentes aparecem."""
     resposta = agregar(
@@ -281,6 +348,28 @@ def test_vezes_a_media_de_varios_anos(manifesto: Path) -> None:
     assert pedir(("municipio",)) == pedir(("periodo", "municipio"), ano_inicio=2000) == todos_os_anos
     fechado = pedir(("municipio",), ano_inicio=2024, ano_fim=2024)
     assert fechado[0] == (PARAUAPEBAS, Decimal(120), Decimal(60), Decimal("2.00"), "validado")
+
+
+@pytest.mark.parametrize("denominador", ["com_registro", "com_registro_sem_foco"])
+def test_vezes_a_media_dos_mineradores_do_para(manifesto: Path, denominador: Media) -> None:
+    """RN-TER-09, RN-CFE-27: a média dos 8 entra nas duas opções de foco, porque nunca tem Parauapebas e Canaã."""
+    grupo: dict[str, object] = {"nivel_territorial": "grupo", "grupo": "maiores_mineradores_para"}
+    base = "cfem_arrecadada_media_maiores_mineradores_para"
+    itens = _arrecadada()
+    itens += [
+        _media(base, 2024, "30.00", "com_registro", **grupo),
+        _media(base, 2024, "7.00", "todos", **grupo),
+        _media(f"{base}_periodo", 2024, "60.00", "com_registro.2024", **grupo),
+    ]
+    pacote = _pacote(manifesto, itens)
+    pedido = Recorte(
+        "cfem_arrecadada", ("ano",), municipios=(PARAUAPEBAS,), ano_fim=2024, comparar_media=denominador
+    )
+    (ano,) = agregar(pedido, pacote).dados
+    assert ano.media_maiores_mineradores_para == Decimal(30)
+    assert ano.vezes_media_maiores_mineradores_para == Decimal("4.00")
+    (periodo,) = agregar(replace(pedido, agrupar=("periodo",)), pacote).dados
+    assert periodo.vezes_media_maiores_mineradores_para == Decimal("2.00")
 
 
 def test_media_do_periodo_ate_outro_mes_nao_serve(manifesto: Path) -> None:
@@ -547,6 +636,20 @@ def test_titulares_autuados(manifesto: Path) -> None:
     assert resposta.dados[0].indicador == resposta.status.indicador == "cfem_autuacao"
 
 
+def test_autuacoes_por_tipo_de_titular(manifesto: Path) -> None:
+    """RN-CFE-13, RN-CFE-18: o mesmo filtro nas autuações, sem mudar o que o aviso diz dos anos sem autuação."""
+    itens = [
+        o.model_copy(update={"titular_id": PESSOA}) if o.titular_id == OUTRO else o
+        for o in _autuacoes(AUTUADAS)
+    ]
+    pacote = _pacote(manifesto, itens)
+    casos: tuple[tuple[TipoTitular, int], ...] = (("fisica", 110), ("juridica", 90))
+    for tipo, valor in casos:
+        resposta = agregar(Recorte("cfem_autuada", ("periodo",), ano_fim=2019, tipo_titular=tipo), pacote)
+        assert [a.valor for a in resposta.dados] == [Decimal(valor)]
+        assert resposta.dados[0].aviso is not None and COBRANCA in resposta.dados[0].aviso
+
+
 def test_autuacoes_json_e_csv_iguais(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, manifesto: Path
 ) -> None:
@@ -602,6 +705,12 @@ def test_autuacoes_json_e_csv_iguais(
             "uma substância de cada vez",
         ),
         ("cfem_arrecadada?comparar_media=todos&municipio_id=1505536&titular_id=1", "não separa titular"),
+        (
+            "cfem_arrecadada?comparar_media=todos&municipio_id=1505536&tipo_titular=juridica",
+            "não separa titular",
+        ),
+        ("cfem_estimada?categoria=municipio&tipo_titular=fisica", "só existem na cfem_arrecadada"),
+        ("cfem_recebida?categoria=produtor&tipo_titular=fisica", "só existem na cfem_arrecadada"),
         ("cfem_arrecadada?comparar_media=todos&agrupar=municipio&mes_fim=6", "anos inteiros"),
         ("cfem_estimada?comparar_media=todos&categoria=estado", "`categoria=municipio`"),
         ("cfem_recebida?comparar_media=todos&categoria=produtor", "só existe na arrecadação"),
@@ -638,6 +747,10 @@ def test_rotas_json_csv_e_etag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     assert linha["municipios_com_valor"] == "3"
     assert linha["fonte"] and linha["edicao_fonte"] and linha["metodo"] and linha["limitacoes"]
     assert cliente.get("/api/v1/agregacoes/pib").status_code == 404
+    juridica = {"tipo_titular": "juridica", "ano_fim": 2024}
+    assert cliente.get(rota, params=juridica).json()["dados"][0]["valor"] == "120.30"
+    assert "120.30" in cliente.get(f"{rota}.csv", params=juridica).text
+    assert cliente.get(rota, params={"tipo_titular": "PJ"}).status_code == 422
 
 
 def test_csv_vazio_aponta_para_cobertura_do_mesmo_recorte(

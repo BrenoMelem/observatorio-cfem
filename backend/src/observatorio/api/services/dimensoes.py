@@ -27,6 +27,7 @@ from observatorio.api.repositories.publicacao import (
     resolver_pacote,
 )
 from observatorio.modelo.pacote import DescricaoPacote
+from observatorio.modelo.territorios import MINERADORES_DO_PARA_SEM_FOCO
 from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO, meses_tolerados
 
 MEDIAS_CFEM = (
@@ -44,7 +45,27 @@ MEDIAS_DO_PERIODO = (
 )
 MEDIA_POR_SUBSTANCIA = "cfem_arrecadada_media_substancia"
 POSICOES = ("cfem_arrecadada_posicao", "cfem_arrecadada_municipios_no_ranking")
-COMPLEMENTOS_CFEM = (*MEDIAS_DO_PERIODO, MEDIA_POR_SUBSTANCIA, *POSICOES)
+MEDIAS_MINERADORES_PARA = (
+    "cfem_arrecadada_media_maiores_mineradores_para",
+    "cfem_arrecadada_media_maiores_mineradores_para_acumulada",
+    "cfem_cota_municipal_media_maiores_mineradores_para",
+    "cfem_cota_municipal_media_maiores_mineradores_para_acumulada",
+    "cfem_cota_municipal_regra_atual_media_maiores_mineradores_para",
+    "cfem_cota_municipal_regra_atual_media_maiores_mineradores_para_acumulada",
+)
+PERIODO_MINERADORES_PARA = (
+    "cfem_arrecadada_media_maiores_mineradores_para_periodo",
+    "cfem_cota_municipal_media_maiores_mineradores_para_periodo",
+    "cfem_cota_municipal_regra_atual_media_maiores_mineradores_para_periodo",
+)
+"""RN-TER-09, RN-CFE-27: as médias dos 8 mineradores do Pará (nível `grupo`), separadas das da RI, do Pará e do Brasil."""
+COMPLEMENTOS_CFEM = (
+    *MEDIAS_DO_PERIODO,
+    MEDIA_POR_SUBSTANCIA,
+    *POSICOES,
+    *MEDIAS_MINERADORES_PARA,
+    *PERIODO_MINERADORES_PARA,
+)
 """Saem da coleta da CFEM arrecadada desde 28/12/2026; um parcial anterior não os tem."""
 AUTUACOES = ("cfem_autuada", "cfem_autuacao", "cfem_autuada_media")
 POR_HABITANTE_IBGE = (
@@ -69,8 +90,10 @@ REPASSES = ("transferencias_sus", "transferencias_fundeb")
 CFEM_DCA = "receita_cfem_declarada_dca"
 PERCENTUAL_CFEM_DCA = "percentual_cfem_declarada_dca_na_receita_corrente"
 """CFEM declarada na DCA de 2013 a 2018, separada da série da MSC (RN-CFE-24, 28/12/2026)."""
+PIB_PER_CAPITA_BRASIL = "pib_per_capita_brasil"
 CONTAS_DO_PIB = (
     "pib_per_capita_ri",
+    PIB_PER_CAPITA_BRASIL,
     "pib_indice",
     "participacao_municipio_no_pib_ri",
     "percentual_setor_no_vab",
@@ -363,6 +386,10 @@ LACUNAS = {
         (
             "Valores por habitante com a população do IBGE: 2007 e 2010 ficam ausentes, porque o IBGE não publicou "
             "estimativa municipal nesses anos (RN-IND-12)."
+        ),
+        (
+            "PIB per capita do Brasil: ausente em 2010, sem estimativa da população, e em 2012, porque o total do Brasil no "
+            "SIDRA não fecha com a tabela oficial dos municípios (RN-IND-12, RN-VPU-07)."
         ),
         (
             "Investimento e despesa por função por habitante da RI: ausentes no ano em que falta algum dos 12 "
@@ -821,9 +848,20 @@ def consultar(
             "ano em aberto entram só os meses fechados, até `mes_referencia`, como provisória. O filtro de município "
             "esconde as médias."
         )
-    if any(o.indicador in MEDIAS_DO_PERIODO for o in todas):
+    if any(o.indicador in (*MEDIAS_MINERADORES_PARA, *PERIODO_MINERADORES_PARA) for o in todas):
         notas.append(
-            "Médias de vários anos somados (`*_media_periodo`, RN-CFE-27): `ano` é o último ano do período, e o primeiro "
+            "Média dos mineradores do Pará (`*_media_maiores_mineradores_para`, nível `grupo`, RN-TER-09, RN-CFE-27): a média "
+            f"por município de {', '.join(MINERADORES_DO_PARA_SEM_FOCO.values())}. São os 10 municípios do Pará que mais "
+            "geraram CFEM de 2015 a 2024, sem Parauapebas e Canaã dos Carajás; a lista é fixa e vale para toda a série, que "
+            "começa em 2013. A `categoria` diz o denominador: `com_registro` (os da lista com CFEM no período) ou `todos` "
+            "(os 8); só diferem quando um deles não tem CFEM, como em 2013 e 2014, e o `aviso` diz. Na cota, é "
+            "estimativa pela lei, não repasse (RN-CFE-26). Não é a média do Pará `com_registro_sem_foco`, que conta todo município com "
+            "CFEM, nem `mineradores_pa`, da CFEM declarada (RN-CFE-24), nem `maiores_mineradores`, os do Brasil. O filtro "
+            "de município não esconde estas linhas."
+        )
+    if any(o.indicador in (*MEDIAS_DO_PERIODO, *PERIODO_MINERADORES_PARA) for o in todas):
+        notas.append(
+            "Médias de vários anos somados (`*_periodo`, RN-CFE-27): `ano` é o último ano do período, e o primeiro "
             "vem na `categoria`, depois do denominador, por exemplo `com_registro.2015`. O denominador conta uma vez só o "
             "município com registro em vários anos: não some nem tire a média das anuais para chegar a ela. O filtro "
             "de anos vale para o último ano do período."
@@ -949,6 +987,18 @@ def consultar(
             "FUNDEB estão nele (pacote com a coleta do SICONFI anterior a 28/12/2026). A média anual dos preços só sai "
             "com os 12 meses (RN-TMP-12). O filtro de município esconde as linhas da RI."
         )
+    if any(o.indicador == PIB_PER_CAPITA_BRASIL for o in todas):
+        notas.append(
+            "PIB per capita do Brasil (`pib_per_capita_brasil`, nível `pais`): PIB do Brasil ÷ população do Brasil, com a "
+            "mesma população dos municípios, da RI e dos maiores mineradores (RN-IND-12, RN-MOD-18). Não é o PIB per "
+            "capita das Contas Nacionais, que usa a projeção revista da população. O filtro de município esconde esta "
+            "linha."
+        )
+    if any(o.nivel_territorial == "pais" and o.indicador.startswith("populacao_") for o in todas):
+        notas.append(
+            "A população traz também o total do Brasil (`nivel_territorial` = `pais`, `territorio_id` 1): filtre pelo "
+            "nível antes de somar (RN-MOD-03)."
+        )
     if any(o.indicador in POR_HABITANTE_RI for o in todas):
         notas.append(
             "Valores por habitante da RI (`*_por_habitante_ri`): razão regional, a soma dos 12 municípios dividida "
@@ -973,7 +1023,7 @@ def consultar(
             "CFEM como produtores no último ano completo da distribuição da ANM, sem Parauapebas e Canaã dos Carajás; a "
             "lista está no `metodo` dos metadados (RN-TER-09). A conta é a da RI, soma dos dez ÷ população "
             "dos dez (RN-MOD-18), e o ano sem algum deles sai ausente, com o nome no `aviso`. Marabá está na RI e no "
-            "grupo. Não são `mineradores_pa` nem `mineradores_br`. O filtro de município esconde estas linhas."
+            "grupo. Não são `mineradores_pa` nem `mineradores_br`. O filtro de município não esconde estas linhas."
         )
     if periodicidade == "anual":
         linhas, avisos = agregar_anos(linhas)

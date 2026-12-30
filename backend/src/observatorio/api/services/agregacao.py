@@ -8,6 +8,7 @@ As autuações (`cfem_autuada`) entram pela mesma rota, mas são eventos, sem m�
 processo de cobrança, e o que falta são anos e municípios sem autuação, nunca zero (RN-MOD-10).
 """
 
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -26,16 +27,22 @@ from observatorio.api.services.dimensoes import (
     status_indicador,
     validar_manifesto_indicadores,
 )
-from observatorio.modelo.territorios import MUNICIPIOS
+from observatorio.modelo.territorios import MAIORES_MINERADORES_PARA, MUNICIPIOS
 from observatorio.modelo.totais_anuais import meses_tolerados
 
 Grupo = Literal["periodo", "ano", "mes", "municipio", "categoria", "substancia", "titular"]
 Base = Literal["recorte", "ri", "para", "brasil"]
 Media = Literal["com_registro", "todos", "com_registro_sem_foco", "todos_sem_foco"]
+TipoTitular = Literal["fisica", "juridica"]
 
 AUTUADA = "cfem_autuada"
 DETALHES = {"cfem_arrecadada": CFEM_DETALHADA, AUTUADA: "cfem_autuacao"}
 """Onde estão a substância e o titular de cada indicador; nos demais, eles não existem."""
+DOCUMENTO_DO_TIPO: dict[TipoTitular, re.Pattern[str]] = {
+    "fisica": re.compile(r"[0-9*]{11}"),
+    "juridica": re.compile(r"[0-9]{14}"),
+}
+"""RN-CFE-18: o tipo do titular pelo `titular_id`, CPF (a ANM o mascara) ou CNPJ. O que não é um nem outro fica sem tipo."""
 AGREGAVEIS = ("cfem_arrecadada", CFEM_RECEBIDA, *sorted(ESTIMADAS), AUTUADA)
 COM_CATEGORIA = ESTIMADAS | {CFEM_RECEBIDA}
 TERRITORIO_DA_BASE = {"para": "15", "brasil": "1"}
@@ -62,6 +69,7 @@ class Recorte:
     categoria: str | None = None
     substancias: tuple[str, ...] = ()
     titulares: tuple[str, ...] = ()
+    tipo_titular: TipoTitular | None = None
     ano_inicio: int | None = None
     ano_fim: int | None = None
     mes_inicio: int = 1
@@ -71,7 +79,12 @@ class Recorte:
 
     @property
     def detalhado(self) -> bool:
-        return bool(self.substancias or self.titulares or {"substancia", "titular"} & set(self.agrupar))
+        return bool(
+            self.substancias
+            or self.titulares
+            or self.tipo_titular
+            or {"substancia", "titular"} & set(self.agrupar)
+        )
 
     @property
     def meses(self) -> range:
@@ -105,17 +118,28 @@ class Recorte:
     @property
     def media_usada(self) -> tuple[str, ...]:
         """RN-CFE-27: os indicadores com a média do mesmo período e substância de cada soma."""
-        nome = MEDIA_DE[self.indicador]
         if self.detalhado:
             return (MEDIA_POR_SUBSTANCIA,)
+        return self._do_periodo(MEDIA_DE[self.indicador])
+
+    @property
+    def media_dos_mineradores(self) -> tuple[str, ...]:
+        """RN-TER-09: o mesmo para os mineradores do Pará, que não têm média por substância."""
+        return (
+            ()
+            if self.detalhado
+            else self._do_periodo(f"{MEDIA_DE[self.indicador]}_{MAIORES_MINERADORES_PARA}")
+        )
+
+    def _do_periodo(self, nome: str) -> tuple[str, ...]:
         return (nome, f"{nome}_acumulada") if "ano" in self.agrupar else (f"{nome}_periodo",)
 
     def _conferir_media(self) -> str | None:
         """RN-CFE-27: a média é por município, do ano, de janeiro até um mês, de vários anos inteiros ou da substância."""
         if self.indicador not in MEDIA_DE:
             return "`comparar_media` só existe na arrecadação e na estimativa"
-        if self.titulares or "titular" in self.agrupar:
-            return "`comparar_media` não separa titular: não filtre nem agrupe por ele"
+        if self.titulares or self.tipo_titular or "titular" in self.agrupar:
+            return "`comparar_media` não separa titular: não filtre por ele nem pelo tipo, nem agrupe por ele"
         if self.indicador in ESTIMADAS and self.categoria != "municipio":
             return "Na estimativa, `comparar_media` é da cota municipal: use `categoria=municipio`"
         if "mes" in self.agrupar or self.mes_inicio != 1:
@@ -350,6 +374,46 @@ def _aviso(ausentes: list[MesesAusentes], sem_publicacao: dict[int, set[int]]) -
     return " ".join(partes) or None
 
 
+def _tipo(o: Observacao) -> TipoTitular | None:
+    """Pessoa física ou jurídica; nulo se a ANM não informa o CPF/CNPJ (RN-MOD-10: não se supõe um tipo)."""
+    return next(
+        (t for t, documento in DOCUMENTO_DO_TIPO.items() if documento.fullmatch(o.titular_id or "")), None
+    )
+
+
+def _reais(valor: Decimal) -> str:
+    return "R$ " + f"{valor:,.2f}".translate(str.maketrans(",.", ".,"))
+
+
+def _notas_do_tipo(
+    recorte: Recorte, sem_tipo: list[Observacao], sem_tipo_na_ri: list[Observacao]
+) -> list[str]:
+    """RN-MOD-10, RN-ENT-04: como o tipo foi achado e quanto ficou fora por não ter tipo."""
+    if recorte.tipo_titular is None:
+        return []
+    nome = {"fisica": "pessoas físicas", "juridica": "pessoas jurídicas"}[recorte.tipo_titular]
+    notas = [
+        (
+            f"Só titulares {nome}, pelo documento em `titular_id`: 11 caracteres é CPF, 14 dígitos é CNPJ. Sem linha, "
+            "não há registro publicado desse tipo: é ausente, não zero (RN-MOD-10)."
+        )
+    ]
+
+    def fora(partes: list[Observacao]) -> str:
+        return f"{_reais(sum((Decimal(str(o.valor)) for o in partes), Decimal(0)))} em {_faixas({o.ano for o in partes})}"
+
+    if sem_tipo:
+        notas.append(
+            f"Fora da soma, porque a ANM não informa o CPF/CNPJ do titular: {fora(sem_tipo)}. Não conta como pessoa "
+            "física nem jurídica."
+        )
+    if recorte.base == "ri" and len(sem_tipo_na_ri) > len(sem_tipo):
+        notas.append(
+            f"Fora também de `valor_base`, o total da RI, pelo mesmo motivo: {fora(sem_tipo_na_ri)}."
+        )
+    return notas
+
+
 def _bases(
     recorte: Recorte, todas: list[Observacao], do_recorte: list[Observacao], sem_municipio: list[Observacao]
 ) -> dict[Periodo, _Soma]:
@@ -388,7 +452,7 @@ def _sem_anos_diferentes(
 
 @dataclass(frozen=True)
 class _Medias:
-    """RN-CFE-27: as médias publicadas da RI, do Pará e do Brasil no mesmo período de cada soma.
+    """RN-CFE-27: as médias publicadas da RI, do Pará, do Brasil e dos mineradores do Pará no período de cada soma.
 
     A chave é o território, o ano, o último mês da média e o detalhe: o ano inicial, na de vários anos; a substância, na
     dela; nulo, nas demais.
@@ -403,14 +467,17 @@ class _Medias:
             return cls({})
         rotulos = {"RI": "ri", **{codigo: base for base, codigo in TERRITORIO_DA_BASE.items()}}
         por_chave: dict[tuple[str, int, int, str | None], Observacao] = {}
-        for indicador in recorte.media_usada:
+        for indicador in (*recorte.media_usada, *recorte.media_dos_mineradores):
             for o in pacote.por_indicador.get(indicador, []):
                 denominador, _, detalhe = (o.categoria or "").partition(".")
-                if denominador != recorte.comparar_media or o.valor is None:
+                pedido: str = recorte.comparar_media
+                if o.grupo:  # os mineradores do Pará nunca têm Parauapebas e Canaã (RN-TER-09)
+                    pedido = pedido.removesuffix("_sem_foco")
+                if denominador != pedido or o.valor is None:
                     continue
                 # Com a acumulada no pacote, a do ano em aberto é a mesma do último mês.
                 mes = o.mes or o.mes_referencia or 12
-                territorio = rotulos[o.territorio_id or o.nivel_territorial]
+                territorio = o.grupo or rotulos[o.territorio_id or o.nivel_territorial]
                 por_chave[(territorio, o.ano, mes, detalhe or None)] = o
         if recorte.detalhado:
             return cls(por_chave, "substancia")
@@ -425,7 +492,7 @@ class _Medias:
         if not self.por_chave or anos is None or ultimo_mes is None:
             return campos, provisoria
         detalhe = {None: None, "inicio": str(anos[0]), "substancia": substancia}[self.detalhe]
-        for territorio in ("ri", *TERRITORIO_DA_BASE):
+        for territorio in ("ri", *TERRITORIO_DA_BASE, MAIORES_MINERADORES_PARA):
             media = self.por_chave.get((territorio, anos[1], ultimo_mes, detalhe))
             if media is None or not media.valor:
                 continue
@@ -549,6 +616,10 @@ def _notas(
             f"`{recorte.media_usada[0]}`, com o denominador `{recorte.comparar_media}`. No ano em aberto, a "
             "média vai até o mesmo mês da soma; sem ela, os campos ficam nulos."
         )
+        notas.append(
+            "`media_maiores_mineradores_para` é a dos 8 mineradores do Pará, sem Parauapebas e Canaã dos Carajás em qualquer "
+            "opção (RN-TER-09): vem nula antes de 2013, por substância e em pacote anterior a ela."
+        )
         if not tem_medias:
             notas.append(
                 f"O pacote publicado não tem `{recorte.media_usada[0]}`: `media_*` e `vezes_media_*` vêm nulos."
@@ -605,7 +676,15 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         if (not recorte.substancias or o.substancia in recorte.substancias)
         and (not recorte.titulares or o.titular_id in recorte.titulares)
     ]
-    do_recorte = [o for o in sem_municipio if not recorte.municipios or o.municipio_id in recorte.municipios]
+    sem_tipo_na_ri: list[Observacao] = []
+    if recorte.tipo_titular:
+        sem_tipo_na_ri = [o for o in sem_municipio if _tipo(o) is None]
+        sem_municipio = [o for o in sem_municipio if _tipo(o) == recorte.tipo_titular]
+
+    def nos_municipios(observacoes: list[Observacao]) -> list[Observacao]:
+        return [o for o in observacoes if not recorte.municipios or o.municipio_id in recorte.municipios]
+
+    do_recorte, sem_tipo = nos_municipios(sem_municipio), nos_municipios(sem_tipo_na_ri)
 
     somas = _somar(do_recorte, agrupar)
     quantidade = Counter(chave[0] for chave in somas)
@@ -613,6 +692,8 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         sum(min(n, recorte.limite) if recorte.limite is not None else n for n in quantidade.values()),
         "use `limite`, um período menor ou menos campos em `agrupar`",
     )
+    somas_sem_tipo = _somar(sem_tipo, agrupar)
+    base_sem_tipo = _bases(recorte, [], sem_tipo, sem_tipo_na_ri)
     posicoes = _posicoes(recorte, somas, sem_municipio)
     bases = _bases(recorte, todas, do_recorte, sem_municipio)
     sem_base = _sem_anos_diferentes(recorte, bases, sem_municipio)
@@ -673,6 +754,12 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
             )
             if a
         )
+        for onde, sem_documento in (
+            ("da soma", somas_sem_tipo.get(chave)),
+            ("de `valor_base`", base_sem_tipo.get(periodo)),
+        ):
+            if sem_documento:
+                avisos[f"Fora {onde}, sem CPF/CNPJ do titular: {_reais(sem_documento.valor)}."] = None
         por_periodo[periodo].append(
             Agregado(
                 indicador=usado,
@@ -728,6 +815,7 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         dados.extend(itens[: recorte.limite])
     conferir_tamanho(len(dados), "use `limite`, um período menor ou menos campos em `agrupar`")
     notas = _notas(recorte, bases, anos_fora, sem_base, bool(medias.por_chave))
+    notas += _notas_do_tipo(recorte, sem_tipo, sem_tipo_na_ri)
     if autuacoes:
         sem_valor = sum(
             o.valor is None and o.municipio_id in (recorte.municipios or MUNICIPIOS) for o in todas
@@ -745,6 +833,7 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
             "categoria": recorte.categoria,
             "substancia": list(recorte.substancias),
             "titular_id": list(recorte.titulares),
+            "tipo_titular": recorte.tipo_titular,
             "ano_inicio": recorte.ano_inicio,
             "ano_fim": recorte.ano_fim,
             "mes_inicio": recorte.mes_inicio,

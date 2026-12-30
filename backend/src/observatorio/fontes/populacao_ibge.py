@@ -8,6 +8,10 @@ Dois indicadores, que nunca se misturam (RN-MOD-13):
   apuração do Censo 2022; em 2023, a relação da população dos municípios enviada ao TCU. A natureza de cada ponto
   vai no `aviso`.
 
+Na coleta da RI, os dois trazem também o total do Brasil, no nível `pais` (RN-MOD-03, exceção de 15/12/2026), que é o
+denominador do PIB per capita do Brasil: a mesma variável no nível N1, pedida à parte para não mudar o arquivo dos
+municípios; o total do Censo 2022, do mesmo arquivo; e o da relação de 2023, da planilha do Brasil e das UFs.
+
 Guarda os brutos com URL e SHA-256 (RN-FON-13, RN-FON-14), confere nome, unidade e municípios (RN-VPU-04,
 RN-FNT-19, RN-TER-07) e não confere, não aprova nem publica: isso é da validação.
 """
@@ -23,7 +27,14 @@ from urllib.parse import quote
 
 from observatorio.fontes.pib_ibge import SINAIS, Buscar, Natureza
 from observatorio.fontes.pib_ibge import buscar_http as buscar_ibge
-from observatorio.fontes.tabela_populacao import LIMITE_DOWNLOAD, ler_censo, ler_municipios, sem_acento
+from observatorio.fontes.tabela_populacao import (
+    LIMITE_DOWNLOAD,
+    ler_censo,
+    ler_censo_brasil,
+    ler_municipios,
+    ler_relacao_brasil,
+    sem_acento,
+)
 from observatorio.modelo.lote import LotePopulacao
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.territorios import MUNICIPIOS
@@ -35,13 +46,18 @@ UNIDADE_SIDRA = "Pessoas"
 URL_PERIODOS = f"{SIDRA}/periodos"
 
 
-def url_dados(municipios: Mapping[str, str]) -> str:
-    """RN-FNT-19: o pedido da estimativa, em todos os anos, dos municípios dados."""
-    localidades = quote("N6[" + ",".join(municipios) + "]", safe="")
+BRASIL = {"1": "Brasil"}
+"""RN-MOD-03: `territorio_id` e nome do país, o nível N1 do SIDRA."""
+
+
+def url_dados(localidades_pedidas: Mapping[str, str], nivel: str = "N6") -> str:
+    """RN-FNT-19: o pedido da estimativa, em todos os anos, dos municípios dados (ou do Brasil, no nível N1)."""
+    localidades = quote(f"{nivel}[" + ",".join(localidades_pedidas) + "]", safe="")
     return f"{SIDRA}/periodos/all/variaveis/{VARIAVEL}?localidades={localidades}"
 
 
 URL_DADOS = url_dados(MUNICIPIOS)
+URL_BRASIL = url_dados(BRASIL, "N1")
 FTP = "https://ftp.ibge.gov.br"
 URL_CENSO = (
     f"{FTP}/Censos/Censo_Demografico_2022/Populacao_e_domicilios_Primeiros_resultados/"
@@ -52,7 +68,9 @@ URL_RELACAO = (
     f"{FTP}/Informacoes_Gerais_e_Referencia/Relacao_da_Populacao_dos_Municipios_para_publicacao_no_DOU_em_2023/"
     "POP_TCU_2023_Municipios_POP2022_Malha2023.xls"
 )
+URL_RELACAO_BRASIL = URL_RELACAO.replace("_Municipios_POP2022", "_Brasil_e_UFs_POP2022")
 TITULO_RELACAO = "Censo Demográfico 2022 e malha territorial 2023"
+TITULO_RELACAO_BRASIL = "DOU em 2023"
 
 INDICADOR_ESTIMADA = "populacao_estimada"
 INDICADOR_CENSITARIA = "populacao_censitaria"
@@ -121,11 +139,14 @@ def _observacao(
     instante: str,
     aviso: str | None = None,
 ) -> Observacao:
+    pais = municipio[0] in BRASIL
     return Observacao(
         indicador=indicador,
-        municipio_id=municipio[0],
-        municipio_nome=municipio[1],
-        nivel_territorial="município",
+        municipio_id=None if pais else municipio[0],
+        municipio_nome=None if pais else municipio[1],
+        nivel_territorial="pais" if pais else "município",
+        territorio_id=municipio[0] if pais else None,
+        territorio_nome=municipio[1] if pais else None,
         ano=ano,
         mes=None,
         valor=valor[0],
@@ -192,15 +213,46 @@ def converter(
     return tuple(saida)
 
 
+def _do_brasil(
+    corpos: Mapping[str, bytes], hashes: Mapping[str, str], anos: list[int], instante: str
+) -> tuple[Observacao, ...]:
+    """RN-MOD-03, RN-IND-12: o total do país nos dois indicadores, com a mesma fonte e o mesmo aviso dos municípios."""
+    totais = {
+        2022: (ler_censo_brasil(corpos[URL_CENSO], "Censo 2022"), URL_CENSO),
+        2023: (
+            ler_relacao_brasil(corpos[URL_RELACAO_BRASIL], TITULO_RELACAO_BRASIL, "relação de 2023"),
+            URL_RELACAO_BRASIL,
+        ),
+    }
+    return (
+        *converter(corpos[URL_BRASIL], anos, instante, hashes["sidra-6579-brasil.json"], BRASIL),
+        *(
+            _observacao(
+                INDICADOR_CENSITARIA,
+                ("1", BRASIL["1"]),
+                ano,
+                (Decimal(valor), "informado"),
+                FONTES_CENSITARIA[ano],
+                hashes[url.rsplit("/", 1)[1]],
+                instante,
+                AVISOS_CENSITARIA[ano],
+            )
+            for ano, (valor, url) in totais.items()
+        ),
+    )
+
+
 def coletar(
     pasta: Path,
     buscar: Buscar = buscar_http,
     agora: datetime | None = None,
     municipios: Mapping[str, str] = MUNICIPIOS,
+    com_brasil: bool = True,
 ) -> LotePopulacao:
-    """RN-FON-13/14: guarda os quatro brutos com a proveniência e devolve os dois indicadores separados.
+    """RN-FON-13/14: guarda os brutos com a proveniência e devolve os dois indicadores separados.
 
-    `municipios` (código → nome) são os 12 da RI, salvo na coleta do grupo dos maiores mineradores (RN-TER-09).
+    `municipios` (código → nome) são os 12 da RI, salvo na coleta do grupo dos maiores mineradores (RN-TER-09), que
+    também não pede o total do Brasil (`com_brasil`): ele sai uma vez só, da coleta da RI.
     """
     instante = (agora or datetime.now(UTC)).isoformat()
     origem = url_dados(municipios)
@@ -209,6 +261,11 @@ def coletar(
         "sidra-6579.json": origem,
         URL_CENSO.rsplit("/", 1)[1]: URL_CENSO,
         URL_RELACAO.rsplit("/", 1)[1]: URL_RELACAO,
+        **(
+            {"sidra-6579-brasil.json": URL_BRASIL, URL_RELACAO_BRASIL.rsplit("/", 1)[1]: URL_RELACAO_BRASIL}
+            if com_brasil
+            else {}
+        ),
     }
     pasta.mkdir(parents=True, exist_ok=True)
     corpos: dict[str, bytes] = {}
@@ -222,6 +279,7 @@ def coletar(
         "agregado": "6579",
         "variavel": VARIAVEL,
         "municipios": list(municipios),
+        **({"territorios": list(BRASIL)} if com_brasil else {}),
         "anos": anos,
     }
     indice = {
@@ -260,4 +318,5 @@ def coletar(
         coletado_em=instante,
         origem=origem,
         filtros=filtros,
+        brasil=_do_brasil(corpos, hashes, anos, instante) if com_brasil else (),
     )

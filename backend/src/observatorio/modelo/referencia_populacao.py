@@ -18,6 +18,8 @@ class TabelaOficial(BaseModel):
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     capturado_em: str
     valores: dict[str, int]
+    brasil: int | None = None
+    """Soma de todos os municípios da tabela, que confere o total do Brasil no SIDRA (só na referência da RI)."""
 
 
 class RazaoPib(BaseModel):
@@ -32,6 +34,15 @@ class RazaoPib(BaseModel):
         return round(self.pib_mil_reais * 1000 / self.pib_per_capita)
 
 
+class PopulacaoImplicita(BaseModel):
+    """A população do Brasil que a base do PIB dos Municípios implica: soma, nos municípios, de PIB ÷ PIB per capita."""
+
+    model_config = ConfigDict(extra="forbid")
+    pessoas: int = Field(gt=0)
+    margem: int = Field(ge=0)
+    """Quanto o arredondamento do PIB per capita ao centavo, em todos os municípios, pode mover a soma."""
+
+
 class BasePib(BaseModel):
     """O recorte da base do PIB dos Municípios que confere os denominadores de 2022 e 2023."""
 
@@ -41,6 +52,8 @@ class BasePib(BaseModel):
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     capturado_em: str
     valores: dict[str, dict[str, RazaoPib]]
+    brasil: dict[str, PopulacaoImplicita] = {}
+    """RN-IND-12: ano → o total do Brasil que o IBGE usou (só na referência da RI)."""
 
 
 class ReferenciaPopulacao(BaseModel):

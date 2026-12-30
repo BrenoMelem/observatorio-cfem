@@ -59,6 +59,12 @@ CONTAS_PRONTAS = (
         calcular=contas_prontas.pib_per_capita_da_ri,
     ),
     Derivador(
+        nome=contas_prontas.PIB_PER_CAPITA_BRASIL,
+        entradas=por_habitante.POPULACOES | {contas_prontas.PIB},
+        saidas=frozenset({contas_prontas.PIB_PER_CAPITA_BRASIL}),
+        calcular=contas_prontas.pib_per_capita_do_brasil,
+    ),
+    Derivador(
         nome=contas_prontas.PERCENTUAL_VAB,
         entradas=frozenset({contas_prontas.VAB_TOTAL, *contas_prontas.SETORES}),
         saidas=frozenset({contas_prontas.PERCENTUAL_VAB}),

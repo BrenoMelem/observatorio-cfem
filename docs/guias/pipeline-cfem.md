@@ -236,6 +236,16 @@ As duas da cota também têm as versões `_acumulada` e `_periodo`.
 - **Relatório:** a seção `cfem_medias` traz o numerador e os denominadores de cada ano, o que ficou fora e a soma das linhas sem município identificado.
 - **Consulta:** `/api/v1/dimensoes/economica?indicador=cfem_arrecadada_media&categoria=com_registro`.
 
+### Mineradores do Pará (RN-TER-09)
+
+As mesmas médias saem para os 8 mineradores do Pará, sem Parauapebas e Canaã dos Carajás, em nove indicadores próprios: `cfem_arrecadada_media_maiores_mineradores_para`, `cfem_cota_municipal_media_maiores_mineradores_para` e `cfem_cota_municipal_regra_atual_media_maiores_mineradores_para`, cada um também com `_acumulada` e `_periodo`.
+
+- **Lista:** fixa, em `MINERADORES_DO_PARA` (`modelo/territorios.py`), o único lugar em que ela está. Mudá-la muda também os mineradores da RI (`GRUPOS_DA_RI`); o texto do `metodo` no manifesto é editado à mão.
+- **Nível:** `grupo`, com `grupo` = `maiores_mineradores_para`. A `categoria` é `com_registro` ou `todos` (8).
+- **Início:** 2013 (`ANO_INICIAL_MINERADORES`, em `validacao/cfem_medias.py`).
+- **Conferência:** no ano fechado, a soma dos 8 é comparada, em 1%, com a tabela da ANM do Pará por município, a mesma captura das referências mensais. Só informa, como na média do Pará.
+- **Relatório:** as linhas de `cfem_medias.bases` com `territorio_id` = `maiores_mineradores_para`.
+
 ## Posição no ranking do Pará e do Brasil (RN-ENT-01)
 
 - **`cfem_arrecadada_posicao`:** a posição de cada um dos 12 no ano. A `categoria` diz o ranking, `para` ou `brasil`. Empate tem a mesma posição (1, 1, 3).

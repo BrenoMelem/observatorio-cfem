@@ -78,6 +78,7 @@ As médias de `grupo` da CFEM declarada (`demais_ri` a `nao_produtores_br`, na t
 | `nao_produtores_pa` / `nao_produtores_br` | os demais | só 2022 / 2019 a 2022 |
 | `municipios_pa` / `municipios_br` | todos os que têm a DCA; só no investimento sobre a despesa, de 2019 a 2025 | não há |
 | `maiores_mineradores` | os 10 municípios do Brasil que mais recebem CFEM, sem as duas cidades; só nos indicadores `*_maiores_mineradores`, e é razão das somas, não média ([nota](#a-linha-dos-maiores-mineradores)) | 2013 a 2025, sem 2014 (na paga, também sem 2020) |
+| `maiores_mineradores_para` | os 10 municípios do Pará que mais geraram CFEM de 2015 a 2024, sem as duas cidades: 8; só nas médias da CFEM `*_media_maiores_mineradores_para` ([nota](#a-média-dos-mineradores-do-pará-na-cfem)) | não há; na CFEM, 2013 a 2026 |
 | `mineradores_ri` / `nao_mineradores_ri` | Parauapebas, Canaã dos Carajás, Marabá e Curionópolis / os outros 8 da RI; só nos indicadores `despesa_funcao_<etapa>_por_habitante_grupos_ri`, e é razão das somas, não média ([nota](#mineradores-e-não-mineradores-da-ri)) | 2013 a 2025 / 2017 a 2024 |
 
 ### Erros e cache
@@ -118,7 +119,7 @@ Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. E
 | Participação na região | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&base=ri&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto** |
 | Médias da RI, do Pará e do Brasil | `dimensoes/economica?indicador=cfem_arrecadada_media&categoria=com_registro` | **Pronto** por ano |
 | As mesmas, de janeiro até um mês | `dimensoes/economica?indicador=cfem_arrecadada_media_acumulada&categoria=com_registro` | **Pronto:** use a linha com `mes` igual ao último mês; os meses não se somam |
-| "Quantas vezes a média" | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&comparar_media=com_registro&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto:** `vezes_media_ri`, `vezes_media_para` e `vezes_media_brasil`. Com `mes_fim`, usa a média de janeiro até aquele mês. Para os anos somados numa linha por município, tire `agrupar=ano` |
+| "Quantas vezes a média" | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=municipio&comparar_media=com_registro&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto:** `vezes_media_ri`, `vezes_media_para`, `vezes_media_brasil` e `vezes_media_maiores_mineradores_para`. Com `mes_fim`, usa a média de janeiro até aquele mês. Para os anos somados numa linha por município, tire `agrupar=ano` |
 | Substâncias | `agregacoes/cfem_arrecadada?agrupar=substancia&agrupar=municipio&ano_inicio=2025&ano_fim=2025` | **Pronto** |
 | Ranking dos municípios | `agregacoes/cfem_arrecadada?agrupar=municipio&ano_inicio=2015&ano_fim=2025` | **Pronto**, já em ordem |
 | Série mensal | `agregacoes/cfem_arrecadada?agrupar=ano&agrupar=mes&agrupar=municipio&ano_inicio=2024&{foco}` | **Pronto.** Mês em lançamento não é publicado; destaque os `provisório` |
@@ -140,15 +141,16 @@ Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. E
 | Média com registro ou com todos; tirar as duas cidades | `categoria`: `com_registro`, `todos`, `com_registro_sem_foco` ou `todos_sem_foco` |
 | Itens no ranking | `limite` |
 | Somar "minério de X" com "X" | já vem somado; não há como separar |
-| Titular pessoa física ou jurídica | não existe na API |
-| Filtros nas autuações | período em anos, `municipio_id`, `substancia` e `titular_id`. Autuação não tem mês: `mes_inicio`, `mes_fim` e `agrupar=mes` respondem 422 |
-| Filtros nas médias | anos somados: `cfem_arrecadada_media_periodo` com `categoria=com_registro.2015&ano_inicio=2025&ano_fim=2025` (de 2015 a 2025). Uma substância, por ano: `cfem_arrecadada_media_substancia` com `categoria=com_registro.FERRO`. Não há média por titular, de substância em vários anos ou em parte do ano, nem de recorte que não comece em janeiro |
+| Titular pessoa física ou jurídica | `tipo_titular=fisica` ou `tipo_titular=juridica`; para os dois, omita. Vale em todas as consultas de `agregacoes/cfem_arrecadada` e `agregacoes/cfem_autuada` desta página, com os outros filtros. Exceção: com `comparar_media` responde 422, porque não há média por tipo; esconda as médias e o "quantas vezes a média" |
+| O que o filtro de tipo deixa fora | o valor sem CPF/CNPJ no arquivo da ANM não é de nenhum dos dois tipos: R$ 18.761.146,35 em Parauapebas, de janeiro a junho de 2004. `notas` e o `aviso` da linha dizem quanto. Ano ou município sem linha não tem registro do tipo: não mostre zero |
+| Filtros nas autuações | período em anos, `municipio_id`, `substancia`, `titular_id` e `tipo_titular`. Autuação não tem mês: `mes_inicio`, `mes_fim` e `agrupar=mes` respondem 422 |
+| Filtros nas médias | anos somados: `cfem_arrecadada_media_periodo` com `categoria=com_registro.2015&ano_inicio=2025&ano_fim=2025` (de 2015 a 2025). Uma substância, por ano: `cfem_arrecadada_media_substancia` com `categoria=com_registro.FERRO`. Não há média por titular nem por tipo de titular, de substância em vários anos ou em parte do ano, nem de recorte que não comece em janeiro |
 
 Valor autuado é o do auto de cobrança, não é pagamento, e a ANM pode alterá-lo. Não some com a arrecadação.
 
 ## Página de distribuição da CFEM
 
-Tudo aqui é estimativa pela lei. Para a chave "regra atual simulada", troque `cfem_estimada` por `cfem_estimada_regra_atual`, e `cfem_cota_municipal_media` por `cfem_cota_municipal_regra_atual_media`.
+Tudo aqui é estimativa pela lei. Para a chave "regra atual simulada", troque `cfem_estimada` por `cfem_estimada_regra_atual`, e `cfem_cota_municipal_media` por `cfem_cota_municipal_regra_atual_media` (nos mineradores do Pará, `cfem_cota_municipal_regra_atual_media_maiores_mineradores_para`).
 
 | Elemento | Consulta | Situação |
 | --- | --- | --- |
@@ -157,7 +159,7 @@ Tudo aqui é estimativa pela lei. Para a chave "regra atual simulada", troque `c
 | Fluxo: Parauapebas e Canaã | `agregacoes/cfem_estimada?agrupar=municipio&agrupar=categoria&ano_inicio=2022&ano_fim=2025&{foco}` | **Pronto** |
 | Fluxo: demais da região | `agregacoes/cfem_estimada?agrupar=categoria&ano_inicio=2022&ano_fim=2025&{demais}` | **Pronto** |
 | Fluxo: demais do Pará | `agregacoes/cfem_estimada?agrupar=periodo&agrupar=categoria&base=para&ano_inicio=2022&ano_fim=2025` | **Pronto:** `resto_da_base` é o Pará menos a região. Só anos fechados |
-| Cota municipal × médias | `dimensoes/economica?indicador=cfem_cota_municipal_media&categoria=com_registro` | **Pronto** |
+| Cota municipal × médias | `dimensoes/economica?indicador=cfem_cota_municipal_media&categoria=com_registro` | **Pronto.** Para a linha dos mineradores do Pará, acrescente `indicador=cfem_cota_municipal_media_maiores_mineradores_para` ([nota](#a-média-dos-mineradores-do-pará-na-cfem)) |
 | Cota: quantas vezes a média | `agregacoes/cfem_estimada?categoria=municipio&agrupar=ano&agrupar=municipio&comparar_media=com_registro&ano_inicio=2022&ano_fim=2025&{foco}` | **Pronto** |
 | Peso na cota do Governo do Pará | `agregacoes/cfem_estimada?categoria=estado&base=para&ano_inicio=2015&ano_fim=2025&{foco}` | **Pronto** |
 | Peso nos municípios afetados do país | `agregacoes/cfem_estimada?categoria=afetados&base=brasil&ano_inicio=2018&ano_fim=2025&{foco}` | **Pronto**, só desde 2018 |
@@ -180,12 +182,12 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 | Dinâmica econômica: PIB | `dimensoes/economica?indicador=pib_indice` | **Pronto:** 2010 = 100, até 2023; municípios, RI, Pará e Brasil. O ano-base está em `unidade` |
 | Participação no PIB da RI Carajás | `dimensoes/economica?indicador=participacao_municipio_no_pib_ri` | **Pronto** |
 | Participação da RI no Pará e no Brasil (novo) | `dimensoes/economica?indicador=participacao_pib_para&indicador=participacao_pib_brasil` | **Pronto** |
-| PIB per capita | `dimensoes/economica?indicador=pib_per_capita&indicador=pib_per_capita_ri&indicador=pib_per_capita_maiores_mineradores` | **Pronto** para os municípios (valor do IBGE), a RI e os [maiores mineradores](#a-linha-dos-maiores-mineradores) (calculados pelo observatório; 2010 ausente). Mostre o `aviso` de 2023, cujo denominador é o Censo 2022 |
+| PIB per capita | `dimensoes/economica?indicador=pib_per_capita&indicador=pib_per_capita_ri&indicador=pib_per_capita_maiores_mineradores&indicador=pib_per_capita_brasil` | **Pronto** para os municípios (valor do IBGE), a RI, os [maiores mineradores](#a-linha-dos-maiores-mineradores) e o [Brasil](#a-linha-do-brasil-no-pib-per-capita) (calculados pelo observatório; 2010 ausente e, no Brasil, também 2012). Mostre o `aviso` de 2023, cujo denominador é o Censo 2022 |
 | Valor adicionado por setor | `dimensoes/economica?indicador=percentual_setor_no_vab&ano_inicio=2021&ano_fim=2021` | **Parcial:** vai até 2021, municípios e RI, e a indústria extrativa não vem separada |
 | Atividades de maior valor adicionado (novo) | `dimensoes/economica?indicador=atividade_principal_vab` | **Pronto** até 2021: as três maiores. `valor` é a posição; o nome está em `categoria_nome` |
 | Preço do minério de ferro | `dimensoes/economica?indicador=preco_minerio_ferro_spot_media_anual` | **Parcial:** desde 2009, só anos com os 12 meses; o ano aberto está na mensal, `preco_minerio_ferro_spot`. A série de 1985 a 2005, `preco_minerio_ferro_contrato`, tem outra unidade; não emende as duas |
 | Preço do cobre | `dimensoes/economica?indicador=preco_cobre_media_anual` | **Pronto.** Desde 2000; o ano aberto está na mensal, `preco_cobre` |
-| Cota municipal da CFEM | `agregacoes/cfem_estimada?categoria=municipio&agrupar=ano&agrupar=municipio&ano_inicio=2013&ano_fim=2025&{foco}` | **Pronto.** Médias em `cfem_cota_municipal_media`; não há média dos mineradores |
+| Cota municipal da CFEM | `agregacoes/cfem_estimada?categoria=municipio&agrupar=ano&agrupar=municipio&ano_inicio=2013&ano_fim=2025&{foco}` | **Pronto.** As médias da RI e do Brasil estão em `cfem_cota_municipal_media`, e a dos mineradores do Pará, em `cfem_cota_municipal_media_maiores_mineradores_para` ([consulta e rótulo](#a-média-dos-mineradores-do-pará-na-cfem)) |
 | Composição das receitas correntes de Canaã dos Carajás | `dimensoes/economica?indicador=percentual_na_receita_corrente&municipio_id=1502152` | **Parcial:** a CFEM declarada começa em 2019. De 2013 a 2018 não a acrescente à pilha: ver [a nota](#cfem-declarada-antes-e-depois-de-2019) |
 | Composição das receitas correntes | `dimensoes/economica?indicador=percentual_na_receita_corrente&ano_inicio=2024&ano_fim=2024` | **Pronto.** Empilhe `cfem_declarada`, `cota_parte_icms`, `cota_parte_fpm`, `transferencias_sus`, `transferencias_fundeb`, `impostos_proprios` e `demais`; `iptu` e `issqn` já estão em `impostos_proprios`. Use o `categoria_nome` de `demais`: enquanto o pacote tiver uma coleta do SICONFI anterior a 28/12/2026, SUS e FUNDEB não saem e ele diz que os inclui. Mostre o `aviso`, que diz a conta que o município não declarou. Em reais, `transferencias_sus` e `transferencias_fundeb` |
 | Divisão do ICMS repassado aos municípios da RI Carajás | `dimensoes/economica?indicador=participacao_icms_na_ri&ano_inicio=2023&ano_fim=2023` | **Pronto.** A parte da RI no Pará é `participacao_ri_no_icms_pa` |
@@ -240,7 +242,16 @@ Há duas famílias, com populações diferentes:
 - **Não é** `mineradores_br` nem `mineradores_pa`, que são outros municípios, em média simples e com outra população. Não ponha as duas no mesmo gráfico.
 - Marabá está também na RI: as duas linhas não são conjuntos separados.
 - Valem as mesmas leituras da linha da RI: ano sem algum dos 10 vem nulo, função sem linha conta como zero com aviso, e quase todas as subfunções ficam sem valor.
-- O filtro `municipio_id` esconde a linha do grupo.
+- O filtro `municipio_id` **não** esconde a linha do grupo.
+
+#### A linha do Brasil no PIB per capita
+
+`pib_per_capita_brasil` é o PIB do Brasil dividido pela população do Brasil, com `nivel_territorial` = `pais` e `territorio_id` = `1`. Usa a mesma população das outras três linhas, e por isso é comparável com elas.
+
+- **Não é o número das Contas Nacionais**, que divide o mesmo PIB por outra população: em 2023, R$ 53.886,67 aqui e R$ 51.693,92 lá. Se alguém perguntar pela diferença, o `aviso` a explica.
+- 2010 e 2012 vêm com `valor` nulo: mostre a lacuna, sem ligar 2011 a 2013.
+- O filtro `municipio_id` esconde a linha do Brasil.
+- `populacao_estimada` e `populacao_censitaria` passam a trazer também o total do Brasil, no nível `pais`: filtre por `nivel_territorial` antes de somar ou tirar média.
 
 #### Mineradores e não mineradores da RI
 
@@ -258,6 +269,30 @@ Há duas famílias, com populações diferentes:
 - Valem as leituras da linha da RI: ano sem algum município do grupo vem nulo, função sem linha conta como zero com aviso, e quase todas as subfunções ficam sem valor.
 - Se nenhum município do grupo tem linha na função, o ano não vem: em segurança pública, os não mineradores não têm 2016, 2017 nem 2024. Deixe a lacuna.
 - O filtro `municipio_id` **não** esconde estas linhas.
+
+#### A média dos mineradores do Pará na CFEM
+
+Para o gráfico "Cota municipal da CFEM, 2013–2025", peça as médias numa consulta só:
+
+`dimensoes/economica?indicador=cfem_cota_municipal_media&indicador=cfem_cota_municipal_media_maiores_mineradores_para&categoria=com_registro&ano_inicio=2013&ano_fim=2025`
+
+| Linha | Como achar | Rótulo |
+| --- | --- | --- |
+| Média da RI | `nivel_territorial` = `RI` | "Média da RI Carajás" |
+| Média dos mineradores do Pará | `grupo` = `maiores_mineradores_para` | "Média dos mineradores do Pará (8 municípios)" |
+| Média do Brasil | `nivel_territorial` = `pais` | "Média dos municípios do Brasil com CFEM" |
+
+A consulta traz também o Pará (`nivel_territorial` = `estado`), que não está nesse gráfico. Parauapebas e Canaã dos Carajás vêm de `agregacoes/cfem_estimada`.
+
+- **Quem é:** Marabá, Paragominas, Curionópolis, Oriximiná, Itaituba, Juruti, Terra Santa e Ipixuna do Pará. São os 10 do Pará que mais geraram CFEM de 2015 a 2024, sem Parauapebas e Canaã dos Carajás (RN-TER-09). A lista é a mesma em todos os anos e está em `metadados.<indicador>.metodo`.
+- **É média por município**, como as outras médias da cota: a soma da cota dos 8 dividida pelo número deles. É estimativa pela lei, não repasse.
+- **`categoria`:** `com_registro` ou `todos`. Não há `_sem_foco`, porque as duas cidades nunca entram. As duas opções só diferem em 2013 e 2014, quando um dos 8 não teve CFEM; o `aviso` diz.
+- **A média da RI em `com_registro` inclui as duas cidades.** Para tirá-las também dela, peça a RI com `com_registro_sem_foco`, em outra consulta.
+- **Não é a média do Pará `com_registro_sem_foco`** (`nivel_territorial` = `estado`): essa conta todo município do estado com CFEM, 71 em 2024, vários só com areia, argila ou água mineral, e é bem menor.
+- **Não é `mineradores_pa`**, da CFEM declarada: são os municípios que declararam CFEM ao SICONFI no ano, e a lista muda de um ano para outro.
+- **Não é `maiores_mineradores`**, que são 10 municípios do Brasil, em valores por habitante.
+- **Versões:** `_acumulada` (de janeiro até o mês) e `_periodo` (vários anos somados, com o primeiro ano em `categoria`). As mesmas existem para a CFEM arrecadada (`cfem_arrecadada_media_maiores_mineradores_para`) e para a regra atual. Não há por substância.
+- O filtro `municipio_id` **não** esconde esta linha, embora esconda as médias da RI, do Pará e do Brasil.
 
 ### Funções e subfunções
 
@@ -331,7 +366,7 @@ Decisão do mantenedor de 26/12/2026 (RN-ENT-01): o front-end e o assistente nã
 | Posição na CFEM do Pará e do Brasil | `cfem_arrecadada_posicao` |
 | Posição no ranking e participação, também das autuações | `posicao` e `participacao`, em `agregacoes/...?agrupar=municipio`. Com `base=ri`, a posição é na RI mesmo filtrando as duas cidades |
 | Pará menos a RI | `resto_da_base`, em `agregacoes/...?base=para` |
-| Índice do PIB, parte no PIB da RI, PIB per capita da RI | `pib_indice`, `participacao_municipio_no_pib_ri`, `pib_per_capita_ri` |
+| Índice do PIB, parte no PIB da RI, PIB per capita da RI e do Brasil | `pib_indice`, `participacao_municipio_no_pib_ri`, `pib_per_capita_ri`, `pib_per_capita_brasil` |
 | Média anual dos preços | `preco_minerio_ferro_spot_media_anual`, `preco_cobre_media_anual` |
 | Setor ÷ valor adicionado total | `percentual_setor_no_vab` |
 | Item ÷ receita corrente | `percentual_na_receita_corrente` |
@@ -355,12 +390,12 @@ Como ler:
 
 ### Dados que faltam no que já existe
 
-- Média do Brasil para o PIB per capita e para o investimento e a despesa por habitante com a população do IBGE: próximo item do backend, começando pelo PIB (plano de 28/12/2026 em [pendencias.md](../regras-de-negocio/pendencias.md)).
+- Valor do Brasil para o investimento e a despesa por habitante com a população do IBGE: no plano do backend (plano de 28/12/2026 em [pendencias.md](../regras-de-negocio/pendencias.md)).
 - Despesa por habitante dos não mineradores da RI de 2013 a 2016 e em 2025: faltam de um a quatro dos 8 municípios na DCA, e o `aviso` diz quais.
 - Valores em reais corrigidos pela inflação (RN-MOD-28): último item do mesmo plano; até lá, tudo é nominal.
 - Despesa por habitante da RI e dos maiores mineradores na maioria das subfunções, porque algum dos municípios não tem linha nelas.
-- Médias da CFEM por titular, de uma substância em vários anos ou em parte do ano, ou para um recorte que não comece em janeiro.
-- Filtro de titular pessoa física ou jurídica.
+- Médias da CFEM por titular ou por tipo de titular (pessoa física ou jurídica), de uma substância em vários anos ou em parte do ano, ou para um recorte que não comece em janeiro.
+- Filtro de titular pessoa física ou jurídica na página de distribuição: a estimativa pela lei não é aberta por titular.
 - CFEM declarada antes de 2013, e a dos municípios que não a declararam em conta própria de 2013 a 2018.
 
 O que vai entrar, e em que ordem, é decisão do mantenedor; os itens com prazo estão no [backlog](../produto/backlog.md).

@@ -12,6 +12,13 @@ from fastapi.testclient import TestClient
 from observatorio.fontes.cfem_arrecadacao import CABECALHO, converter
 from observatorio.modelo.lote import AcumuladoNacional, Lote, Resultado
 from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.territorios import (
+    GRUPOS_DA_RI,
+    MINERADORES_DO_PARA,
+    MINERADORES_DO_PARA_SEM_FOCO,
+    MUNICIPIOS,
+    MUNICIPIOS_FOCO,
+)
 from observatorio.publicacao.pacote import publicar
 from observatorio.validacao import cfem_posicao
 from observatorio.validacao.cfem import ReferenciaNacional
@@ -234,7 +241,8 @@ def test_ano_aberto_so_meses_fechados(tmp_path: Path) -> None:
 def test_brasil_trava_e_para_informa(tmp_path: Path) -> None:
     """RN-VPU-07, RN-CFE-12: divergência acima de 1% tira o Brasil da publicação e só marca o Pará."""
     medias, relatorio = _medias(_lote(tmp_path), brasil="2000.00", para="2000.00")
-    assert {o.territorio_id for o in medias} == {"15", None}
+    assert {o.territorio_id for o in medias if o.nivel_territorial != "grupo"} == {"15", None}
+    assert {o.territorio_id for o in medias if o.indicador == INDICADOR_SUBSTANCIA} == {"15", None}
     assert {
         (o.mes, o.categoria, o.conferencia)
         for o in medias
@@ -418,6 +426,98 @@ def test_posicao_com_empate(tmp_path: Path) -> None:
         ("1", PARAUAPEBAS[0]): (1, 3),
         ("1", MARABA[0]): (3, 3),
     }
+
+
+PARAGOMINAS, BELEM = ("1505502", "PA"), ("1501402", "PA")
+MEDIA_MINERADORES = "cfem_cota_municipal_media_maiores_mineradores_para"
+
+
+def _dos_mineradores(pasta: Path, conferidos: dict[int, str]) -> tuple[list[Observacao], dict[str, object]]:
+    """2012, 2017 e 2018 inteiros e 2019 aberto, até fevereiro: Paragominas só entra em 2018, e Belém não é da lista."""
+    linhas = [
+        (str(a), str(m), PARAUAPEBAS, "100,00", "FERRO") for a in (2012, 2017, 2018) for m in range(1, 13)
+    ]
+    linhas += [
+        ("2012", "4", MARABA, "9,00", "COBRE"),
+        ("2017", "5", MARABA, "80,00", "COBRE"),
+        ("2017", "5", BELEM, "33,00", "AREIA"),
+        ("2018", "5", MARABA, "30,00", "COBRE"),
+        ("2018", "7", PARAGOMINAS, "10,00", "BAUXITA"),
+        ("2019", "2", PARAGOMINAS, "20,00", "BAUXITA"),
+        ("2019", "3", MARABA, "5,00", "COBRE"),  # março ainda não fechou
+    ]
+    registros = {f"{a}:{m}": 100 for a in (2012, 2017, 2018) for m in range(1, 13)}
+    lote = _converter(pasta, linhas, registros | {"2019:1": 100, "2019:2": 100, "2019:3": 10})
+    referencias = [
+        ReferenciaEstadual.model_validate(_referencia(valor) | {"uf": "PA", "ano": ano})
+        for ano, valor in conferidos.items()
+    ]
+    resultado = acrescentar(Resultado(True, lote.observacoes, (), {}), lote, [], [], referencias)
+    relatorio = resultado.relatorio["cfem_medias"]
+    assert isinstance(relatorio, dict)
+    return [o for o in resultado.observacoes if o.indicador in INDICADORES], relatorio
+
+
+def test_mineradores_do_para_estao_num_lugar_so() -> None:
+    """RN-TER-09: 10 na lista, 8 na média do Pará; RN-MOD-18: os da RI na lista são os 4 mineradores dela."""
+    assert len(MINERADORES_DO_PARA) == 10
+    assert (
+        len(MINERADORES_DO_PARA_SEM_FOCO) == 8 and not MUNICIPIOS_FOCO & MINERADORES_DO_PARA_SEM_FOCO.keys()
+    )
+    assert set(GRUPOS_DA_RI["mineradores_ri"]) == MINERADORES_DO_PARA.keys() & MUNICIPIOS.keys()
+    assert set(GRUPOS_DA_RI["mineradores_ri"]) == {"1505536", "1502152", "1504208", "1502772"}
+
+
+def test_media_dos_mineradores_do_para(tmp_path: Path) -> None:
+    """RN-TER-09, RN-CFE-27, RN-CFE-25: soma da cota dos 8 ÷ os que têm registro ou os 8, sem o foco e desde 2013."""
+    medias, _ = _dos_mineradores(tmp_path, {})
+    obtido = {
+        (o.ano, o.categoria): (o.valor, o.municipios_na_media)
+        for o in medias
+        if o.indicador == MEDIA_MINERADORES
+    }
+    assert obtido == {
+        (2017, "com_registro"): (Decimal("52.00"), 1),  # 80 × 65%
+        (2017, "todos"): (Decimal("6.50"), 8),
+        (2018, "com_registro"): (Decimal("12.00"), 2),  # 40 × 60% ÷ 2
+        (2018, "todos"): (Decimal("3.00"), 8),
+        (2019, "com_registro"): (Decimal("12.00"), 1),
+        (2019, "todos"): (Decimal("1.50"), 8),
+    }
+    grupo = [o for o in medias if o.grupo]
+    assert {(o.nivel_territorial, o.grupo, o.territorio_id) for o in grupo} == {
+        ("grupo", "maiores_mineradores_para", None)
+    }
+    assert {o.indicador for o in grupo} == {i for i in INDICADORES if "maiores_mineradores_para" in i}
+    assert min(o.ano for o in grupo) == 2017  # 2012 é anterior ao início da série
+    aberto = next(o for o in grupo if o.indicador == MEDIA_MINERADORES and o.ano == 2019)
+    assert (aberto.estado_validacao, aberto.mes_referencia) == ("provisório", 2)
+    assert aberto.aviso and "ao mês 2" in aberto.aviso and "1 dos 8 municípios da lista" in aberto.aviso
+
+
+def test_media_dos_mineradores_de_varios_anos_e_ate_o_mes(tmp_path: Path) -> None:
+    """RN-CFE-27, RN-CFE-26: cada município conta uma vez no período, e cada ano usa a sua lei; a simulação, 60%."""
+    medias, _ = _dos_mineradores(tmp_path, {})
+    valor = {(o.indicador, o.ano, o.mes, o.categoria): o.valor for o in medias}
+    periodo = (2018, None, "com_registro.2017")
+    assert valor[(f"{MEDIA_MINERADORES}_periodo", *periodo)] == Decimal("38.00")  # (52 + 24) ÷ 2
+    simulada = "cfem_cota_municipal_regra_atual_media_maiores_mineradores_para_periodo"
+    assert valor[(simulada, *periodo)] == Decimal("36.00")  # (48 + 24) ÷ 2
+    acumulada = f"{MEDIA_MINERADORES}_acumulada"
+    assert valor[(acumulada, 2018, 6, "com_registro")] == Decimal("18.00")  # só Marabá até junho
+    assert valor[(acumulada, 2018, 12, "com_registro")] == Decimal("12.00")
+    assert (acumulada, 2019, 3, "com_registro") not in valor
+
+
+def test_conferencia_dos_mineradores_so_informa(tmp_path: Path) -> None:
+    """RN-VPU-07: a soma dos 8 é comparada com a tabela da ANM por município; divergente sai marcado."""
+    medias, relatorio = _dos_mineradores(tmp_path, {2017: "80.00", 2018: "50.00"})
+    marcas = {o.ano: o.conferencia for o in medias if o.indicador == MEDIA_MINERADORES}
+    assert marcas == {2017: "conferido", 2018: "divergente", 2019: "sem referência"}
+    bases = relatorio["bases"]
+    assert isinstance(bases, list)
+    do_grupo = [b for b in bases if b["territorio_id"] == "maiores_mineradores_para"]
+    assert {(b["modo"], b["municipios_no_total"]) for b in do_grupo} == {("informativa", 8)}
 
 
 def test_lote_reprovado_nao_tem_media(tmp_path: Path) -> None:

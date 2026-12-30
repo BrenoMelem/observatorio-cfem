@@ -33,10 +33,17 @@ CENTESIMO = Decimal("0.01")
 MIL = Decimal(1000)
 TODOS = len(MUNICIPIOS)
 AVISO_ZERO = "Menos de 0,005, arredondado a zero"
+BRASIL = "1"
+AVISO_SEM_POPULACAO_BRASIL = (
+    "Sem valor por habitante: a população do Brasil não foi publicada pelo IBGE para este ano ou não confere com a "
+    "tabela oficial dos municípios (RN-IND-12, RN-VPU-07)"
+)
+AVISO_CONTAS_NACIONAIS = "Não é o PIB per capita das Contas Nacionais do IBGE, que divide o mesmo PIB pela projeção revista da população"
 
 PIB = "pib"
 PIB_PER_CAPITA = "pib_per_capita"
 PIB_PER_CAPITA_RI = f"{PIB_PER_CAPITA}_ri"
+PIB_PER_CAPITA_BRASIL = f"{PIB_PER_CAPITA}_brasil"
 PIB_INDICE = "pib_indice"
 PARTICIPACAO_PIB_RI = "participacao_municipio_no_pib_ri"
 PERCENTUAL_VAB = "percentual_setor_no_vab"
@@ -419,6 +426,55 @@ def pib_per_capita_da_ri(tabelas: Tabelas, recorte: Recorte = RI_CARAJAS) -> lis
         elif _soma(populacao) <= 0:
             motivo += ". População total inválida"
         saida.append(_ausente(conta, [*partes, *populacao], _com(recorte, motivo), recorte.territorio))
+    return saida
+
+
+def _do_pais(linhas: Iterable[Linha]) -> dict[int, Linha]:
+    """RN-MOD-03: ano → a linha do Brasil; a repetida reprova a montagem."""
+    saida: dict[int, Linha] = {}
+    for x in linhas:
+        if x["nivel_territorial"] != "pais" or x["territorio_id"] != BRASIL:
+            continue
+        if x["ano"] in saida:
+            raise ValueError(f"{x['indicador']} do Brasil repetido em {x['ano']}")
+        saida[x["ano"]] = x
+    return saida
+
+
+def pib_per_capita_do_brasil(tabelas: Tabelas) -> list[Observacao]:
+    """RN-IND-09 (exceção de 28/12/2026), RN-MOD-18: PIB do Brasil ÷ população do Brasil no mesmo ano.
+
+    A população é a da RN-IND-12, como nos municípios, na RI e no grupo dos maiores mineradores. O ano sem ela sai
+    `ausente`. Um parcial da população anterior a 28/12/2026 não tem o Brasil, e o indicador não sai.
+    """
+    pessoas: dict[int, Linha] = {}
+    for indicador in (POPULACAO_ESTIMADA, POPULACAO_CENSITARIA):
+        do_indicador = _do_pais(_linhas(tabelas, indicador, "pessoas"))
+        if repetidos := sorted(pessoas.keys() & do_indicador.keys()):
+            raise ValueError(f"Duas populações do Brasil em {repetidos} (RN-MOD-13)")
+        pessoas |= do_indicador
+    if not pessoas:
+        return []
+    conta = _Conta(
+        PIB_PER_CAPITA_BRASIL, UNIDADE, "IBGE, PIB dos Municípios (Brasil) ÷ população do IBGE (Brasil)"
+    )
+    saida = []
+    for ano, pib in sorted(_do_pais(_linhas(tabelas, PIB, "BRL mil nominal")).items()):
+        populacao = pessoas.get(ano)
+        if populacao is None:
+            saida.append(_ausente(conta, [pib], AVISO_SEM_POPULACAO_BRASIL, _territorio(pib)))
+            continue
+        total = Decimal(str(populacao["valor"]))
+        natureza = populacao["aviso"] or f"Estimativa do IBGE para 1º de julho de {ano}"
+        saida.append(
+            _observacao(
+                conta,
+                Decimal(str(pib["valor"])) * MIL / total,
+                [pib, populacao],
+                (f"População usada: {total:.0f} pessoas, total do Brasil", natureza, AVISO_CONTAS_NACIONAIS),
+                **_territorio(pib),
+            )
+        )
     return saida
 
 

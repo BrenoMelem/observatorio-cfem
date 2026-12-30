@@ -1,4 +1,4 @@
-"""Médias por município da RI, do Pará e do Brasil: CFEM arrecadada e cota municipal estimada (RN-CFE-27).
+"""Médias por município da RI, do Pará, do Brasil e dos mineradores do Pará: CFEM arrecadada e cota (RN-CFE-27).
 
 Três medidas, cada uma anual e acumulada de janeiro até o mês (`_acumulada`, para comparar o mesmo período):
 
@@ -19,9 +19,15 @@ Dois recortes a mais (RN-CFE-27: a média usa os mesmos filtros de período e de
   a substância na categoria, por exemplo `com_registro.FERRO`. Nenhuma tabela da ANM por substância foi capturada: sai com
   `conferencia` = `sem referência`, só nos anos em que a média do total sai.
 
-No Pará e no Brasil, a tabela anual da ANM confere o numerador de janeiro a dezembro com foco (RN-CFE-12, 1%):
-no Brasil, em modo trava; no Pará, em modo informativo (RN-VPU-07). Os outros recortes saem sem referência própria.
-Na RI, cada numerador é comparado à CFEM arrecadada publicada dos mesmos municípios e meses (25/12/2026).
+No Pará e no Brasil, a tabela anual da ANM confere o numerador de janeiro a dezembro com foco (RN-CFE-12, 1%).
+No Brasil, a conferência é em modo trava. No Pará, é em modo informativo (RN-VPU-07). Os outros recortes saem
+sem referência própria. Na RI, cada numerador é comparado à CFEM arrecadada publicada dos mesmos municípios
+e meses (decisão de 25/12/2026).
+
+As três medidas saem também para os mineradores do Pará (RN-TER-09): os 8 municípios de uma lista fixa, sem Parauapebas
+e Canaã dos Carajás, em indicadores próprios, com o sufixo `_maiores_mineradores_para`, desde 2013. O nível é `grupo`
+(RN-MOD-03). O denominador é `com_registro` ou `todos` (8), sem `_sem_foco`, porque o grupo nunca tem os dois. O
+numerador do ano fechado é conferido em 1% com a soma dos 8 na tabela da ANM por município, em modo informativo.
 """
 
 from collections import defaultdict
@@ -31,7 +37,12 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from observatorio.modelo.lote import AcumuladoNacional, Lote, Resultado
 from observatorio.modelo.observacao import Observacao, natureza_calculada
-from observatorio.modelo.territorios import MUNICIPIOS, MUNICIPIOS_FOCO
+from observatorio.modelo.territorios import (
+    MAIORES_MINERADORES_PARA,
+    MINERADORES_DO_PARA,
+    MUNICIPIOS,
+    MUNICIPIOS_FOCO,
+)
 from observatorio.validacao.cfem import ReferenciaNacional, calendario
 from observatorio.validacao.cfem_estimada import (
     BASE,
@@ -55,13 +66,26 @@ MEDIDAS: dict[str, str | None] = {
 }
 """Indicador da média → a estimativa de onde sai o percentual da cota municipal; nulo na própria arrecadação."""
 INDICADOR_SUBSTANCIA = "cfem_arrecadada_media_substancia"
+SUFIXO_MINERADORES = f"_{MAIORES_MINERADORES_PARA}"
 INDICADORES = (
-    *(nome + sufixo for nome in MEDIDAS for sufixo in ("", "_acumulada", "_periodo")),
+    *(
+        nome + recorte + sufixo
+        for nome in MEDIDAS
+        for recorte in ("", SUFIXO_MINERADORES)
+        for sufixo in ("", "_acumulada", "_periodo")
+    ),
     INDICADOR_SUBSTANCIA,
 )
 RI = "RI"
-TOTAL_DE_MUNICIPIOS = {RI: len(MUNICIPIOS), "15": 144, "1": 5570}
-"""RN-CFE-27: total de municípios da RI, do Pará e do Brasil, fixo, como na `obcefem_api`."""
+TOTAL_DE_MUNICIPIOS = {
+    RI: len(MUNICIPIOS),
+    "15": 144,
+    "1": 5570,
+    MAIORES_MINERADORES_PARA: len(MINERADORES_DO_PARA),
+}
+"""RN-CFE-27: total de municípios da RI, do Pará e do Brasil, fixo, como na `obcefem_api`; RN-TER-09: o da lista."""
+ANO_INICIAL_MINERADORES = 2013
+"""O início dos gráficos da dimensão econômica. Escolha a confirmar: a lista vale para toda a série (RN-TER-09)."""
 CATEGORIAS = {
     "com_registro": ("Municípios com registro no período", False),
     "com_registro_sem_foco": (
@@ -80,6 +104,32 @@ def denominador(categoria: str, acumulado: AcumuladoNacional) -> int:
     if categoria.startswith("com_registro"):
         return acumulado.municipios
     return TOTAL_DE_MUNICIPIOS[acumulado.territorio_id] - (len(MUNICIPIOS_FOCO) if acumulado.sem_foco else 0)
+
+
+def _variantes(acumulado: AcumuladoNacional) -> Iterable[tuple[str, str]]:
+    """RN-CFE-27: as categorias do recorte e o nome delas; nos mineradores do Pará, sem o `_sem_foco`."""
+    for categoria, (nome, sem_foco) in CATEGORIAS.items():
+        if sem_foco != acumulado.sem_foco:
+            continue
+        if acumulado.territorio_id == MAIORES_MINERADORES_PARA:
+            nome = f"Mineradores do Pará: {nome[0].lower()}{nome[1:]}"
+            categoria = categoria.removesuffix("_sem_foco")
+        yield categoria, nome
+
+
+def _territorio(territorio_id: str) -> dict[str, str | None]:
+    """RN-MOD-03: o nível e a identificação do recorte."""
+    if territorio_id == MAIORES_MINERADORES_PARA:
+        return {"nivel_territorial": "grupo", "grupo": territorio_id}
+    if territorio_id == RI:
+        return {"nivel_territorial": RI}
+    nivel, nome = TERRITORIOS[territorio_id]
+    return {"nivel_territorial": nivel, "territorio_id": territorio_id, "territorio_nome": nome}
+
+
+def _indicador(medida: str, territorio_id: str, sufixo: str = "") -> str:
+    """O indicador da medida no recorte: os mineradores do Pará têm série própria (RN-TER-09)."""
+    return medida + (SUFIXO_MINERADORES if territorio_id == MAIORES_MINERADORES_PARA else "") + sufixo
 
 
 @dataclass(frozen=True)
@@ -127,12 +177,16 @@ def _origem(medida: str, anos: Iterable[int]) -> str:
 def _observar(lote: Lote, media: _Media) -> list[Observacao]:
     """RN-CFE-27, RN-MOD-17: uma observação por denominador, com o número de municípios usado."""
     acumulado = media.acumulado
-    da_ri = acumulado.territorio_id == RI
-    nivel, territorio = (RI, None) if da_ri else TERRITORIOS[acumulado.territorio_id]
+    aviso = media.aviso
+    if acumulado.territorio_id == MAIORES_MINERADORES_PARA:
+        da_lista = denominador("todos", acumulado)
+        if acumulado.municipios < da_lista:
+            parte = (
+                f"{acumulado.municipios} dos {da_lista} municípios da lista têm registro de CFEM no período."
+            )
+            aviso = f"{aviso} {parte}" if aviso else parte
     saida = []
-    for categoria, (nome, sem_foco) in CATEGORIAS.items():
-        if sem_foco != acumulado.sem_foco:
-            continue
+    for categoria, nome in _variantes(acumulado):
         municipios = denominador(categoria, acumulado)
         if not municipios:
             continue
@@ -145,9 +199,7 @@ def _observar(lote: Lote, media: _Media) -> list[Observacao]:
                     "indicador": media.indicador,
                     "municipio_id": None,
                     "municipio_nome": None,
-                    "nivel_territorial": nivel,
-                    "territorio_id": None if da_ri else acumulado.territorio_id,
-                    "territorio_nome": territorio,
+                    **_territorio(acumulado.territorio_id),
                     "ano": acumulado.ano,
                     "mes": acumulado.mes if media.mensal else None,
                     "mes_referencia": acumulado.mes if media.aberto and not media.mensal else None,
@@ -163,7 +215,7 @@ def _observar(lote: Lote, media: _Media) -> list[Observacao]:
                     "categoria_nome": nome + rotulo,
                     "municipios_na_media": municipios,
                     "conferencia": media.conferencia,
-                    "aviso": media.aviso,
+                    "aviso": aviso,
                 }
             )
         )
@@ -179,7 +231,7 @@ def _do_ano(lote: Lote, acumulado: AcumuladoNacional, base: AnoPublicavel, anual
         for o in _observar(
             lote,
             _Media(
-                medida if anual else f"{medida}_acumulada",
+                _indicador(medida, acumulado.territorio_id, "" if anual else "_acumulada"),
                 acumulado,
                 acumulado.total * _cota(medida, acumulado.ano),
                 _origem(medida, [acumulado.ano]),
@@ -234,7 +286,7 @@ def _dos_periodos(
                     )
                     for medida in MEDIDAS:
                         media = _Media(
-                            f"{medida}_periodo",
+                            _indicador(medida, territorio, "_periodo"),
                             acumulado,
                             sum((p.total * _cota(medida, p.ano) for p in partes), Decimal(0)),
                             _origem(medida, periodo),
@@ -380,14 +432,19 @@ def acrescentar(
     lote: Lote,
     referencias_nacionais: Sequence[ReferenciaNacional],
     referencias_estaduais: Sequence[ReferenciaEstadual],
+    referencias_mineradores: Sequence[ReferenciaEstadual] = (),
 ) -> Resultado:
-    """RN-CFE-27, RN-CFE-06, RN-VPU-07: junta as médias ao resultado aprovado da arrecadação e as relata."""
+    """RN-CFE-27, RN-CFE-06, RN-VPU-07: junta as médias ao resultado aprovado da arrecadação e as relata.
+
+    `referencias_mineradores`: a soma dos 8 mineradores do Pará na tabela da ANM por município (RN-TER-09).
+    """
     if not resultado.aprovado:
         return resultado
     referencias: dict[tuple[str, int], ReferenciaNacional | ReferenciaEstadual] = {
         ("1", r.ano): r for r in referencias_nacionais
     }
     referencias.update({("15", r.ano): r for r in referencias_estaduais if r.uf == "PA"})
+    referencias.update({(MAIORES_MINERADORES_PARA, r.ano): r for r in referencias_mineradores})
     anos = sorted(int(a) for a in lote.totais_nacionais)
     meses = calendario(lote.registros_mensais, anos)
     grupos: dict[tuple[str, int], dict[tuple[bool, int], AcumuladoNacional]] = defaultdict(dict)
@@ -404,7 +461,12 @@ def acrescentar(
     anuais: dict[tuple[str, bool, int], AcumuladoNacional] = {}
     conferencias: dict[tuple[str, bool, int], str] = {}
     for (territorio, ano), acumulados in sorted(grupos.items()):
-        nome = "RI Carajás" if territorio == RI else TERRITORIOS[territorio][1]
+        do_grupo = territorio == MAIORES_MINERADORES_PARA
+        if do_grupo and ano < ANO_INICIAL_MINERADORES:
+            continue
+        nome = {RI: "RI Carajás", MAIORES_MINERADORES_PARA: "Mineradores do Pará"}.get(
+            territorio
+        ) or TERRITORIOS[territorio][1]
         if faltam := meses.meses_ausentes.get(str(ano)):
             fora.append(f"{nome} {ano}: meses ausentes no arquivo nacional: {faltam}")
             continue
@@ -412,10 +474,10 @@ def acrescentar(
         ultimo = 0
         while ultimo < 12 and meses.volume_suficiente(ano, ultimo + 1):
             ultimo += 1
-        if not ultimo or (False, ultimo) not in acumulados:
+        if not ultimo or (do_grupo, ultimo) not in acumulados:
             fora.append(f"{nome} {ano}: nenhum mês fechado (RN-CFE-06)")
             continue
-        inteiro = acumulados[(False, ultimo)]
+        inteiro = acumulados[(do_grupo, ultimo)]  # os mineradores do Pará só existem sem o foco
         if territorio == RI:
             base = _conferir_ri(inteiro, coletadas, publicadas, lote.totais_municipais_exatos)
         elif aberto:
@@ -425,17 +487,19 @@ def acrescentar(
             }
         else:
             base = conferir_base(inteiro.total, referencias.get((territorio, ano)))
+            if do_grupo:
+                base["motivo"] = f"Soma dos 8 na tabela da ANM por município. {base['motivo']}"
         conferencia = str(base["conferencia"])
         bloqueado = territorio == "1" and not aberto and conferencia != "conferido"
         bases.append(
             {
                 "ano": ano,
                 "territorio_id": territorio,
-                "modo": {"1": "trava", "15": "informativa"}.get(territorio, "herdada"),
+                "modo": {"1": "trava", RI: "herdada"}.get(territorio, "informativa"),
                 "ultimo_mes": ultimo,
                 "numerador": str(inteiro.total),
                 "municipios_com_registro": inteiro.municipios,
-                "municipios_no_total": TOTAL_DE_MUNICIPIOS[territorio],
+                "municipios_no_total": denominador("todos", inteiro),
                 **base,
                 "aberto": aberto,
                 "medias_publicadas": not bloqueado,
@@ -448,7 +512,7 @@ def acrescentar(
         for (sem_foco, mes), acumulado in sorted(acumulados.items()):
             if mes > ultimo:
                 continue
-            if not sem_foco and mes == ultimo:
+            if sem_foco == do_grupo and mes == ultimo:
                 detalhe = base
             elif territorio == RI:
                 detalhe = _conferir_ri(acumulado, coletadas, publicadas, lote.totais_municipais_exatos)

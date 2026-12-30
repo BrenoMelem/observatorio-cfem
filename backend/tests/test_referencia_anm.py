@@ -17,6 +17,7 @@ from observatorio.fontes.referencia_anm import (
     extrair_nacional,
     ranking_municipal,
     referencias_municipais,
+    total_dos_mineradores,
 )
 from observatorio.referencias import atualizar
 
@@ -52,6 +53,15 @@ def test_ranking_do_para_na_tabela_da_anm() -> None:
         ranking_municipal("<table></table>", 2025)
     with pytest.raises(ValueError, match="repetido"):
         ranking_municipal(f"<table>{empate}{empate}</table>", 2025)
+
+
+def test_total_dos_mineradores_na_tabela_da_anm() -> None:
+    """RN-TER-09, RN-VPU-07: soma só os 8, sem Parauapebas e Canaã; quem não está na tabela não soma."""
+    linha = "<tr><td>{}</td><td>1,50</td>" + "<td></td>" * 11 + "<td>1,50</td></tr>"
+    nomes = ("MARABÁ", "ORIXIMINÁ", "IPIXUNA DO PARÁ", "PARAUAPEBAS", "BELÉM")
+    tabela = "".join(linha.format(n) for n in nomes)
+    assert total_dos_mineradores(f"<table>{tabela}</table>", 2025) == Decimal("4.50")
+    assert total_dos_mineradores(PA, 2025) == 0
 
 
 def test_layout_alterado_falha() -> None:
