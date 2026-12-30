@@ -25,18 +25,24 @@ export function filtrosApiPorDimensao(dimId: DimensaoId): FiltrosDimensao {
         "preco_cobre_media_anual",
         "pib_indice",
         "participacao_municipio_no_pib_ri",
+        "pib_per_capita",
+        "pib_per_capita_ri",
+        "percentual_setor_no_vab",
+        "percentual_impostos_no_pib",
+        "percentual_impostos_na_receita_corrente",
         "percentual_investimento_na_despesa",
         "percentual_na_receita_corrente",
         "participacao_icms_na_ri",
         "investimento_pago",
         "investimento_pago_media_ri",
+        "investimento_pago_por_habitante",
       ],
     };
   }
   if (dimId === "social") {
     return {
       periodicidade: "anual",
-      indicador: ["populacao_estimada", "populacao_estimada_media_ri"],
+      indicador: ["populacao_estimada", "populacao_censitaria", "populacao_estimada_media_ri"],
     };
   }
   // Ambiental e Institucional: consulta leve apenas do total de despesa liquidada para status/lacunas
@@ -52,6 +58,67 @@ const COR_CANAA = "#eb6834";
 const COR_RI = "#6250d6";
 const COR_MIN_PA = "#1baf7a";
 const COR_BRASIL = "#52514e";
+
+export interface ConsultaComplementar {
+  dimensao: DimensaoId;
+  filtros: FiltrosDimensao;
+}
+
+/**
+ * Consultas leves complementares com filtro exato de município ou categoria
+ * para evitar baixar indicadores grandes inteiros (RN-ENT-03 / limite 2 MiB).
+ */
+export function consultasComplementaresPorDimensao(dimId: DimensaoId): ConsultaComplementar[] {
+  if (dimId === "economica") {
+    return [
+      {
+        dimensao: "economica",
+        filtros: { periodicidade: "anual", indicador: "despesa_funcao_liquidada_percentual", municipio_id: IBGE_CANAA },
+      },
+      { dimensao: "economica", filtros: { periodicidade: "anual", indicador: "despesa_funcao_liquidada_por_habitante", categoria: "15" } },
+      { dimensao: "economica", filtros: { periodicidade: "anual", indicador: "despesa_funcao_liquidada_por_habitante", categoria: "20" } },
+    ];
+  }
+  if (dimId === "social") {
+    return (["12", "10", "08", "06"] as const).map((categoria) => ({
+      dimensao: "economica" as const,
+      filtros: { periodicidade: "anual", indicador: "despesa_funcao_liquidada_por_habitante", categoria },
+    }));
+  }
+  if (dimId === "ambiental") {
+    return (["17", "18"] as const).map((categoria) => ({
+      dimensao: "economica" as const,
+      filtros: { periodicidade: "anual", indicador: "despesa_funcao_liquidada_por_habitante", categoria },
+    }));
+  }
+  return [
+    { dimensao: "economica", filtros: { periodicidade: "anual", indicador: "despesa_funcao_liquidada_por_habitante", categoria: "04" } },
+  ];
+}
+
+export function mesclarRespostasDimensao(
+  principal: RespostaDimensao,
+  extras: Array<RespostaDimensao | null>,
+): RespostaDimensao {
+  const validas = extras.filter((r): r is RespostaDimensao => r !== null);
+  if (!validas.length) return principal;
+  const metadados = { ...principal.metadados };
+  const statusPorInd = new Map(principal.status.map((s) => [s.indicador, s]));
+  const dados = [...principal.dados];
+  for (const r of validas) {
+    dados.push(...r.dados);
+    Object.assign(metadados, r.metadados);
+    for (const s of r.status) {
+      if (!statusPorInd.has(s.indicador)) statusPorInd.set(s.indicador, s);
+    }
+  }
+  return {
+    ...principal,
+    dados,
+    metadados,
+    status: [...statusPorInd.values()],
+  };
+}
 
 function parseNumero(valor: string | number | null | undefined): number | null {
   if (valor === null || valor === undefined) return null;
@@ -421,6 +488,236 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
     };
   }
 
+  // PIB per capita oficial do IBGE + RI Carajás (`pib_per_capita` e `pib_per_capita_ri`; F22)
+  if (alvo === "pib_per_capita") {
+    const obs = porInd.get("pib_per_capita");
+    if (!obs?.length) return g;
+    const obsRi = porInd.get("pib_per_capita_ri") ?? [];
+    const anosPolos = obs
+      .filter((o) => (o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA) && parseValor(o) !== null)
+      .map((o) => o.ano);
+    if (!anosPolos.length) return g;
+    const anoInicial = Math.min(...anosPolos);
+    const anoFinal = Math.max(...anosPolos);
+    const anosNum = Array.from({ length: anoFinal - anoInicial + 1 }, (_, i) => anoInicial + i);
+    const valsP = seriePorMunicipio(obs, IBGE_PARAUAPEBAS, anosNum, 1e3);
+    const valsC = seriePorMunicipio(obs, IBGE_CANAA, anosNum, 1e3);
+    if (!valsP.some((v) => v !== null) && !valsC.some((v) => v !== null)) return g;
+    const series: Serie[] = [
+      { nome: "Parauapebas", cor: COR_PARAUAPEBAS, tracejado: false, valores: valsP },
+      { nome: "Canaã dos Carajás", cor: COR_CANAA, tracejado: false, valores: valsC },
+    ];
+    const valsRI = seriePorFiltro(obsRi, (o) => o.nivel_territorial === "RI", anosNum, 1e3);
+    if (valsRI.some((v) => v !== null)) {
+      series.push({ nome: "RI Carajás", grupo: "Média RI Carajás", cor: COR_RI, tracejado: true, valores: valsRI });
+    }
+    const { fonte, edicao } = textoFonte(resposta, "pib_per_capita", g.dados.fonte);
+    return {
+      ...g,
+      dados: {
+        ...g.dados,
+        titulo: `PIB per capita, ${anoInicial}–${anoFinal}`,
+        sub: "R$ mil por habitante, preços correntes",
+        fonte,
+        edicaoFonte: edicao,
+        real: true,
+        referenciaPalestra: false,
+        indicadorApi: "pib_per_capita",
+        provisorio: temProvisorio(obs),
+        casas: 1,
+        prefixo: true,
+        unidade: "R$ ",
+        rotulos: anosNum.map(String),
+        conectarLacunas: false,
+        series,
+        nota: "PIB per capita oficial a preços correntes (IBGE, em R$ mil por habitante) e razão regional da RI Carajás. Em 2023 o denominador usa a população censitária de 2022 enviada ao TCU. Anos sem valor publicado permanecem vazios. Método completo disponível no CSV.",
+      },
+    };
+  }
+
+  // Valor adicionado por setor (`percentual_setor_no_vab`; F22)
+  if (alvo === "percentual_setor_no_vab") {
+    const obs = porInd.get("percentual_setor_no_vab");
+    if (!obs?.length) return g;
+    const setores = ["industria", "servicos", "administracao_publica", "agropecuaria"] as const;
+    const anosVab = [...new Set(obs.map((o) => o.ano))].sort((a, b) => b - a);
+    const ultimoAno = anosVab.find((ano) =>
+      [IBGE_PARAUAPEBAS, IBGE_CANAA].every((id) =>
+        setores.every((cat) =>
+          obs.some((o) => o.ano === ano && o.municipio_id === id && o.categoria === cat && parseValor(o) !== null),
+        ),
+      ),
+    );
+    if (ultimoAno === undefined) return g;
+    const montarLinha = (nome: string, pred: (o: Observacao) => boolean) => {
+      const partes = setores.map((cat) => {
+        const item = obs.find((o) => o.ano === ultimoAno && o.categoria === cat && pred(o));
+        return item ? parseValor(item) : null;
+      });
+      return partes.some((p) => p === null) ? null : { nome, partes: partes as number[] };
+    };
+    const linhas = [
+      montarLinha("Parauapebas", (o) => o.municipio_id === IBGE_PARAUAPEBAS),
+      montarLinha("Canaã dos Carajás", (o) => o.municipio_id === IBGE_CANAA),
+      montarLinha("RI Carajás", (o) => o.nivel_territorial === "RI"),
+    ].filter((l): l is { nome: string; partes: number[] } => l !== null);
+    if (!linhas.length) return g;
+    const { fonte, edicao } = textoFonte(resposta, "percentual_setor_no_vab", g.dados.fonte);
+    return {
+      ...g,
+      dados: {
+        ...g.dados,
+        titulo: `Valor adicionado por setor, ${ultimoAno}`,
+        sub: "% do valor adicionado bruto (IBGE)",
+        fonte,
+        edicaoFonte: edicao,
+        real: true,
+        referenciaPalestra: false,
+        indicadorApi: "percentual_setor_no_vab",
+        provisorio: temProvisorio(obs.filter((o) => o.ano === ultimoAno)),
+        categorias: ["Indústria", "Serviços", "Administração pública", "Agropecuária"],
+        cores: ["#2a78d6", "#0f8a72", "#b88400", "#7c914b"],
+        linhas,
+        nota: `Participação de cada grande setor no valor adicionado bruto em ${ultimoAno} (IBGE). A indústria extrativa está incluída em Indústria. Método completo disponível no CSV.`,
+      },
+    };
+  }
+
+  // Composição das receitas correntes de Canaã dos Carajás por ano (`percentual_na_receita_corrente`; F22)
+  if (alvo === "composicao_receitas_canaa") {
+    const obs = porInd.get("percentual_na_receita_corrente")?.filter((o) => o.municipio_id === IBGE_CANAA);
+    if (!obs?.length) return g;
+    const chaves = ["cfem_declarada", "cota_parte_icms", "cota_parte_fpm", "impostos_proprios", "demais"] as const;
+    const anos = [...new Set(obs.map((o) => o.ano))].sort((a, b) => a - b);
+    const linhas = anos
+      .map((ano) => {
+        const partes = chaves.map((cat) => {
+          const item = obs.find((o) => o.ano === ano && o.categoria === cat);
+          return item ? parseValor(item) : null;
+        });
+        return partes.some((p) => p === null) ? null : { nome: String(ano), partes: partes as number[] };
+      })
+      .filter((l): l is { nome: string; partes: number[] } => l !== null);
+    if (!linhas.length) return g;
+    const { fonte, edicao } = textoFonte(resposta, "percentual_na_receita_corrente", g.dados.fonte);
+    return {
+      ...g,
+      dados: {
+        ...g.dados,
+        titulo: `Composição das receitas correntes de Canaã dos Carajás, ${linhas[0].nome}–${linhas[linhas.length - 1].nome}`,
+        sub: "% da receita corrente bruta (Siconfi)",
+        fonte,
+        edicaoFonte: edicao,
+        real: true,
+        referenciaPalestra: false,
+        indicadorApi: "percentual_na_receita_corrente",
+        provisorio: temProvisorio(obs),
+        categorias: [
+          "CFEM declarada",
+          "Cota-parte do ICMS",
+          "Cota-parte do FPM",
+          "Impostos próprios",
+          "Demais receitas correntes",
+        ],
+        cores: ["#0f8a72", "#b88400", "#3d6fb0", "#7c914b", "#8a8f96"],
+        linhas,
+        nota: "Evolução da composição percentual da receita corrente bruta de Canaã dos Carajás (Siconfi). IPTU e ISSQN integram Impostos próprios; transferências de SUS e FUNDEB aparecem em Demais receitas. Método completo disponível no CSV.",
+      },
+    };
+  }
+
+  // Impostos próprios como % do PIB e % da receita corrente (`percentual_impostos_no_pib` + `percentual_impostos_na_receita_corrente`; F22)
+  if (alvo === "impostos_proprios") {
+    const obsPib = porInd.get("percentual_impostos_no_pib");
+    const obsRec = porInd.get("percentual_impostos_na_receita_corrente");
+    if (!obsPib?.length || !obsRec?.length) return g;
+    const anos = [...new Set(obsPib.map((o) => o.ano))].sort((a, b) => b - a);
+    const ultimoAno = anos.find((ano) =>
+      [IBGE_PARAUAPEBAS, IBGE_CANAA].every(
+        (id) =>
+          obsPib.some((o) => o.ano === ano && o.municipio_id === id && parseValor(o) !== null) &&
+          obsRec.some((o) => o.ano === ano && o.municipio_id === id && parseValor(o) !== null),
+      ),
+    );
+    if (ultimoAno === undefined) return g;
+    const par = (pred: (o: Observacao) => boolean): [number | null, number | null] => [
+      seriePorFiltro(obsPib, pred, [ultimoAno])[0],
+      seriePorFiltro(obsRec, pred, [ultimoAno])[0],
+    ];
+    const candidatas: Array<{ nome: string; cor: string; grupo?: string | null; vals: [number | null, number | null] }> = [
+      { nome: "Parauapebas", cor: COR_PARAUAPEBAS, vals: par((o) => o.municipio_id === IBGE_PARAUAPEBAS) },
+      { nome: "Canaã dos Carajás", cor: COR_CANAA, vals: par((o) => o.municipio_id === IBGE_CANAA) },
+      { nome: "RI Carajás", cor: COR_RI, grupo: "Média RI Carajás", vals: par((o) => o.nivel_territorial === "RI") },
+      { nome: "Pará", cor: COR_MIN_PA, grupo: null, vals: par((o) => o.nivel_territorial === "estado") },
+    ];
+    const series: Serie[] = candidatas
+      .filter((c) => c.vals.some((v) => v !== null))
+      .map((c) => ({ nome: c.nome, cor: c.cor, grupo: c.grupo, valores: c.vals }));
+    if (!series.length) return g;
+    const { fonte, edicao } = textoFonte(resposta, "percentual_impostos_no_pib", g.dados.fonte);
+    return {
+      ...g,
+      dados: {
+        ...g.dados,
+        titulo: `Impostos próprios, ${ultimoAno}`,
+        sub: "Como proporção do PIB e da receita corrente (%)",
+        fonte,
+        edicaoFonte: edicao,
+        real: true,
+        referenciaPalestra: false,
+        indicadorApi: "percentual_impostos_no_pib",
+        provisorio: temProvisorio([...obsPib, ...obsRec].filter((o) => o.ano === ultimoAno)),
+        categorias: ["% do PIB", "% da receita corrente"],
+        series,
+        nota: `Arrecadação própria municipal de impostos em proporção do PIB e da receita corrente bruta em ${ultimoAno} (Siconfi e IBGE). Método completo disponível no CSV.`,
+      },
+    };
+  }
+
+  // Canaã dos Carajás: despesa por função (`despesa_funcao_liquidada_percentual`; F22)
+  if (alvo === "despesa_funcao_canaa") {
+    const obs = porInd
+      .get("despesa_funcao_liquidada_percentual")
+      ?.filter((o) => o.municipio_id === IBGE_CANAA && o.categoria && /^\d{2}$/.test(o.categoria) && parseValor(o) !== null);
+    if (!obs?.length) return g;
+    const funcoesFixas = [
+      { cod: "04", nome: "Administração", cor: "#b88400" },
+      { cod: "12", nome: "Educação", cor: "#3d6fb0" },
+      { cod: "10", nome: "Saúde", cor: "#0f8a72" },
+      { cod: "15", nome: "Urbanismo", cor: "#c0407a" },
+    ];
+    const anos = [...new Set(obs.map((o) => o.ano))].sort((a, b) => a - b);
+    const linhas = anos
+      .map((ano) => {
+        const partes = funcoesFixas.map((f) => {
+          const item = obs.find((o) => o.ano === ano && o.categoria === f.cod);
+          return item ? parseValor(item) : null;
+        });
+        return partes.every((p) => p !== null) ? { nome: String(ano), partes: partes as number[] } : null;
+      })
+      .filter((l): l is { nome: string; partes: number[] } => l !== null);
+    if (!linhas.length) return g;
+    const { fonte, edicao } = textoFonte(resposta, "despesa_funcao_liquidada_percentual", g.dados.fonte);
+    return {
+      ...g,
+      dados: {
+        ...g.dados,
+        titulo: `Canaã dos Carajás: despesa por função, ${linhas[0].nome}–${linhas[linhas.length - 1].nome}`,
+        sub: "% da despesa total nas quatro principais funções (Siconfi)",
+        fonte,
+        edicaoFonte: edicao,
+        real: true,
+        referenciaPalestra: false,
+        indicadorApi: "despesa_funcao_liquidada_percentual",
+        provisorio: temProvisorio(obs),
+        categorias: funcoesFixas.map((f) => f.nome),
+        cores: funcoesFixas.map((f) => f.cor),
+        linhas,
+        nota: "Participação das quatro principais funções (Administração, Educação, Saúde e Urbanismo) na despesa liquidada total de Canaã dos Carajás (Siconfi). Demais funções ficam disponíveis no Explorador da despesa e no CSV.",
+      },
+    };
+  }
+
   // 5. Investimentos como % da despesa total (SICONFI) — F20: inclui RI Carajás e médias de grupo + nota amigável
   if (alvo === "percentual_investimento_na_despesa") {
     const obs = porInd.get("percentual_investimento_na_despesa");
@@ -679,8 +976,43 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
     };
   }
 
-  // 9. Investimento público pago (média da RI pronta em `investimento_pago_media_ri`; F29)
+  // 9. Investimento público pago (prefere `investimento_pago_por_habitante`; fallback para valor total + média RI)
   if (alvo === "investimento_pago") {
+    const obsPc = porInd
+      .get("investimento_pago_por_habitante")
+      ?.filter((o) => o.nivel_territorial === "município" && parseValor(o) !== null);
+    if (obsPc?.length) {
+      const ultimoAno = Math.max(...obsPc.map((o) => o.ano));
+      const doAno = obsPc.filter((o) => o.ano === ultimoAno);
+      const vP = seriePorMunicipio(doAno, IBGE_PARAUAPEBAS, [ultimoAno])[0];
+      const vC = seriePorMunicipio(doAno, IBGE_CANAA, [ultimoAno])[0];
+      if (vP !== null || vC !== null) {
+        const { fonte, edicao } = textoFonte(resposta, "investimento_pago_por_habitante", g.dados.fonte);
+        return {
+          ...g,
+          dados: {
+            ...g.dados,
+            titulo: `Investimento per capita, ${ultimoAno}`,
+            sub: "R$ por habitante (obras, instalações e equipamentos, grupo 4.4)",
+            fonte,
+            edicaoFonte: edicao,
+            real: true,
+            referenciaPalestra: false,
+            indicadorApi: "investimento_pago_por_habitante",
+            provisorio: temProvisorio(doAno),
+            casas: 0,
+            prefixo: true,
+            unidade: "R$ ",
+            itens: [
+              { nome: "Parauapebas", cor: COR_PARAUAPEBAS, valor: vP },
+              { nome: "Canaã dos Carajás", cor: COR_CANAA, valor: vC },
+            ],
+            nota: `Investimento pago por habitante declarado na DCA do Siconfi em ${ultimoAno} (população oficial do IBGE). Método completo disponível no CSV.`,
+          },
+        };
+      }
+    }
+
     const obs = porInd.get("investimento_pago");
     if (!obs?.length) return g;
     const munObs = obs.filter((o) => o.nivel_territorial === "município" && parseValor(o) !== null);
@@ -723,12 +1055,107 @@ function aplicarEconomica(g: Grafico, porInd: Map<string, Observacao[]>, respost
   return g;
 }
 
+function aplicarDespesaPerCapita(g: Grafico, porInd: Map<string, Observacao[]>, resposta: RespostaDimensao): Grafico {
+  const alvo = g.dados.indicadorAlvo;
+  if (!alvo || !alvo.startsWith("despesa_pc_")) return g;
+  const codFuncao = alvo.slice("despesa_pc_".length);
+  const obs = porInd
+    .get("despesa_funcao_liquidada_por_habitante")
+    ?.filter(
+      (o) =>
+        o.categoria === codFuncao &&
+        (o.municipio_id === IBGE_PARAUAPEBAS || o.municipio_id === IBGE_CANAA) &&
+        parseValor(o) !== null,
+    );
+  if (!obs?.length) return g;
+  const { fonte, edicao } = textoFonte(resposta, "despesa_funcao_liquidada_por_habitante", g.dados.fonte);
+
+  if (g.tipo === "barrasH") {
+    const ultimoAno = Math.max(...obs.map((o) => o.ano));
+    const doAno = obs.filter((o) => o.ano === ultimoAno);
+    const vP = seriePorMunicipio(doAno, IBGE_PARAUAPEBAS, [ultimoAno])[0];
+    const vC = seriePorMunicipio(doAno, IBGE_CANAA, [ultimoAno])[0];
+    if (vP === null && vC === null) return g;
+    return {
+      ...g,
+      dados: {
+        ...g.dados,
+        titulo: g.dados.titulo.replace(/\d{4}$/, String(ultimoAno)),
+        sub: "R$ por habitante, valores nominais (Siconfi e IBGE)",
+        fonte,
+        edicaoFonte: edicao,
+        real: true,
+        referenciaPalestra: false,
+        indicadorApi: "despesa_funcao_liquidada_por_habitante",
+        provisorio: temProvisorio(doAno),
+        casas: 0,
+        prefixo: true,
+        unidade: "R$ ",
+        itens: [
+          { nome: "Parauapebas", cor: COR_PARAUAPEBAS, valor: vP },
+          { nome: "Canaã dos Carajás", cor: COR_CANAA, valor: vC },
+        ],
+        nota: `Despesa liquidada por habitante na função ${codFuncao} em ${ultimoAno} (Siconfi, com população oficial do IBGE). Método completo disponível no CSV.`,
+      },
+    };
+  }
+
+  const anosPolos = obs.map((o) => o.ano);
+  const anoInicial = Math.min(...anosPolos);
+  const anoFinal = Math.max(...anosPolos);
+  const anosNum = Array.from({ length: anoFinal - anoInicial + 1 }, (_, i) => anoInicial + i);
+  const valsP = seriePorMunicipio(obs, IBGE_PARAUAPEBAS, anosNum);
+  const valsC = seriePorMunicipio(obs, IBGE_CANAA, anosNum);
+  if (!valsP.some((v) => v !== null) && !valsC.some((v) => v !== null)) return g;
+  return {
+    ...g,
+    dados: {
+      ...g.dados,
+      titulo: g.dados.titulo.replace(/\d{4}–\d{4}$/, `${anoInicial}–${anoFinal}`),
+      sub: "R$ por habitante, valores nominais (Siconfi e IBGE)",
+      fonte,
+      edicaoFonte: edicao,
+      real: true,
+      referenciaPalestra: false,
+      indicadorApi: "despesa_funcao_liquidada_por_habitante",
+      provisorio: temProvisorio(obs),
+      casas: 0,
+      prefixo: true,
+      unidade: "R$ ",
+      rotulos: anosNum.map(String),
+      conectarLacunas: false,
+      series: [
+        {
+          nome: "Parauapebas",
+          cor: COR_PARAUAPEBAS,
+          tracejado: false,
+          valores: valsP,
+          ...estadoProvisorioPorAno(obs, (o) => o.municipio_id === IBGE_PARAUAPEBAS, anosNum),
+        },
+        {
+          nome: "Canaã dos Carajás",
+          cor: COR_CANAA,
+          tracejado: false,
+          valores: valsC,
+          ...estadoProvisorioPorAno(obs, (o) => o.municipio_id === IBGE_CANAA, anosNum),
+        },
+      ],
+      nota: `Despesa liquidada por habitante na função ${codFuncao} (Siconfi, com população oficial do IBGE; em 2022 e 2023 o denominador vem do Censo). Anos sem valor publicado permanecem vazios. Método completo disponível no CSV.`,
+    },
+  };
+}
+
 function aplicarSocial(g: Grafico, porInd: Map<string, Observacao[]>, resposta: RespostaDimensao): Grafico {
   if (g.dados.indicadorAlvo === "populacao_estimada") {
-    const obs = porInd.get("populacao_estimada");
-    if (!obs?.length) return g;
-    const anosNum = [...new Set(obs.map((o) => o.ano))].sort((a, b) => a - b);
-    if (!anosNum.length) return g;
+    const obsEst = porInd.get("populacao_estimada") ?? [];
+    const obsCenso = porInd.get("populacao_censitaria") ?? [];
+    const todas = [...obsEst, ...obsCenso];
+    if (!todas.length) return g;
+    const anosTodos = todas.filter((o) => parseValor(o) !== null).map((o) => o.ano);
+    if (!anosTodos.length) return g;
+    const anoInicial = Math.min(...anosTodos);
+    const anoFinal = Math.max(...anosTodos);
+    const anosNum = Array.from({ length: anoFinal - anoInicial + 1 }, (_, i) => anoInicial + i);
 
     const obsMediaRi = porInd.get("populacao_estimada_media_ri") ?? [];
     const mediaRI = seriePorFiltro(obsMediaRi, (o) => o.nivel_territorial === "RI", anosNum, 1000);
@@ -738,13 +1165,13 @@ function aplicarSocial(g: Grafico, porInd: Map<string, Observacao[]>, resposta: 
         nome: "Parauapebas",
         cor: COR_PARAUAPEBAS,
         tracejado: false,
-        valores: seriePorMunicipio(obs, IBGE_PARAUAPEBAS, anosNum, 1000),
+        valores: seriePorMunicipio(obsEst, IBGE_PARAUAPEBAS, anosNum, 1000),
       },
       {
         nome: "Canaã dos Carajás",
         cor: COR_CANAA,
         tracejado: false,
-        valores: seriePorMunicipio(obs, IBGE_CANAA, anosNum, 1000),
+        valores: seriePorMunicipio(obsEst, IBGE_CANAA, anosNum, 1000),
       },
     ];
     if (mediaRI.some((v) => v !== null)) {
@@ -755,23 +1182,43 @@ function aplicarSocial(g: Grafico, porInd: Map<string, Observacao[]>, resposta: 
         valores: mediaRI,
       });
     }
+    const censoP = seriePorMunicipio(obsCenso, IBGE_PARAUAPEBAS, anosNum, 1000);
+    const censoC = seriePorMunicipio(obsCenso, IBGE_CANAA, anosNum, 1000);
+    if (censoP.some((v) => v !== null)) {
+      series.push({
+        nome: "Parauapebas (Censo)",
+        grupo: "Parauapebas",
+        cor: COR_PARAUAPEBAS,
+        tracejado: true,
+        valores: censoP,
+      });
+    }
+    if (censoC.some((v) => v !== null)) {
+      series.push({
+        nome: "Canaã dos Carajás (Censo)",
+        grupo: "Canaã dos Carajás",
+        cor: COR_CANAA,
+        tracejado: true,
+        valores: censoC,
+      });
+    }
 
     const { fonte, edicao } = textoFonte(resposta, "populacao_estimada", g.dados.fonte);
     return {
       ...g,
       dados: {
         ...g.dados,
-        titulo: `Evolução da população, ${anosNum[0]}–${anosNum[anosNum.length - 1]}`,
+        titulo: `Evolução da população, ${anoInicial}–${anoFinal}`,
         fonte,
         edicaoFonte: edicao,
         real: true,
         referenciaPalestra: false,
         indicadorApi: "populacao_estimada",
-        provisorio: temProvisorio(obs),
+        provisorio: temProvisorio(todas),
         rotulos: anosNum.map(String),
         conectarLacunas: false,
         series,
-        nota: "Estimativas populacionais oficiais do IBGE (SIDRA), sem interpolação para anos sem divulgação. Método completo disponível no CSV.",
+        nota: "Estimativas populacionais oficiais do IBGE (linhas contínuas) e população censitária em 2022–2023 (séries separadas, sem ligar a quebra de método). Anos sem divulgação permanecem vazios. Método completo disponível no CSV.",
       },
     };
   }
@@ -795,6 +1242,8 @@ export function aplicarDadosDaApi(
     secoes: baseSanitizada.secoes.map((sec) => ({
       ...sec,
       graficos: sec.graficos.map((g) => {
+        const comDesp = aplicarDespesaPerCapita(g, porInd, resposta);
+        if (comDesp !== g) return comDesp;
         if (dimId === "economica") return aplicarEconomica(g, porInd, resposta);
         if (dimId === "social") return aplicarSocial(g, porInd, resposta);
         return g;
