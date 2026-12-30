@@ -300,7 +300,11 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
   - **RI:** a média por município da RI sai nas mesmas quatro variantes e nos mesmos recortes; o total de municípios é 12. A média é conferida quando a soma do arquivo iguala a da CFEM arrecadada publicada, que é conferida por município e mês.
   - **Cota municipal estimada:** a RI, o Pará e o Brasil ganham também a média da cota do município produtor, pela lei do ano (`cfem_cota_municipal_media`) e pela regra atual em todos os anos (`cfem_cota_municipal_regra_atual_media`), com as versões acumuladas. É estimativa (RN-CFE-26), não o valor repassado.
   - **Autuações:** a RI, o Pará e o Brasil têm também a média anual das autuações (`cfem_autuada_media`), publicada com a fonte das autuações (RN-CFE-13), nas mesmas quatro variantes.
-- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026, de 23/12/2026 e de 25/12/2026; `obcefem_api`, README §Filtros e `app/dominio.py`.
+- **Mineradores do Pará (DECISÃO-MANTENEDOR de 30/12/2026):** a média por município sai também para os 8 mineradores do Pará da RN-TER-09, sem Parauapebas e Canaã dos Carajás.
+  - **Denominador:** como nas outras médias, "com registro" divide só por quem teve CFEM no ano, e "todos" divide sempre por 8. Só diferem em 2013, sem Terra Santa (R$ 5.739.105,31 com 7 e R$ 5.021.717,15 com 8, na cota municipal), e em 2014, sem Curionópolis (R$ 8.862.889,38 e R$ 7.755.028,20).
+  - **Alcance:** a cota municipal pela lei do ano e pela regra atual e a CFEM arrecadada, no ano, no acumulado de janeiro até o mês e na soma de vários anos. A série começa em 2013.
+  - **Identificador do grupo:** `maiores_mineradores_para`.
+- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026, de 23/12/2026, de 25/12/2026 e de 30/12/2026 (mineradores do Pará); `obcefem_api`, README §Filtros e `app/dominio.py`.
 - **Relacionadas:** RN-TER-09, RN-MOD-03, RN-MOD-17, RN-MOD-18, RN-VPU-07
 
 ### RN-CFE-28: Substâncias agrupadas pelo nome sem o prefixo "MINÉRIO DE"
