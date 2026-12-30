@@ -162,7 +162,7 @@ Estas 14 regras foram deduzidas ou vêm só de fontes históricas (CONSUMO, MAPA
 
 ## 6. Conflitos com o Product Backlog
 
-O [Product Backlog](../produto/backlog.md) (retrato de 12/11/2026, atualizado em 19/11/2026 sem mudança no texto dos itens) diz o que o produto deve entregar; ele não é fonte de regra. Em cinco pontos o texto dos itens contradiz regras vigentes. As duas versões ficam registradas; cada ponto espera decisão do mantenedor, e a coluna Situação mostra os já decididos. Nenhuma regra mudou de status por causa desta seção.
+O [Product Backlog](../produto/backlog.md) (retrato de 12/11/2026, atualizado em 19/11/2026 e em 30/12/2026 sem mudança no texto dos itens) diz o que o produto deve entregar; ele não é fonte de regra. Em cinco pontos o texto dos itens contradiz regras vigentes. As duas versões ficam registradas; cada ponto espera decisão do mantenedor, e a coluna Situação mostra os já decididos. Nenhuma regra mudou de status por causa desta seção.
 
 | # | Ponto | Backlog (12/11/2026) | Regras | Situação |
 | --- | --- | --- | --- | --- |
