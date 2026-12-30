@@ -7,7 +7,15 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import Response
 
-from observatorio.api.controllers.comum import CACHE_CONTROL, etag_da_resposta, nao_mudou, texto_seguro
+from observatorio.api.controllers.comum import (
+    CABECALHO_AUSENTES,
+    CACHE_CONTROL,
+    DESCRICAO_AUSENTES,
+    cabecalho_indicadores_ausentes,
+    etag_da_resposta,
+    nao_mudou,
+    texto_seguro,
+)
 from observatorio.api.dtos.agregacao import Agregado, RespostaAgregacao
 from observatorio.api.dtos.publicacao import Erro, ErroFiltro
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
@@ -158,10 +166,10 @@ Filtros = Annotated[Recorte, Depends(_recorte)]
 def _responder(request: Request, recorte: Recorte, formato: Literal["json", "csv"]) -> Response:
     try:
         pacote = ler_pacote()
+        resposta = agregar(recorte, pacote)
         etag = etag_da_resposta(request, pacote)
         if (sem_mudanca := nao_mudou(request, etag)) is not None:
             return sem_mudanca
-        resposta = agregar(recorte, pacote)
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
     except RespostaGrande as erro:
@@ -169,6 +177,11 @@ def _responder(request: Request, recorte: Recorte, formato: Literal["json", "csv
     cabecalhos = {"ETag": etag, "Cache-Control": CACHE_CONTROL}
     if formato == "json":
         return Response(resposta.model_dump_json(), media_type="application/json", headers=cabecalhos)
+    cabecalhos.update(cabecalho_indicadores_ausentes((resposta.status.indicador,), pacote))
+    if not resposta.dados:
+        consulta = str(request.query_params)
+        destino = f"{recorte.indicador}?{consulta}" if consulta else recorte.indicador
+        cabecalhos["Link"] = f'<{destino}>; rel="alternate"; type="application/json"'
     saida = io.StringIO()
     escritor = csv.DictWriter(
         saida, fieldnames=[*Agregado.model_fields, "metodo", "limitacoes"], delimiter=";"
@@ -190,6 +203,13 @@ def _responder(request: Request, recorte: Recorte, formato: Literal["json", "csv
         200: {
             "description": "As mesmas somas do JSON, em UTF-8 com BOM e ponto e vírgula, com fonte, método e limitações.",
             "content": {"text/csv": {"schema": {"type": "string"}}},
+            "headers": {
+                CABECALHO_AUSENTES: DESCRICAO_AUSENTES,
+                "Link": {
+                    "description": "Com o CSV vazio, aponta para o JSON do mesmo recorte com notas e cobertura.",
+                    "schema": {"type": "string"},
+                },
+            },
         },
         **ERROS,
     },

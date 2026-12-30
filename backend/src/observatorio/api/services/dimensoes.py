@@ -29,13 +29,14 @@ from observatorio.api.repositories.publicacao import (
     indicadores_publicados,
     ler_ponteiro,
     manifesto_publicado,
+    normalizar_ids,
     populacao_publicada,
     resolver_pacote,
 )
 from observatorio.api.services import valor_real
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.modelo.territorios import MINERADORES_DO_PARA_SEM_FOCO
-from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO, MESES_AUSENTES_NO_ARQUIVO
+from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO, meses_tolerados
 from observatorio.modelo.valor_real import AVISO_PIB, DO_PIB, SUFIXO, Correcao, nominal_de, tem_valor_real
 from observatorio.modelo.valor_real import INDICADOR as IPCA
 
@@ -544,7 +545,7 @@ def _montar_versao(pasta: Path, descricao: DescricaoPacote) -> Pacote:
             raise ValueError("Controle inválido")
     except (OSError, ValueError, RecursionError) as erro:
         raise PublicacaoInvalida("Controle do assistente inválido") from erro
-    return Pacote(definicoes, populacao, descricao.versao, consumo)
+    return Pacote(definicoes, populacao, descricao.versao, normalizar_ids(consumo))
 
 
 def _montar_e_trocar(
@@ -742,12 +743,16 @@ def _resumo(id_: str, pacote: Pacote) -> _Resumo:
     return resumo
 
 
-POSTERIORES_AO_MANIFESTO = {
-    "pib_per_capita": "PIB per capita",
-    "populacao_censitaria": "População do Censo 2022 e da relação de 2023",
-    **{i: f"`{i}`" for i in (*POR_HABITANTE_IBGE, *CONTAS_PRONTAS, *COMPLEMENTOS_CFEM, IPCA)},
+_INDICADORES_BASE = {
+    "populacao_estimada",
+    "cfem_arrecadada",
+    "despesa_funcao_empenhada",
+    "despesa_funcao_liquidada",
+    "despesa_funcao_paga",
+    "preco_cobre",
 }
-"""Indicadores que podem faltar no manifesto de um pacote antigo, que continua legível (RN-VPU-03)."""
+"""Indicadores da Fase 1 que permanecem na API; a entrada antiga e genérica de ferro saiu com o Pink Sheet."""
+_MOTIVO_AUSENTE = "O pacote publicado é anterior à inclusão desta série no manifesto."
 
 
 def _metadados(id_: str, pacote: Pacote) -> Metadados:
@@ -755,19 +760,19 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
         return Metadados(
             fonte="IBGE, PIB dos Municípios, base 2010–2023 (TXT)",
             metodo="Valor oficial do PIB por habitante a preços correntes.",
-            limitacoes="O pacote publicado é anterior à inclusão desta série.",
-        )
-    if id_ in POSTERIORES_AO_MANIFESTO and id_ not in pacote.definicoes:
-        return Metadados(
-            fonte="IBGE" if id_ == "populacao_censitaria" else "Calculado pelo observatório",
-            metodo="Sem descrição no pacote publicado.",
-            limitacoes="O pacote publicado é anterior à inclusão desta série.",
+            limitacoes=_MOTIVO_AUSENTE,
         )
     if id_ not in pacote.definicoes and (nominal := _nominal(id_, pacote)) is not None:
         return Metadados(
             fonte="Calculado pelo observatório",
             metodo=f"Valor de `{nominal}` corrigido pelo IPCA (RN-MOD-28).",
             limitacoes=valor_real.SEM_IPCA,
+        )
+    if id_ not in pacote.definicoes:
+        return Metadados(
+            fonte="IBGE" if id_ == "populacao_censitaria" else "Sem definição no pacote publicado.",
+            metodo="Sem descrição no pacote publicado.",
+            limitacoes=_MOTIVO_AUSENTE,
         )
     definicao = pacote.definicoes[id_]
     return Metadados(
@@ -808,12 +813,15 @@ def status_indicador(id_: str, pacote: Pacote) -> StatusDaConsulta:
 
 
 def _status(id_: str, pacote: Pacote, motivo_padrao: str | None = None) -> StatusIndicador:
-    resumo = _resumo(id_, pacote)
     nominal = _nominal(id_, pacote)
+    validar_manifesto_indicadores((nominal or id_,), pacote)
+    resumo = _resumo(id_, pacote)
     originais = bool(pacote.por_indicador.get(id_)) or (
         nominal is not None and resumo.ano_referencia is not None
     )
-    if nominal is not None and pacote.correcao is None:
+    if nominal is None and id_ not in pacote.definicoes:
+        motivo_padrao = _MOTIVO_AUSENTE
+    elif nominal is not None and pacote.correcao is None:
         motivo_padrao = valor_real.SEM_IPCA
     elif nominal is not None and pacote.por_indicador.get(nominal):
         motivo_padrao = "Nenhum período do indicador tem o IPCA publicado (RN-MOD-28)."
@@ -856,12 +864,16 @@ def status_geral(pasta: Path | None = None, pacote: Pacote | None = None) -> lis
 
 
 def validar_manifesto_dimensao(dimensao: str, pacote: Pacote) -> None:
-    """RN-VPU-03: exige os indicadores da dimensão, com compatibilidade para pacotes anteriores (`POSTERIORES_AO_MANIFESTO`)."""
+    """RN-VPU-03: exige as definições de base e dos indicadores publicados na dimensão."""
+    validar_manifesto_indicadores(DIMENSOES[dimensao], pacote)
+
+
+def validar_manifesto_indicadores(indicadores: Iterable[str], pacote: Pacote) -> None:
+    """RN-VPU-03: aceita séries posteriores ausentes, preservando a validação das séries com dados."""
     faltantes = [
         id_
-        for id_ in DIMENSOES[dimensao]
-        if id_ not in pacote.definicoes
-        and (id_ not in POSTERIORES_AO_MANIFESTO or pacote.por_indicador.get(id_))
+        for id_ in indicadores
+        if id_ not in pacote.definicoes and (id_ in _INDICADORES_BASE or id_ in pacote.por_indicador)
     ]
     if faltantes:
         # Só os primeiros: com a dimensão inteira faltando, a lista passaria do tamanho de uma mensagem de erro.
@@ -1183,11 +1195,7 @@ def consultar(
     if pacote.correcao:  # depois da soma do ano, para o total anual usar a média do índice (RN-MOD-28)
         linhas += [valor_real.corrigir(o, pacote.correcao) for o in a_corrigir]
     lacunas = LACUNAS[dimensao].copy()
-    lacunas.extend(
-        f"{nome}: o pacote publicado é anterior à inclusão desta série."
-        for id_, nome in POSTERIORES_AO_MANIFESTO.items()
-        if id_ in permitidos and id_ not in pacote.definicoes
-    )
+    lacunas.extend(f"{id_}: {_MOTIVO_AUSENTE}" for id_ in permitidos if id_ not in pacote.definicoes)
     lacunas.extend(
         f"`{id_}`: {MOTIVOS[id_]}"
         for id_ in COMPLEMENTOS_CFEM
@@ -1261,6 +1269,7 @@ def agregar_anos(observacoes: list[Observacao]) -> tuple[list[Observacao], list[
     saida = [o for o in observacoes if o.indicador not in MENSAIS or o.mes is None]
     notas: list[str] = []
     vistas: set[str] = set()
+    tolerados = meses_tolerados(observacoes)
     for item in observacoes:
         if item.indicador in MENSAIS and item.mes is not None:
             grupos[(item.indicador, item.municipio_id, item.ano, item.categoria)].append(item)
@@ -1269,7 +1278,7 @@ def agregar_anos(observacoes: list[Observacao]) -> tuple[list[Observacao], list[
         saida.extend(anuais)
         notas.extend(avisos)
     for (indicador, codigo, ano, categoria), meses in grupos.items():
-        faltam = MESES_AUSENTES_NO_ARQUIVO.get((indicador, ano), frozenset())
+        faltam = tolerados if indicador == CFEM_RECEBIDA and ano == 2025 else frozenset()
         esperados = set(range(1, 13)) - faltam
         if indicador == "cfem_arrecadada":
             rotulo = f"{codigo}/{ano}"

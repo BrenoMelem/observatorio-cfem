@@ -8,7 +8,7 @@ autuação fica ausente, não zero (RN-MOD-10). A série pode encolher (RN-CFE-1
 - `cfem_autuada`: a soma do ano por município e na RI, arredondada só no fim (RN-CFE-11).
 - `cfem_autuada_media`: a média do ano por município da RI, do Pará e do Brasil, nas quatro variantes da RN-CFE-27.
 
-O que reprova o lote: linha idêntica (RN-VPU-11), autuação da RI repetida ou nenhuma autuação na RI.
+O que reprova o lote: linha idêntica (RN-VPU-11), autuação da RI repetida ou edição sem autuações válidas.
 """
 
 from collections import Counter
@@ -16,7 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from observatorio.fontes.anm_autuacao import AVISO, INDICADOR_EVENTO, VERSAO
 from observatorio.modelo.lote import LoteAutuacoes, Resultado
-from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.observacao import Observacao, natureza_calculada
 from observatorio.modelo.territorios import MUNICIPIOS
 from observatorio.validacao.cfem_estimada import TERRITORIOS
 from observatorio.validacao.cfem_medias import CATEGORIAS, denominador
@@ -28,6 +28,7 @@ INDICADORES = (INDICADOR_EVENTO, INDICADOR, INDICADOR_MEDIA)
 
 def _anual(lote: LoteAutuacoes, indicador: str, nivel: str, ano: int, valor: Decimal) -> dict[str, object]:
     """Os campos comuns da série anual e das médias (RN-MOD-03)."""
+    arredondado = valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return {
         "indicador": indicador,
         "municipio_id": None,
@@ -35,9 +36,9 @@ def _anual(lote: LoteAutuacoes, indicador: str, nivel: str, ano: int, valor: Dec
         "nivel_territorial": nivel,
         "ano": ano,
         "mes": None,
-        "valor": valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+        "valor": arredondado,
         "unidade": "BRL nominal",
-        "natureza_valor": "informado",
+        "natureza_valor": natureza_calculada(valor, arredondado),
         "estado_validacao": _estado(lote, ano),
         "fonte": "Calculado pelo observatório a partir de ANM, CFEM_Autuacao.csv",
         "edicao_fonte": lote.sha256,
@@ -58,8 +59,8 @@ def validar(lote: LoteAutuacoes) -> Resultado:
     erros = [f"Linha idêntica no arquivo, processo {p} (RN-VPU-11)" for p in lote.repetidas]
     chaves = Counter((o.processo_cobranca, o.numero_auto) for o in lote.eventos)
     erros += [f"Autuação repetida na RI: processo {p}, auto {a}" for (p, a), n in chaves.items() if n > 1]
-    if not lote.eventos:
-        erros.append("Nenhuma autuação nos municípios da RI")
+    if not lote.eventos and not lote.acumulados:
+        erros.append("Edição sem autuações válidas para verificar a retirada das anteriores (RN-CFE-15)")
     observacoes = [o.model_copy(update={"estado_validacao": _estado(lote, o.ano)}) for o in lote.eventos]
     for (codigo, ano), soma in sorted(lote.somas.items()):
         da_ri = codigo == "RI"

@@ -143,6 +143,11 @@ paths:
               example: |
                 indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;territorio_id;territorio_nome;substancia;titular_id;titular_nome;processo_cobranca;numero_auto;processo_minerario;ano_publicacao;mes_publicacao;metodo;limitacoes
                 cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;;;;;;;;;;;…;…
+          headers:
+            X-Indicadores-Ausentes:
+              description: IDs separados por vírgula das séries solicitadas ausentes no manifesto do pacote publicado.
+              schema:
+                type: string
         '404':
           description: Dimensão desconhecida.
           content:
@@ -589,6 +594,15 @@ paths:
           description: As mesmas somas do JSON, em UTF-8 com BOM e ponto e vírgula, com fonte, método e limitações.
           content:
             text/csv:
+              schema:
+                type: string
+          headers:
+            X-Indicadores-Ausentes:
+              description: IDs separados por vírgula das séries solicitadas ausentes no manifesto do pacote publicado.
+              schema:
+                type: string
+            Link:
+              description: Com o CSV vazio, aponta para o JSON do mesmo recorte com notas e cobertura.
               schema:
                 type: string
         '404':
@@ -1055,6 +1069,11 @@ paths:
             text/csv:
               schema:
                 type: string
+          headers:
+            X-Indicadores-Ausentes:
+              description: IDs separados por vírgula das séries solicitadas ausentes no manifesto do pacote publicado.
+              schema:
+                type: string
         '404':
           description: Indicador sem resumo.
           content:
@@ -1381,6 +1400,8 @@ components:
           enum:
           - informado
           - zero real
+          - zero calculado
+          - zero arredondado
           title: Natureza Valor
         valor_base:
           anyOf:
@@ -1412,16 +1433,18 @@ components:
         parcial:
           type: boolean
           title: Parcial
-          description: 'Verdadeiro se algum mês do período pedido não tem publicação em nenhum município da RI:
-            o ano em aberto (RN-CFE-06) ou um mês ausente no arquivo da ANM (RN-CFE-08). Nas autuações, que não
-            têm mês, se a soma inclui o ano da coleta, que ainda pode receber autuações.'
+          description: Verdadeiro se a soma ou a base inclui observações provisórias (RN-CFE-06) ou se algum mês pedido
+            não tem publicação em nenhum município da RI (RN-CFE-08). As autuações do ano da coleta são provisórias.
         ultimo_mes:
           anyOf:
           - type: integer
           - type: 'null'
           title: Ultimo Mes
-          description: Último mês publicado na RI no ano mais recente somado; no ano parcial, até onde a soma vai.
-            Nulo nas autuações.
+          description: Último mês efetivamente incluído no valor, no ano mais recente da soma. Nulo nas autuações.
+        municipios_com_valor:
+          type: integer
+          title: Municipios Com Valor
+          description: Municípios distintos que compõem o valor, incluindo zeros informados.
         municipios_com_meses_ausentes:
           type: integer
           title: Municipios Com Meses Ausentes
@@ -1432,8 +1455,8 @@ components:
           - type: string
           - type: 'null'
           title: Aviso
-          description: O que falta na soma, em texto; nulo se nada falta. Nas autuações, vem sempre, com a ressalva
-            de que são cobrança (RN-CFE-17) e os anos e municípios sem autuação.
+          description: Ressalvas de cobertura, inclusive meses com arrecadação geral e sem linha no detalhe pedido.
+            Nas autuações, informa que os valores são de cobrança (RN-CFE-17) e cobre anos e municípios sem autuação.
         fonte:
           type: string
           title: Fonte
@@ -1539,6 +1562,7 @@ components:
       - estado_validacao
       - parcial
       - ultimo_mes
+      - municipios_com_valor
       - municipios_com_meses_ausentes
       - aviso
       - fonte
@@ -1715,7 +1739,7 @@ components:
           - type: 'null'
           title: Valor
           description: Valor do indicador. Dinheiro sai como texto decimal (por exemplo, "120784171.37") para não
-            perder centavos (RN-CFE-11). Nulo quando a natureza não é `informado` nem `zero real`.
+            perder centavos (RN-CFE-11). Nulo quando a natureza indica um valor indisponível.
         unidade:
           type: string
           title: Unidade
@@ -1725,11 +1749,13 @@ components:
           enum:
           - informado
           - zero real
+          - zero calculado
+          - zero arredondado
           - ausente
           - não divulgado
           - não aplicável
           title: Natureza Valor
-          description: Distingue zero real de ausência; ausência nunca vira zero (RN-MOD-12).
+          description: Distingue zero explícito, calculado ou arredondado de um valor indisponível (RN-MOD-06/12).
         estado_validacao:
           type: string
           enum:
@@ -2117,6 +2143,7 @@ components:
         nivel_territorial:
           type: string
           title: Nivel Territorial
+          description: Nível da série; `recorte` na soma de parte dos municípios da RI.
         municipio_id:
           anyOf:
           - type: string
@@ -2145,6 +2172,12 @@ components:
           - type: 'null'
           title: Grupo
           description: Grupo da média, no nível `grupo`.
+        municipios_agregados:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Municipios Agregados
+          description: Códigos IBGE separados por vírgula; cada ano da soma cobre todos esses municípios.
         categoria:
           anyOf:
           - type: string
@@ -2229,9 +2262,9 @@ components:
           - type: string
           - type: 'null'
           title: Anos Sem Valor
-          description: Anos entre o inicial e o final que ficaram fora, separados por vírgula.
+          description: Anos ou intervalos entre o inicial e o final que ficaram fora, separados por vírgula.
           examples:
-          - '2022'
+          - 2011 a 2019, 2021
         aviso:
           anyOf:
           - type: string
@@ -2241,11 +2274,37 @@ components:
         fonte:
           type: string
           title: Fonte
+          description: Fontes dos pontos usados nas contas, separadas por ponto e vírgula.
+        edicao_fonte:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Edicao Fonte
+          description: Edições dos pontos usados, separadas por ponto e vírgula.
         atualizado_em:
           anyOf:
           - type: string
           - type: 'null'
           title: Atualizado Em
+          description: Data de coleta mais recente entre os pontos usados.
+        versao_tratamento:
+          type: string
+          title: Versao Tratamento
+          description: Versões dos pontos usados, separadas por ponto e vírgula.
+        conferencia:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Conferencia
+          description: Pior marca de conferência entre os pontos usados (RN-VPU-07).
+        natureza_valor:
+          type: string
+          title: Natureza Valor
+          description: Natureza dos pontos usados, separada por ponto e vírgula.
+        estado_validacao:
+          type: string
+          title: Estado Validacao
+          description: Todos os pontos usados são validados.
       type: object
       required:
       - indicador
@@ -2255,6 +2314,7 @@ components:
       - territorio_id
       - territorio_nome
       - grupo
+      - municipios_agregados
       - categoria
       - categoria_nome
       - substancia
@@ -2276,7 +2336,12 @@ components:
       - anos_sem_valor
       - aviso
       - fonte
+      - edicao_fonte
       - atualizado_em
+      - versao_tratamento
+      - conferencia
+      - natureza_valor
+      - estado_validacao
       title: Resumo
       description: Uma série anual resumida. Só entram anos fechados, validados e completos.
     Saude:
