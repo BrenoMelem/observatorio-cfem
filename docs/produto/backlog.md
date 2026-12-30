@@ -6,9 +6,9 @@ O retrato anterior era de 19/11/2026. Em 30/12/2026 entraram 56 subtarefas do qu
 
 Como ler este arquivo:
 
-- **A lista viva fica na ferramenta de gestão.** Aqui está a cópia de uma data. Ao exportar de novo, troque as tabelas das seções 1 e 2 e a data acima, e revise a seção 3.
+- **A lista viva fica na ferramenta de gestão.** Aqui está a cópia de uma data. Ao exportar de novo, troque as tabelas das seções 1 e 2, a seção 6 e a data acima, e revise a seção 3.
 - **O backlog diz o que o produto deve entregar e quando.** Ele não é fonte de regra de negócio: uma regra só nasce ou muda por decisão do mantenedor, como descreve o [README das regras](../regras-de-negocio/README.md).
-- **As seções 1 e 2 são a exportação, sem alteração de conteúdo.** As seções 3 a 5 são leitura feita neste repositório em 12/11/2026 e revista em 19/11/2026 e, em parte, em 30/12/2026 (PB-01, PB-02, PB-05, PB-14, PB-41 e prazos): ligam cada item às regras e decisões que já existem e apontam o que falta ou conflita.
+- **As seções 1, 2 e 6 vêm da ferramenta de gestão, sem alteração de conteúdo.** A seção 6 traz os critérios de aceite, o épico, as dependências, as notas das subtarefas e o link de cada tarefa. As seções 3 a 5 são leitura feita neste repositório em 12/11/2026 e revista em 19/11/2026 e, em parte, em 30/12/2026 (PB-01, PB-02, PB-05, PB-14, PB-41 e prazos): ligam cada item às regras e decisões que já existem e apontam o que falta ou conflita.
 
 ## 1. Entregas contratuais
 
@@ -32,13 +32,13 @@ As três estão PENDENTES. A [1.6] tem duas subtarefas, listadas na seção 2.
 | PB-06 | Carregar a série histórica de 10 anos de arrecadação e uso da CFEM dos dois municípios | EM PROGRESSO | 31/12/2026 | Alta | 4 (4 concluídas) |
 | PB-07 | Carregar a base socioeconômica e socioambiental (dimensões social, econômica, ambiental e institucional) | EM PROGRESSO | 28/02/2027 | Alta | 8 (4 concluídas) |
 | PB-08 | Automatizar a atualização periódica das fontes (ANM, TCM-PA, orçamentos municipais) | EM PROGRESSO | 31/05/2027 | Normal | 5 (2 concluídas) |
-| PB-09 | Como pesquisador, quero o catálogo de metadados e o dicionário de dados para entender a origem de cada variável | EM PROGRESSO | 31/03/2027 | Alta | 2 (1 concluídas) |
+| PB-09 | Como pesquisador, quero o catálogo de metadados e o dicionário de dados para entender a origem de cada variável | EM PROGRESSO | 31/03/2027 | Alta | 2 (1 concluída) |
 | PB-10 | Como cidadão, quero consultar e baixar a base de dados (CSV/API) para fazer minhas próprias análises | EM PROGRESSO | 31/05/2027 | Alta | 5 (4 concluídas) |
 | PB-11 | Como cidadão, quero ver um painel da arrecadação da CFEM ao longo do tempo para acompanhar quanto cada município recebe | EM PROGRESSO | 31/03/2027 | Alta | 4 (2 concluídas) |
 | PB-12 | Como conselheiro, quero ver onde os recursos da CFEM e do orçamento foram aplicados (por área) para avaliar as prioridades | EM PROGRESSO | 30/04/2027 | Alta | 4 (2 concluídas) |
 | PB-13 | Como gestor, quero ver o quadro de indicadores por dimensão para avaliar o desenvolvimento municipal | EM PROGRESSO | 30/04/2027 | Alta | 3 (0 concluídas) |
 | PB-14 | Como usuário, quero filtrar painéis por período, município e dimensão | EM PROGRESSO | 31/05/2027 | Alta | 3 (2 concluídas) |
-| PB-15 | Como usuário, quero comparar indicadores entre municípios e ao longo do tempo | EM PROGRESSO | 30/06/2027 | Normal | 2 (1 concluídas) |
+| PB-15 | Como usuário, quero comparar indicadores entre municípios e ao longo do tempo | EM PROGRESSO | 30/06/2027 | Normal | 2 (1 concluída) |
 | PB-16 | Publicar as visualizações das análises estatísticas e correlações (CFEM × indicadores) | PENDENTE | 30/06/2027 | Alta | — |
 | PB-17 | Como cidadão, quero ler artigos curtos sobre as análises dos indicadores | PENDENTE | 30/09/2027 | Alta | — |
 | PB-18 | Como participante dos cursos, quero acessar cartilha, apresentação e guia de uso na plataforma | PENDENTE | 30/09/2027 | Normal | — |
@@ -54,11 +54,11 @@ As três estão PENDENTES. A [1.6] tem duas subtarefas, listadas na seção 2.
 | PB-28 | Como cidadão, quero acompanhar o andamento das demandas que enviei | PENDENTE | 31/12/2027 | Baixa | — |
 | PB-29 | Como usuário, quero escolher indicadores e gerar um relatório em PDF | PENDENTE | 30/11/2027 | Alta | — |
 | PB-30 | Como conselheiro, gestor ou educador, quero modelos de relatório adequados ao meu público | PENDENTE | 31/01/2028 | Normal | — |
-| PB-31 | Escolher o modelo de IA, o provedor e a arquitetura de busca em documentos (RAG) | PENDENTE | 30/09/2027 | Alta | 5 (1 concluídas) |
+| PB-31 | Escolher o modelo de IA, o provedor e a arquitetura de busca em documentos (RAG) | PENDENTE | 30/09/2027 | Alta | 5 (1 concluída) |
 | PB-32 | Indexar os dados validados e os conteúdos do Observatório como base de conhecimento do assistente | PENDENTE | 30/11/2027 | Alta | 4 (0 concluídas) |
 | PB-33 | Como cidadão, quero perguntar ao assistente sobre a CFEM e os indicadores e receber respostas com as fontes | PENDENTE | 31/12/2027 | Alta | 5 (0 concluídas) |
 | PB-34 | Como gestor, quero que o assistente resuma informações e aponte padrões nos indicadores | PENDENTE | 31/01/2028 | Normal | 3 (0 concluídas) |
-| PB-35 | Aplicar salvaguardas ao assistente: escopo restrito, transparência, proteção de dados e registro de uso | PENDENTE | 31/01/2028 | Alta | 4 (1 concluídas) |
+| PB-35 | Aplicar salvaguardas ao assistente: escopo restrito, transparência, proteção de dados e registro de uso | PENDENTE | 31/01/2028 | Alta | 4 (1 concluída) |
 | PB-36 | Avaliar a qualidade das respostas do assistente com um conjunto de perguntas de teste | PENDENTE | 29/02/2028 | Normal | 4 (0 concluídas) |
 | PB-37 | Como responsável por uma iniciativa local, quero cadastrar meu projeto no marketplace | PENDENTE | 31/01/2028 | Alta | — |
 | PB-38 | Como visitante, quero buscar iniciativas por município e área | PENDENTE | 31/03/2028 | Alta | — |
@@ -311,3 +311,552 @@ As lacunas maiores, que nenhuma regra cobre:
 - **Primeira versão no ar.** Em 11/11/2026 o mantenedor informou o prazo de até maio de 2027 (restrição registrada no [mapa de decisões](../adr/README.md)). No backlog, a implantação em produção (PB-46) vence em 31/07/2027, e os itens que vencem até 31/05/2027 são PB-01 a PB-14. Em 19/11/2026 o mantenedor decidiu que a primeira versão reúne PB-01 a PB-14 com as quatro dimensões completas, exceto o PB-04 (perfis de acesso e login), que entra quando houver conteúdo a moderar e o conflito B1 estiver decidido (RN-ENT-12).
 - **Ordem de trabalho.** Em 13/11/2026 o mantenedor decidiu que a dimensão econômica é a primeira, na carga dos dados e nos painéis (RN-ENT-12). Dentro de PB-07 e PB-13, a parte econômica vem antes das partes social, ambiental e institucional; as datas de vencimento dos itens não mudaram. A ordem das outras três é social, ambiental e institucional (15/11/2026).
 - **Entregas contratuais:** [1.5] e [1.6] em 31/03/2028; [4.2] em 30/09/2028.
+
+## 6. Detalhes dos itens
+
+Descrições lidas no ClickUp em 30/12/2026. Status, prazo e prioridade ficam só nas seções 1 e 2. O mês-alvo e a origem seguem a numeração do plano do projeto.
+
+Ficam de fora os responsáveis e, nas subtarefas de PB-31 a PB-36, as listas "Decisões em aberto" e "Sub-subtarefas recomendadas": para lê-las, abra o link da subtarefa.
+
+### Entregas contratuais
+
+#### 1.5 Implementar a plataforma e a base de dados padronizada e documentada para consulta pública
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb82y)
+
+- Meta 1 · Item 1.5 · Entrega contratual (acompanhamento).
+- Prazo no plano: Mês 1 a Mês 18.
+- Indicador físico: 1 aplicação funcional.
+- Escopo: apresentação de informações, recebimento de conteúdo externo/comentários, módulos de gestão, IA e geração de relatórios customizados; base de dados padronizada e documentada (metadados) para consulta pública.
+- O trabalho está quebrado nas histórias PB-01 a PB-40 desta lista (épicos E0 a E8). Esta tarefa serve para acompanhar a entrega contratual.
+
+#### 1.6 Testes de software (funcional, carga e aceitação), implantação e sustentabilidade
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb82z)
+
+- Meta 1 · Item 1.6 · Entrega contratual (acompanhamento).
+- Prazo no plano: Mês 1 a Mês 18.
+- Indicador físico: 2 relatórios.
+- O trabalho está quebrado nas histórias PB-41 a PB-48 (épico E9). As subtarefas são os 2 relatórios; a divisão entre eles é sugestão, o plano não especifica.
+
+Subtarefas:
+
+- [(1.6.1) Elaborar o relatório de testes (funcional, carga e aceitação)](https://app.clickup.com/t/1dfhfaqb848): Atividade sugerida · Mês 16 a 18. Entregável: 1 relatório. Base: PB-41, PB-42, PB-43.
+- [(1.6.2) Elaborar o relatório de implantação e sustentabilidade](https://app.clickup.com/t/1dfhfaqb849): Atividade sugerida · Mês 18. Entregável: 1 relatório. Base: PB-46, PB-47, PB-48.
+
+#### 4.2 Desenvolver o marketplace como um espaço na plataforma
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb830)
+
+- Meta 4 · Item 4.2 · Entrega contratual (acompanhamento).
+- Prazo no plano: Mês 12 a Mês 24.
+- Indicador físico: 1 marketplace desenvolvido e disponibilizado.
+- O trabalho está quebrado nas histórias PB-37 a PB-40 (épico E8).
+
+### Épico E0 Fundação técnica
+
+#### PB-01 Definir arquitetura e stack da plataforma (front-end, back-end, banco analítico, hospedagem)
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb851)
+
+- **Critérios de aceite:** documento de arquitetura aprovado pela coordenação; decisão registrada (ADR).
+- **Tipo:** Spike. **Mês-alvo:** 1. **Origem no plano:** 1.5. **Depende de:** nenhum item.
+
+Subtarefas:
+
+- [Definir a arquitetura e a stack do front-end, incluindo a integração com a API.](https://app.clickup.com/t/1dfhfaqd0m1): Registrar as tecnologias escolhidas e como o front-end vai consumir a API e exibir os dados publicados.
+- [Decidir hospedagem e implantação](https://app.clickup.com/t/1dfhfaqd0mv): Escolher onde a plataforma será hospedada e definir os ambientes, o processo de implantação e a gestão de segredos.
+- [Consolidar as decisões e verificar pendências](https://app.clickup.com/t/1dfhfaqd0mx): Reunir as decisões aprovadas e listar o que ainda precisa ser definido ou aplicado para concluir a arquitetura.
+- [Fazer frontend consumir a api](https://app.clickup.com/t/1dfhfaqggyt): Sem descrição.
+- [Definir a stack do back-end (ADR-007, 008, 010 e 018)](https://app.clickup.com/t/1dfhfaqt1g4): Feito: Python 3.12 com uv, FastAPI e polars, em backend/. ADRs aceitos entre 11/11/2026 e 20/11/2026.
+- [Definir o armazenamento dos dados publicados e dos dados de usuários (ADR-009 e 016)](https://app.clickup.com/t/1dfhfaqt1g5): Feito: arquivos para os dados do observatório e PostgreSQL para os dados de usuários. ADRs aceitos em 13/11/2026 e 19/11/2026.
+- [Definir a execução e o agendamento das coletas (ADR-011)](https://app.clickup.com/t/1dfhfaqt1g6): Feito: ADR-011, aceito em 13/11/2026.
+- [Aprovar o ADR-019 (arquitetura do front-end) com a coordenação](https://app.clickup.com/t/1dfhfaqt1g7): O ADR-019 continua como proposto em 30/12/2026. As pendências que bloqueavam a aprovação (F7 a F10) foram fechadas no PR #82.
+
+#### PB-02 Configurar repositório, integração contínua e ambientes de desenvolvimento e homologação
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb852)
+
+- **Critérios de aceite:** pipeline roda testes e publica em homologação a cada merge.
+- **Tipo:** Técnica. **Mês-alvo:** 1–2. **Origem no plano:** 1.5 / 1.6. **Depende de:** PB-01.
+
+Subtarefas:
+
+- [Configurar e validar o workflow de CI](https://app.clickup.com/t/1dfhfaqd0nd): Criar o workflow para executar testes, lint e checagem de tipos em cada pull request, conforme o ADR-012, e confirmar que os resultados aparecem corretamente.
+- [Aplicar a estrutura de código do ADR-013](https://app.clickup.com/t/1dfhfaqd0nn): Organizar o código conforme a arquitetura aprovada e configurar as regras que limitam as dependências entre os módulos.
+- [Configurar os ambientes de desenvolvimento e homologação-Documentar e validar o fluxo de CI e dos ambientes](https://app.clickup.com/t/1dfhfaqd0nr): Definir e preparar os ambientes para desenvolver e validar mudanças antes de disponibilizá-las. Registrar como usar os ambientes e interpretar a CI; confirmar que o processo funciona de ponta a ponta.
+- [Criar o job de CI do front-end](https://app.clickup.com/t/1dfhfaqggyu): Sem descrição.
+- [Definir a organização do repositório, os testes e os padrões de código (ADR-012, 013 e 017)](https://app.clickup.com/t/1dfhfaqt1g8): Feito: ADRs aceitos em 17/11/2026 e 20/11/2026.
+- [Montar o ambiente de desenvolvimento em Docker](https://app.clickup.com/t/1dfhfaqt1g9): Feito: docker-compose.yml com a API e o PostgreSQL (PR #41). Não é decisão de hospedagem.
+- [Publicar em homologação a cada merge](https://app.clickup.com/t/1dfhfaqt1ga): Critério de aceite do PB-02. Não há workflow de publicação em homologação em 30/12/2026.
+
+#### PB-03 Modelar o banco de dados analítico (CFEM, orçamento, indicadores, territórios)
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb853)
+
+- **Critérios de aceite:** modelo documentado; suporta série de 10 anos e os 2 municípios.
+- **Tipo:** Técnica. **Mês-alvo:** 1–2. **Origem no plano:** 1.5. **Depende de:** PB-01.
+
+Subtarefas:
+
+- [Definir o esquema comum das observações e os territórios](https://app.clickup.com/t/1dfhfaqt1f5): Feito: modelo-de-dados.md e territorio.md (regras) e backend/src/observatorio/modelo/.
+- [Definir o formato do pacote publicado (ADR-014)](https://app.clickup.com/t/1dfhfaqt1f6): Feito: ADR-014, aceito em 17/11/2026.
+
+#### PB-04 Como administrador, quero perfis de acesso (público, gestor, administrador) para controlar quem publica e modera
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb854)
+
+- **Critérios de aceite:** login funciona; cada perfil vê só o que lhe cabe; área pública não exige login.
+- **Tipo:** História. **Mês-alvo:** 2–3. **Origem no plano:** 1.5 (módulos de gestão). **Depende de:** PB-02.
+
+#### PB-05 Como cidadão, quero uma navegação simples e acessível para encontrar as informações do Observatório
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb855)
+
+- **Critérios de aceite:** layout base, menu e identidade visual aprovados; funciona no celular.
+- **Tipo:** História. **Mês-alvo:** 2–3. **Origem no plano:** 1.5. **Depende de:** PB-02.
+
+Subtarefas:
+
+- [Criar o portal com a página inicial e as 4 dimensões](https://app.clickup.com/t/1dfhfaqt1gb): Feito: PR #70.
+- [Carregar páginas sob demanda e reduzir as imagens (F12 e F13)](https://app.clickup.com/t/1dfhfaqt1gc): Feito: PRs #96 e #107.
+- [Trocar os textos técnicos por linguagem para o leitor (F24)](https://app.clickup.com/t/1dfhfaqt1gd): Feito: PR #106.
+- [Confirmar os textos e o uso do logotipo da Vale no rodapé (F16)](https://app.clickup.com/t/1dfhfaqt1ge): Depende da coordenação. Ver docs/adr/pendencias-implementacao-adr-019.md.
+
+### Épico E1 Dados e ingestão
+
+#### PB-06 Carregar a série histórica de 10 anos de arrecadação e uso da CFEM dos dois municípios
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb856)
+
+- **Critérios de aceite:** dados de 10 anos dos 2 municípios no banco; totais conferem com o relatório do item 1.1.
+- **Tipo:** Técnica. **Mês-alvo:** 2–3. **Origem no plano:** 1.1 / 1.5. **Depende de:** PB-03.
+
+Subtarefas:
+
+- [Carregar a arrecadação da CFEM](https://app.clickup.com/t/1dfhfaqt1gf): Feito: coleta da ANM, conferida com as referências oficiais (PRs #47 e #49).
+- [Carregar a CFEM recebida pelos municípios](https://app.clickup.com/t/1dfhfaqt1gg): Feito: distribuição da ANM (PR #112).
+- [Carregar o uso da CFEM declarado pelos municípios desde 2019](https://app.clickup.com/t/1dfhfaqt1gh): Feito: receita e despesa com fonte CFEM, do SICONFI (PRs #63 e #76).
+- [Carregar a CFEM declarada de 2013 a 2018](https://app.clickup.com/t/1dfhfaqt1gj): Feito na develop: receita declarada na DCA (PR #132).
+
+#### PB-07 Carregar a base socioeconômica e socioambiental (dimensões social, econômica, ambiental e institucional)
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb857)
+
+- **Critérios de aceite:** base do item 1.2 carregada e vinculada a município e período.
+- **Tipo:** Técnica. **Mês-alvo:** 4–5. **Origem no plano:** 1.2 / 1.5. **Depende de:** PB-03.
+
+Subtarefas:
+
+- [Carregar o PIB dos municípios, do Pará e do Brasil](https://app.clickup.com/t/1dfhfaqt1gk): Feito: PRs #61, #104, #105, #121 e #138.
+- [Carregar a população e os valores por habitante](https://app.clickup.com/t/1dfhfaqt1gm): Feito: PR #123.
+- [Carregar as finanças municipais (SICONFI)](https://app.clickup.com/t/1dfhfaqt1gn): Feito: despesa por função, receitas, investimento e impostos (PRs #53, #77, #78, #122 e #130).
+- [Carregar os preços de ferro e cobre e o IPCA](https://app.clickup.com/t/1dfhfaqt1gp): Feito na develop: PRs #67 e #142.
+- [Carregar os dados da dimensão social](https://app.clickup.com/t/1dfhfaqt1gq): Próxima dimensão na ordem decidida (RN-ENT-12). A população já está carregada.
+- [Carregar os dados da dimensão ambiental](https://app.clickup.com/t/1dfhfaqt1gr): Depois da social (RN-ENT-12).
+- [Carregar os dados da dimensão institucional](https://app.clickup.com/t/1dfhfaqt1gt): Depois da ambiental (RN-ENT-12).
+- [Criar a conta de serviço do Google Cloud (Base dos Dados e Earth Engine)](https://app.clickup.com/t/1dfhfaqt1gu): Necessária para parte das fontes sociais e ambientais (RN-FON-09).
+
+#### PB-08 Automatizar a atualização periódica das fontes (ANM, TCM-PA, orçamentos municipais)
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb858)
+
+- **Critérios de aceite:** rotina agendada atualiza os dados e registra a data da última carga.
+- **Tipo:** Técnica. **Mês-alvo:** 6–8. **Origem no plano:** 1.5 / 1.6 (sustentabilidade). **Depende de:** PB-06.
+
+Subtarefas:
+
+- [Arquivar as versões dos dados da ANM automaticamente](https://app.clickup.com/t/1dfhfaqt1gv): Feito: PRs #15 e #72.
+- [Automatizar a coleta por fonte e a montagem do pacote](https://app.clickup.com/t/1dfhfaqt1gw): Feito: um workflow por fonte e um que monta o pacote (PR #54 e seguintes).
+- [Corrigir a falha de tag repetida na montagem do pacote (#146)](https://app.clickup.com/t/1dfhfaqt1gx): PR #152 aberto em 30/12/2026.
+- [Automatizar a captura das referências da ANM fora do GitHub (#73)](https://app.clickup.com/t/1dfhfaqt1gy): O site da ANM Extra não aceita conexão dos servidores do GitHub. Até haver um runner próprio, a captura é manual.
+- [Levar a develop à main e rodar as coletas novas](https://app.clickup.com/t/1dfhfaqt1gz): Os PRs #128 a #150 estão só na develop em 30/12/2026. Os agendamentos só valem a partir da main.
+
+#### PB-09 Como pesquisador, quero o catálogo de metadados e o dicionário de dados para entender a origem de cada variável
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb859)
+
+- **Critérios de aceite:** cada variável tem fonte, período, unidade e método; página pública.
+- **Tipo:** História. **Mês-alvo:** 4–6. **Origem no plano:** 1.5 (base documentada). **Depende de:** PB-07.
+
+Subtarefas:
+
+- [Criar o manifesto de indicadores com fonte, unidade e método](https://app.clickup.com/t/1dfhfaqt1h0): Feito: data/indicadores.json, copiado para o pacote publicado.
+- [Criar a página pública do catálogo e do dicionário de dados](https://app.clickup.com/t/1dfhfaqt1h1): Critério de aceite do PB-09. O portal não tem essa página em 30/12/2026.
+
+#### PB-10 Como cidadão, quero consultar e baixar a base de dados (CSV/API) para fazer minhas próprias análises
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85a)
+
+- **Critérios de aceite:** download em CSV e endpoint público documentados.
+- **Tipo:** História. **Mês-alvo:** 6–8. **Origem no plano:** 1.5 (consulta pública). **Depende de:** PB-09.
+
+Subtarefas:
+
+- [Criar a consulta e o download em CSV por dimensão](https://app.clickup.com/t/1dfhfaqt1h2): Feito: PRs #23 e #89.
+- [Entregar somas, rankings e variações prontos na API](https://app.clickup.com/t/1dfhfaqt1h3): Feito: agregações e resumos (PRs #115 e #126).
+- [Documentar o contrato da API e testar todas as rotas](https://app.clickup.com/t/1dfhfaqt1h4): Feito: docs/api/openapi-producao.yaml e PR #119.
+- [Melhorar o desempenho da API](https://app.clickup.com/t/1dfhfaqt1h5): Feito: PR #99.
+- [Publicar a API em endereço público](https://app.clickup.com/t/1dfhfaqt1h6): Depende da decisão de hospedagem (PB-01), ainda não tomada.
+
+### Épico E2 Painéis e visualizações
+
+#### PB-11 Como cidadão, quero ver um painel da arrecadação da CFEM ao longo do tempo para acompanhar quanto cada município recebe
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85b)
+
+- **Critérios de aceite:** gráfico da série de 10 anos por município; valores conferem com a base.
+- **Tipo:** História. **Mês-alvo:** 4–6. **Origem no plano:** Obj. 1 / 1.5. **Depende de:** PB-06.
+
+Subtarefas:
+
+- [Mostrar o gráfico da arrecadação com dados da API](https://app.clickup.com/t/1dfhfaqt1h7): Feito: PRs #88 e #91.
+- [Entregar na API médias, ranking, substâncias, titulares e autuações da CFEM](https://app.clickup.com/t/1dfhfaqt1h8): Feito na develop: PRs #114 a #118, #128 e #131.
+- [Criar as páginas de arrecadação e de distribuição da CFEM (F28)](https://app.clickup.com/t/1dfhfaqt1h9): A API já entrega quase tudo. Ver docs/guias/consumo-da-api-pelo-frontend.md.
+- [Criar o botão de valor nominal e real nos gráficos (F31)](https://app.clickup.com/t/1dfhfaqt1ha): O valor real já está na API, na develop (PR #142). O item F31 vem do PR #151, aberto em 30/12/2026.
+
+#### PB-12 Como conselheiro, quero ver onde os recursos da CFEM e do orçamento foram aplicados (por área) para avaliar as prioridades
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85c)
+
+- **Critérios de aceite:** painel por função/área (educação, saúde, saneamento…) e por ano.
+- **Tipo:** História. **Mês-alvo:** 5–7. **Origem no plano:** Obj. 1 / 1.5. **Depende de:** PB-06.
+
+Subtarefas:
+
+- [Entregar a despesa por função na API](https://app.clickup.com/t/1dfhfaqt1hb): Feito: empenhada, liquidada e paga (PRs #53 e #122).
+- [Ligar o explorador da despesa à API](https://app.clickup.com/t/1dfhfaqt1hc): Feito: PR #95.
+- [Mostrar no explorador as funções e subfunções dos dados publicados (F26)](https://app.clickup.com/t/1dfhfaqt1hd): Ver docs/adr/pendencias-implementacao-adr-019.md.
+- [Criar um explorador da despesa para cada dimensão (F27)](https://app.clickup.com/t/1dfhfaqt1he): Depende do F26.
+
+#### PB-13 Como gestor, quero ver o quadro de indicadores por dimensão para avaliar o desenvolvimento municipal
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85d)
+
+- **Critérios de aceite:** todos os indicadores do relatório 1.3 visíveis, com ficha (definição e fonte).
+- **Tipo:** História. **Mês-alvo:** 5–7. **Origem no plano:** 1.3 / Obj. 3. **Depende de:** PB-07.
+
+Subtarefas:
+
+- [Ligar os gráficos das 4 dimensões à API (F22)](https://app.clickup.com/t/1dfhfaqt1hf): 25 gráficos ligados, segundo o PR #136. Os demais seguem com números do protótipo.
+- [Tirar as contas do front-end (F29)](https://app.clickup.com/t/1dfhfaqt1hg): PRs #134 e #150 integrados. O assistente (motor.ts) ainda calcula variações e percentuais.
+- [Criar o selo "Referência, não conferido" (F30)](https://app.clickup.com/t/1dfhfaqt1hh): O item vem do PR #151, aberto em 30/12/2026.
+
+#### PB-14 Como usuário, quero filtrar painéis por período, município e dimensão
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85e)
+
+- **Critérios de aceite:** filtros aplicam em todos os gráficos da página; a URL guarda o filtro.
+- **Tipo:** História. **Mês-alvo:** 6–8. **Origem no plano:** Obj. 1. **Depende de:** PB-11.
+
+Subtarefas:
+
+- [Criar os filtros da API](https://app.clickup.com/t/1dfhfaqt1hj): Feito: filtro por indicador (PR #89) e por período e município.
+- [Criar o filtro de período no portal](https://app.clickup.com/t/1dfhfaqt1hk): Feito: barra de filtros das páginas de dimensão.
+- [Guardar os filtros na URL](https://app.clickup.com/t/1dfhfaqt1hm): Critério de aceite do PB-14.
+
+#### PB-15 Como usuário, quero comparar indicadores entre municípios e ao longo do tempo
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85f)
+
+- **Critérios de aceite:** comparativo lado a lado e evolução temporal de até 4 indicadores.
+- **Tipo:** História. **Mês-alvo:** 7–9. **Origem no plano:** Obj. 6. **Depende de:** PB-13.
+
+Subtarefas:
+
+- [Entregar na API as médias e os grupos de comparação](https://app.clickup.com/t/1dfhfaqt1hn): Feito na develop: RI, Pará, Brasil e mineradores (PRs #116, #117, #133, #137, #140 e #141).
+- [Criar a tela de comparação lado a lado de até 4 indicadores](https://app.clickup.com/t/1dfhfaqt1hp): Critério de aceite do PB-15.
+
+#### PB-16 Publicar as visualizações das análises estatísticas e correlações (CFEM × indicadores)
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85g)
+
+- **Critérios de aceite:** gráficos do relatório 1.4 publicados com nota metodológica.
+- **Tipo:** História. **Mês-alvo:** 8–9. **Origem no plano:** 1.4 / Obj. 2. **Depende de:** PB-13.
+
+#### PB-27 Incorporar à plataforma os ajustes do quadro de indicadores validados nas oficinas
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85x)
+
+- **Critérios de aceite:** indicadores incluídos/alterados conforme o relatório das oficinas (item 2.2).
+- **Tipo:** História. **Mês-alvo:** 14–18. **Origem no plano:** 2.2 / Obj. 4. **Depende de:** PB-13.
+
+### Épico E3 Conteúdo e gestão
+
+#### PB-17 Como cidadão, quero ler artigos curtos sobre as análises dos indicadores
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85h)
+
+- **Critérios de aceite:** artigos do item 2.1 publicados, compartilháveis e em versão para download.
+- **Tipo:** História. **Mês-alvo:** 10–12. **Origem no plano:** 2.1. **Depende de:** PB-19.
+
+#### PB-18 Como participante dos cursos, quero acessar cartilha, apresentação e guia de uso na plataforma
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85j)
+
+- **Critérios de aceite:** materiais do item 3.2 disponíveis em página própria.
+- **Tipo:** História. **Mês-alvo:** 8–12. **Origem no plano:** 3.2 / Obj. 9. **Depende de:** PB-19.
+
+#### PB-19 Como equipe do projeto, quero um módulo de gestão de conteúdo para publicar textos e materiais sem depender dos desenvolvedores
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85k)
+
+- **Critérios de aceite:** criar, editar, revisar e publicar conteúdo pelo painel administrativo.
+- **Tipo:** História. **Mês-alvo:** 7–9. **Origem no plano:** 1.5 (módulos de gestão). **Depende de:** PB-04.
+
+#### PB-20 Como cidadão, quero páginas que expliquem o que é a CFEM e o projeto
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85m)
+
+- **Critérios de aceite:** páginas “Sobre a CFEM”, “Sobre o projeto” e “Metodologia” publicadas.
+- **Tipo:** História. **Mês-alvo:** 7–9. **Origem no plano:** Obj. 9. **Depende de:** PB-19.
+
+### Épico E4 Indicadores territoriais
+
+#### PB-21 Como gestor, quero ver os indicadores num mapa por bairro/jurisdição para identificar desigualdades no território
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85n)
+
+- **Critérios de aceite:** mapa interativo dos 2 municípios com indicador selecionável e legenda.
+- **Tipo:** História. **Mês-alvo:** 9–11. **Origem no plano:** Obj. 3 e 6. **Depende de:** PB-22.
+
+#### PB-22 Carregar os limites territoriais (bairros, distritos) dos dois municípios
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85p)
+
+- **Critérios de aceite:** camadas geográficas carregadas e associadas aos indicadores.
+- **Tipo:** Técnica. **Mês-alvo:** 8–9. **Origem no plano:** Obj. 3. **Depende de:** PB-07.
+
+#### PB-23 Como usuário, quero clicar num bairro e ver sua ficha de indicadores
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85q)
+
+- **Critérios de aceite:** a ficha mostra os indicadores do bairro e a comparação com a média municipal.
+- **Tipo:** História. **Mês-alvo:** 10–12. **Origem no plano:** Obj. 6. **Depende de:** PB-21.
+
+### Épico E5 Participação social
+
+#### PB-24 Como cidadão, quero enviar informações e relatos ao Observatório (canal de escuta)
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85r)
+
+- **Critérios de aceite:** formulário com confirmação de recebimento; dados pessoais tratados conforme a LGPD.
+- **Tipo:** História. **Mês-alvo:** 10–12. **Origem no plano:** Obj. 5 / 1.5 (conteúdo externo). **Depende de:** PB-04.
+
+#### PB-25 Como cidadão, quero comentar indicadores e publicações, com moderação pela equipe
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85v)
+
+- **Critérios de aceite:** comentários ficam pendentes até aprovação; moderador aprova ou rejeita.
+- **Tipo:** História. **Mês-alvo:** 11–13. **Origem no plano:** 1.5 (comentários) / Obj. 5. **Depende de:** PB-19.
+
+#### PB-26 Como equipe, quero abrir consultas públicas e mostrar os resultados
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85w)
+
+- **Critérios de aceite:** criar consulta com prazo; resultados agregados publicados ao fim.
+- **Tipo:** História. **Mês-alvo:** 12–14. **Origem no plano:** Obj. 5. **Depende de:** PB-24.
+
+#### PB-28 Como cidadão, quero acompanhar o andamento das demandas que enviei
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85y)
+
+- **Critérios de aceite:** cada demanda tem status público (recebida, em análise, respondida).
+- **Tipo:** História. **Mês-alvo:** 13–15. **Origem no plano:** Obj. 5. **Depende de:** PB-24.
+
+### Épico E6 Relatórios personalizados
+
+#### PB-29 Como usuário, quero escolher indicadores e gerar um relatório em PDF
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb85z)
+
+- **Critérios de aceite:** seleção de indicadores, período e município gera PDF com gráficos e fontes.
+- **Tipo:** História. **Mês-alvo:** 12–14. **Origem no plano:** 1.5 / Obj. 7. **Depende de:** PB-13.
+
+#### PB-30 Como conselheiro, gestor ou educador, quero modelos de relatório adequados ao meu público
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb860)
+
+- **Critérios de aceite:** pelo menos 3 modelos (cidadão, gestor/conselho, educador).
+- **Tipo:** História. **Mês-alvo:** 14–16. **Origem no plano:** Obj. 7. **Depende de:** PB-29.
+
+### Épico E7 Assistente de IA
+
+#### PB-31 Escolher o modelo de IA, o provedor e a arquitetura de busca em documentos (RAG)
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb861)
+
+- **Critérios de aceite:** decisão registrada com custo estimado de tokens dentro da rubrica de licença.
+- **Tipo:** Spike. **Mês-alvo:** 11–12. **Origem no plano:** 1.5 (IA) / Obj. 8. **Depende de:** PB-09.
+
+Subtarefas:
+
+- [PB-31.1 Levantar requisitos, restrições e orçamento do assistente](https://app.clickup.com/t/1dfhfaqcxgb): *Objetivo:* Reunir tudo o que limita as escolhas do assistente antes de comparar soluções: perfis de usuário (cidadão e gestor), volume esperado de perguntas, latência aceitável, exigências sobre o provedor de IA, valor e cobertura da rubrica de licença e regras de contratação. *Entregável:* Documento de requisitos e restrições do assistente. *Critérios de aceite:* Requisitos aprovados pela coordenação; valor da rubrica e prazo de contratação registrados.
+- [PB-31.2 Mapear alternativas de arquitetura e consolidar os testes iniciais](https://app.clickup.com/t/1dfhfaqcxgc): *Objetivo:* Registrar o que já foi testado com SLMs como baseline e mapear as alternativas de arquitetura para assistentes conversacionais sobre dados (consulta a indicadores e busca em documentos), sem decidir ainda qual será usada. *Entregável:* Relatório de alternativas de arquitetura e de baseline. *Critérios de aceite:* Relatório revisado pelo coordenador, com as alternativas selecionadas para protótipo e o motivo de cada exclusão.
+- [PB-31.3 Prototipar e avaliar alternativas para perguntas sobre indicadores](https://app.clickup.com/t/1dfhfaqcxgd): *Objetivo:* Construir protótipos das alternativas selecionadas para responder perguntas sobre indicadores e compará-las no conjunto de perguntas de referência. *Entregável:* Relatório comparativo com as métricas de cada alternativa e código dos protótipos no repositório. *Critérios de aceite:* Todas as alternativas selecionadas avaliadas no mesmo conjunto de perguntas, com resultados reprodutíveis e recomendação registrada.
+- [PB-31.4 Prototipar e avaliar alternativas para busca em documentos](https://app.clickup.com/t/1dfhfaqcxgf): *Objetivo:* Construir protótipos de busca e recuperação sobre os conteúdos do Observatório e compará-los no conjunto de perguntas de referência. *Entregável:* Relatório comparativo de recuperação e geração com fontes, com código dos protótipos no repositório. *Critérios de aceite:* Alternativas avaliadas com métricas de recuperação e de citação correta, com recomendação registrada.
+- [PB-31.5 Consolidar a escolha de modelo, provedor e arquitetura com estimativa de custo de tokens](https://app.clickup.com/t/1dfhfaqcxgg): *Objetivo:* Comparar modelos de API sobre as arquiteturas recomendadas, estimar o custo de tokens por cenário de uso, encaminhar a contratação e registrar a decisão final. *Entregável:* Registro de decisão (modelo, provedor, arquitetura) com estimativa de custo de tokens e pedido de contratação encaminhado. *Critérios de aceite:* Decisão registrada com custo estimado de tokens dentro da rubrica de licença. Marco interno: decisão preliminar e pedido de contratação até o fim de julho.
+
+#### PB-32 Indexar os dados validados e os conteúdos do Observatório como base de conhecimento do assistente
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb863)
+
+- **Critérios de aceite:** só dados e conteúdos validados entram no índice; reindexação ao publicar.
+- **Tipo:** Técnica. **Mês-alvo:** 12–14. **Origem no plano:** Obj. 8. **Depende de:** PB-31.
+
+Subtarefas:
+
+- [PB-32.1 Definir com a equipe de dados o escopo da base de conhecimento e o critério de validado](https://app.clickup.com/t/1dfhfaqcxkv): *Objetivo:* Acordar quais dados e conteúdos do Observatório o assistente usa, como cada um é marcado como validado e quais metadados de fonte acompanham cada item. *Entregável:* Inventário de conteúdos e acordo de dados com a equipe de dados. *Critérios de aceite:* Inventário e acordo aprovados pela coordenação e pela equipe de dados; todo item com fonte citável no Observatório.
+- [PB-32.2 Construir a base de conhecimento com documentos e indicadores validados](https://app.clickup.com/t/1dfhfaqcxkw): *Objetivo:* Implementar a base que o assistente consulta, cobrindo documentos e indicadores validados. *Entregável:* Base de conhecimento em homologação, reconstruível por script e documentada. *Critérios de aceite:* Todos os conteúdos e indicadores validados do inventário consultáveis pelo assistente, com fonte associada.
+  - [PB-32.2.1 Buscar como dados dinâmicos são atualizados em bases de dados vetoriais](https://app.clickup.com/t/1dfhfaqp7mt): Sem descrição.
+- [PB-32.3 Garantir que só conteúdo validado entre na base e que ela se atualize ao publicar](https://app.clickup.com/t/1dfhfaqcxkx): *Objetivo:* Garantir no código que conteúdo não validado nunca entra na base e que publicações no Observatório atualizem a base sem intervenção manual. *Entregável:* Filtro de validação e atualização automática testados em homologação, com guia de operação. *Critérios de aceite:* Só dados e conteúdos validados entram no índice; reindexação ao publicar.
+
+#### PB-33 Como cidadão, quero perguntar ao assistente sobre a CFEM e os indicadores e receber respostas com as fontes
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb864)
+
+- **Critérios de aceite:** toda resposta cita a fonte no Observatório; sem fonte, o assistente diz que não sabe.
+- **Tipo:** História. **Mês-alvo:** 13–15. **Origem no plano:** Obj. 8. **Depende de:** PB-32.
+
+Subtarefas:
+
+- [PB-33.1 Definir com o front o formato das respostas e da conversa](https://app.clickup.com/t/1dfhfaqcxra): *Objetivo:* Definir com a equipe de front a primeira versão do formato das respostas do assistente, para que a interface possa ser desenhada em paralelo. *Entregável:* Versão 1 do formato de resposta com exemplos, compartilhada com o front. *Critérios de aceite:* Formato aprovado pelo coordenador e recebido pelo front; prevê citação de fonte e o caso não sei.
+- [PB-33.2 Construir o fluxo de respostas sobre indicadores](https://app.clickup.com/t/1dfhfaqcxrb): *Objetivo:* Levar para produção a abordagem escolhida para responder perguntas sobre CFEM e indicadores. *Entregável:* Fluxo de respostas sobre indicadores em homologação, avaliado no conjunto de perguntas. *Critérios de aceite:* Desempenho no conjunto de perguntas igual ou melhor que o do protótipo, com resultado registrado.
+- [PB-33.3 Construir o fluxo de respostas sobre documentos](https://app.clickup.com/t/1dfhfaqcxrc): *Objetivo:* Levar para produção a abordagem escolhida para responder perguntas a partir dos conteúdos do Observatório. *Entregável:* Fluxo de respostas sobre documentos em homologação, avaliado no conjunto de perguntas. *Critérios de aceite:* Desempenho no conjunto de perguntas igual ou melhor que o do protótipo, com resultado registrado.
+- [PB-33.4 Garantir citação de fontes e a resposta não sei](https://app.clickup.com/t/1dfhfaqcxrd): *Objetivo:* Garantir que toda resposta cite a fonte no Observatório e que, sem fonte, o assistente diga que não sabe. *Entregável:* Mecanismo de citação e de não sei nos dois fluxos, com testes. *Critérios de aceite:* Toda resposta do conjunto de perguntas cita fonte; perguntas sem fonte recebem não sei.
+- [PB-33.5 Integrar à interface e validar com perguntas de cidadãos](https://app.clickup.com/t/1dfhfaqcxre): *Objetivo:* Integrar o assistente à interface com a equipe de front e validar com perguntas escritas como um cidadão perguntaria. *Entregável:* Assistente funcionando na interface em homologação e relatório de validação. *Critérios de aceite:* Toda resposta cita a fonte no Observatório; sem fonte, o assistente diz que não sabe.
+
+#### PB-34 Como gestor, quero que o assistente resuma informações e aponte padrões nos indicadores
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb865)
+
+- **Critérios de aceite:** resumo de um indicador ou município com os números usados visíveis.
+- **Tipo:** História. **Mês-alvo:** 14–16. **Origem no plano:** Obj. 8. **Depende de:** PB-33.
+
+Subtarefas:
+
+- [PB-34.1 Levantar com especialistas e gestores os resumos e padrões úteis](https://app.clickup.com/t/1dfhfaqcxt7): *Objetivo:* Entender que resumos e padrões nos indicadores são úteis para gestores, aproveitando a validação participativa dos indicadores. *Entregável:* Lista priorizada de tipos de resumo e padrão, com exemplos de perguntas. *Critérios de aceite:* Lista aprovada pela coordenação.
+- [PB-34.2 Construir resumos e detecção de padrões com os números visíveis](https://app.clickup.com/t/1dfhfaqcxt8): *Objetivo:* Implementar resumos de indicadores e municípios e a identificação de padrões, mostrando os números usados. *Entregável:* Funcionalidade de resumo e padrões em homologação. *Critérios de aceite:* Resumo de um indicador ou município com os números usados visíveis.
+- [PB-34.3 Integrar o perfil gestor e validar com especialistas](https://app.clickup.com/t/1dfhfaqcxt9): *Objetivo:* Liberar resumos e padrões ao perfil gestor e validar o resultado com especialistas. *Entregável:* Perfil gestor integrado e registro da validação. *Critérios de aceite:* Resumo de um indicador ou município com os números usados visíveis.
+
+#### PB-35 Aplicar salvaguardas ao assistente: escopo restrito, transparência, proteção de dados e registro de uso
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb866)
+
+- **Critérios de aceite:** recusa perguntas fora do escopo; aviso de que é IA; sem dados pessoais nos logs.
+- **Tipo:** Técnica. **Mês-alvo:** 13–16. **Origem no plano:** Obj. 8. **Depende de:** PB-33.
+
+Subtarefas:
+
+- [PB-35.1 Levantar exigências de LGPD, transparência e aprovações](https://app.clickup.com/t/1dfhfaqcxtv): *Objetivo:* Descobrir cedo que revisões e aprovações o assistente exige (UFPA, Fadesp, Vale), incluindo o envio de perguntas a um provedor externo de IA, e quanto tempo levam. *Entregável:* Nota com exigências, responsáveis e prazos. *Critérios de aceite:* Exigências e prazos registrados e repassados ao cronograma.
+- [PB-35.2 Definir a política de uso do assistente: escopo, recusas, aviso de IA e registro](https://app.clickup.com/t/1dfhfaqcxtw): *Objetivo:* Definir o que o assistente responde e recusa, o texto do aviso de IA e o que é registrado sobre o uso. *Entregável:* Documento de política de uso. *Critérios de aceite:* Política aprovada pela coordenação.
+- [PB-35.3 Implementar as salvaguardas e o registro de uso](https://app.clickup.com/t/1dfhfaqcxtx): *Objetivo:* Implementar a política de uso: recusa fora do escopo, aviso de IA, remoção de dados pessoais antes do envio ao provedor e dos logs, e registro de uso com consumo de tokens. *Entregável:* Salvaguardas e registro de uso ativos em homologação. *Critérios de aceite:* Recusa perguntas fora do escopo; aviso de que é IA; sem dados pessoais nos logs.
+- [PB-35.4 Testar as salvaguardas com casos adversariais](https://app.clickup.com/t/1dfhfaqcxty): *Objetivo:* Testar as salvaguardas com perguntas fora do escopo, tentativas de manipular o assistente e dados pessoais fictícios. *Entregável:* Relatório de testes adversariais. *Critérios de aceite:* Recusa perguntas fora do escopo; aviso de que é IA; sem dados pessoais nos logs (critério de aceite da PB-35).
+
+#### PB-36 Avaliar a qualidade das respostas do assistente com um conjunto de perguntas de teste
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb867)
+
+- **Critérios de aceite:** conjunto de perguntas de referência e taxa de acerto registrada a cada versão.
+- **Tipo:** Técnica. **Mês-alvo:** 15–17. **Origem no plano:** Obj. 8 / 1.6. **Depende de:** PB-33.
+
+Subtarefas:
+
+- [PB-36.1 Montar o conjunto inicial de perguntas e o protocolo de avaliação](https://app.clickup.com/t/1dfhfaqcxu1): *Objetivo:* Definir como o assistente será avaliado antes de construí-lo: conjunto inicial de perguntas com respostas esperadas e fontes, e as métricas. *Entregável:* Conjunto de perguntas v0 e protocolo de avaliação. *Critérios de aceite:* Conjunto e protocolo revisados pelo coordenador e versionados no repositório.
+- [PB-36.2 Automatizar a avaliação e o registro de resultados por versão](https://app.clickup.com/t/1dfhfaqcxu2): *Objetivo:* Automatizar a execução do conjunto de perguntas contra qualquer versão ou protótipo do assistente e guardar os resultados. *Entregável:* Avaliação executável por script, com histórico de resultados. *Critérios de aceite:* Avaliação roda de ponta a ponta e registra o resultado de cada versão.
+- [PB-36.3 Ampliar e validar o conjunto de perguntas com especialistas](https://app.clickup.com/t/1dfhfaqcxu3): *Objetivo:* Ampliar o conjunto para cobrir todas as áreas de indicadores, perguntas de gestor e casos fora do escopo, e validar as respostas esperadas com especialistas. *Entregável:* Conjunto de perguntas v1 validado. *Critérios de aceite:* Todas as áreas de indicadores representadas e respostas esperadas revisadas por especialistas.
+- [PB-36.4 Avaliar a versão final e registrar a taxa de acerto](https://app.clickup.com/t/1dfhfaqcxu4): *Objetivo:* Avaliar a versão final do assistente no conjunto v1, corrigir as falhas prioritárias e registrar a taxa de acerto. *Entregável:* Relatório final de qualidade. *Critérios de aceite:* Conjunto de perguntas de referência e taxa de acerto registrada a cada versão.
+
+### Épico E8 Marketplace
+
+#### PB-37 Como responsável por uma iniciativa local, quero cadastrar meu projeto no marketplace
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb868)
+
+- **Critérios de aceite:** formulário de cadastro com município, área, descrição e contato.
+- **Tipo:** História. **Mês-alvo:** 13–16. **Origem no plano:** 4.2 / Obj. 10. **Depende de:** PB-04.
+
+#### PB-38 Como visitante, quero buscar iniciativas por município e área
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb869)
+
+- **Critérios de aceite:** vitrine com busca e filtros; só cadastros aprovados aparecem.
+- **Tipo:** História. **Mês-alvo:** 15–18. **Origem no plano:** 4.2. **Depende de:** PB-39.
+
+#### PB-39 Como moderador, quero aprovar ou recusar cadastros do marketplace
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb86a)
+
+- **Critérios de aceite:** fila de moderação com aprovar/recusar e motivo.
+- **Tipo:** História. **Mês-alvo:** 14–17. **Origem no plano:** 4.2. **Depende de:** PB-37.
+
+#### PB-40 Como visitante, quero ver a página de uma iniciativa e como entrar em contato
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb86b)
+
+- **Critérios de aceite:** página de detalhe com fotos, descrição e contato.
+- **Tipo:** História. **Mês-alvo:** 16–20. **Origem no plano:** 4.2 / 4.1. **Depende de:** PB-38.
+
+### Épico E9 Qualidade e implantação
+
+#### PB-41 Criar testes funcionais automatizados das funcionalidades principais
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb86c)
+
+- **Critérios de aceite:** testes rodam no pipeline; cobertura dos fluxos principais.
+- **Tipo:** Técnica. **Mês-alvo:** 3–18 (contínuo). **Origem no plano:** 1.6 (teste funcional). **Depende de:** PB-02.
+
+Subtarefas:
+
+- [Rodar os testes do back-end no CI](https://app.clickup.com/t/1dfhfaqt1hq): Feito: ci-backend.yml.
+- [Rodar os testes do front-end no CI](https://app.clickup.com/t/1dfhfaqt1hr): Feito: npm test no ci-frontend.yml.
+- [Testar os fluxos principais do portal](https://app.clickup.com/t/1dfhfaqt1ht): Critério de aceite do PB-41: cobertura dos fluxos principais.
+
+#### PB-42 Executar testes de carga
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb86d)
+
+- **Critérios de aceite:** meta de usuários simultâneos definida e atingida; resultados no relatório 1.6.1.
+- **Tipo:** Técnica. **Mês-alvo:** 15–17. **Origem no plano:** 1.6 (carga). **Depende de:** PB-46.
+
+#### PB-43 Conduzir testes de aceitação com a Vale e representantes dos usuários
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb86e)
+
+- **Critérios de aceite:** roteiro de aceitação executado e aceite registrado.
+- **Tipo:** Técnica. **Mês-alvo:** 16–18. **Origem no plano:** 1.6 (aceitação). **Depende de:** PB-42.
+
+#### PB-44 Garantir acessibilidade e uso em celular
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb86f)
+
+- **Critérios de aceite:** páginas principais atendem WCAG 2.1 AA e funcionam em telas pequenas.
+- **Tipo:** Técnica. **Mês-alvo:** 10–18. **Origem no plano:** Obj. 9 (diversidade regional). **Depende de:** PB-05.
+
+#### PB-45 Revisar segurança e adequação à LGPD (política de privacidade, termos de uso)
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb86g)
+
+- **Critérios de aceite:** política publicada; varredura de vulnerabilidades sem pendências críticas.
+- **Tipo:** Técnica. **Mês-alvo:** 12–16. **Origem no plano:** Obj. 8 / 1.6. **Depende de:** PB-24.
+
+#### PB-46 Implantar em produção (servidor, domínio, certificado)
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb86h)
+
+- **Critérios de aceite:** plataforma acessível no domínio oficial com HTTPS.
+- **Tipo:** Técnica. **Mês-alvo:** 8–10. **Origem no plano:** 1.6 (implantação). **Depende de:** PB-02 e da tarefa G9 (hospedagem/domínio).
+
+#### PB-47 Configurar monitoramento, backup e documentação técnica
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb86j)
+
+- **Critérios de aceite:** alertas ativos, backup testado com restauração e manual de operação.
+- **Tipo:** Técnica. **Mês-alvo:** 10–18. **Origem no plano:** 1.6 / Obj. 11. **Depende de:** PB-46.
+
+#### PB-48 Preparar a sustentabilidade e replicabilidade (código documentado, guia para outros municípios, transferência)
+
+[Abrir no ClickUp](https://app.clickup.com/t/1dfhfaqb86k)
+
+- **Critérios de aceite:** guia de replicação e plano de manutenção entregues; base do relatório 1.6.2.
+- **Tipo:** Técnica. **Mês-alvo:** 16–18. **Origem no plano:** 1.6 / Obj. 11. **Depende de:** PB-47.
