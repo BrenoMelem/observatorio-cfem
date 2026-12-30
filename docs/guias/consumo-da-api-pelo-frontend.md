@@ -15,11 +15,12 @@ O contrato completo, com todos os campos, é o [openapi-producao.yaml](../api/op
 2. rodarem as coletas da CFEM, da CFEM recebida, das autuações, do SICONFI, do PIB e da população;
 3. `publicar-pacote.yml` montar um pacote novo.
 
-Com um pacote anterior às contas prontas, essas séries vêm vazias, com o motivo em `lacunas`; com um pacote ainda mais antigo, a dimensão econômica responde 503. Publique os dois juntos.
+Com um pacote válido anterior às contas prontas, as séries disponíveis continuam acessíveis. O JSON da dimensão informa as lacunas, e o cabeçalho `X-Indicadores-Ausentes` identifica as séries que ainda não existiam no pacote, inclusive no CSV.
 
 ## Convenções deste guia
 
 - As consultas começam com `/api/v1/`. O mesmo caminho com `.csv` antes do `?` baixa as mesmas linhas, com fonte, método e limitações (RN-ENT-05).
+- Um CSV vazio de `/agregacoes` traz apenas os nomes das colunas. O cabeçalho HTTP `Link` indica o JSON do mesmo recorte com `rel="alternate"`, para consultar as notas de leitura e a cobertura, como `meses_ausentes`. Resolva o endereço relativo à URL da resposta CSV.
 - `{foco}` é `municipio_id=1505536&municipio_id=1502152` (Parauapebas e Canaã dos Carajás).
 - `{demais}` são os outros dez municípios da RI: `municipio_id=` com 1501576, 1501758, 1502772, 1502954, 1504208, 1505494, 1505635, 1507151, 1507458 e 1507508, repetido para cada um.
 - Os anos nas consultas são exemplos; troque pelos do filtro da tela.
@@ -49,7 +50,7 @@ Com um pacote anterior às contas prontas, essas séries vêm vazias, com o moti
 - **`categoria` é exata.** `categoria=12` traz só a função Educação, sem as subfunções.
 - **`municipio_id` não tira as médias de grupo**, que continuam na resposta. Filtre por `nivel_territorial`.
 - **Parâmetro desconhecido é ignorado, sem erro.** Um nome digitado errado devolve o total sem filtro.
-- **`periodicidade=anual`:** a CFEM por município só tem total anual com os 12 meses validados. Nos preços, o parâmetro não muda nada: a série é mensal.
+- **`periodicidade=anual`:** a CFEM por município exige o ano fechado e os meses validados. A edição da distribuição de 2025 sem julho admite os demais 11 meses, com aviso de cobertura. Os preços continuam na série mensal.
 - **`agrupar` substitui o padrão.** Sem ele, `agregacoes` separa por ano. Com `agrupar=municipio` e sem `ano`, a soma é a do período inteiro.
 
 ### Valores
@@ -85,7 +86,7 @@ As médias de `grupo` da CFEM declarada (`demais_ri` a `nao_produtores_br`, na t
 | --- | --- |
 | 404 | dimensão inexistente, ou indicador sem agregação |
 | 422 | filtro inválido ou recorte grande; `detail` pode ser texto ou lista |
-| 503 | não há pacote válido, ou o pacote não tem as séries da dimensão. Avise que os dados estão indisponíveis; não troque por números do protótipo sem o rótulo |
+| 503 | pacote indisponível ou inválido. Exiba o aviso de indisponibilidade. Identifique os dados de demonstração com seu próprio rótulo |
 | 304 | nada mudou. O navegador já trata, pelo `ETag` |
 
 ## Página inicial
@@ -101,7 +102,7 @@ As médias de `grupo` da CFEM declarada (`demais_ri` a `nao_produtores_br`, na t
 | Cartões: percentual por substância | `agregacoes/cfem_arrecadada?agrupar=substancia&municipio_id=1505536&ano_inicio=2025&ano_fim=2025` | **Pronto** (campo `participacao`) |
 | Cartões: população do Censo 2022 | `dimensoes/social?indicador=populacao_censitaria&ano_inicio=2022&ano_fim=2023` | **Pronto.** 2022 é a primeira apuração e 2023, a relação enviada ao TCU: escolha uma e cite |
 | Cartões: posição no Brasil em CFEM | `dimensoes/economica?indicador=cfem_arrecadada_posicao&categoria=brasil&ano_inicio=2025&ano_fim=2025&{foco}` | **Pronto:** `valor` é a posição e vem como texto decimal (`1.00`); mostre como inteiro. Com `categoria=para`, a posição no Pará. O total de municípios está em `cfem_arrecadada_municipios_no_ranking`, sem filtro de município nem de categoria |
-| Menu "Repasse × gasto" (em breve) | `dimensoes/economica?indicador=percentual_cfem_executada_liquidada&indicador=receita_cfem_declarada` | **Pronto** desde 2019, com lacunas: município e ano com a CFEM em fonte misturada fica fora |
+| Receita declarada × execução (em breve) | `dimensoes/economica?indicador=percentual_cfem_executada_liquidada&indicador=receita_cfem_declarada` | **Pronto** desde 2019, com lacunas em município e ano com a CFEM em fonte misturada. O repasse da ANM é uma série própria, `cfem_recebida` |
 
 Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. Elas não se somam (RN-CFE-26).
 
@@ -189,7 +190,7 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 | Composição das receitas correntes de Canaã dos Carajás | `dimensoes/economica?indicador=percentual_na_receita_corrente&municipio_id=1502152` | **Parcial:** a CFEM declarada começa em 2019. De 2013 a 2018 não a acrescente à pilha: ver [a nota](#cfem-declarada-antes-e-depois-de-2019) |
 | Composição das receitas correntes | `dimensoes/economica?indicador=percentual_na_receita_corrente&ano_inicio=2024&ano_fim=2024` | **Pronto.** Empilhe `cfem_declarada`, `cota_parte_icms`, `cota_parte_fpm`, `transferencias_sus`, `transferencias_fundeb`, `impostos_proprios` e `demais`; `iptu` e `issqn` já estão em `impostos_proprios`. Use o `categoria_nome` de `demais`: enquanto o pacote tiver uma coleta do SICONFI anterior a 28/12/2026, SUS e FUNDEB não saem e ele diz que os inclui. Mostre o `aviso`, que diz a conta que o município não declarou. Em reais, `transferencias_sus` e `transferencias_fundeb` |
 | Divisão do ICMS repassado aos municípios da RI Carajás | `dimensoes/economica?indicador=participacao_icms_na_ri&ano_inicio=2023&ano_fim=2023` | **Pronto.** A parte da RI no Pará é `participacao_ri_no_icms_pa` |
-| Impostos próprios | `dimensoes/economica?indicador=percentual_impostos_no_pib&indicador=percentual_impostos_na_receita_corrente&ano_inicio=2023&ano_fim=2023` | **Pronto:** municípios, RI e Pará |
+| Impostos próprios | `dimensoes/economica?indicador=percentual_impostos_no_pib&indicador=percentual_impostos_na_receita_corrente&ano_inicio=2023&ano_fim=2023` | Municípios, RI e Pará conforme a cobertura de cada série. O percentual estadual sobre o PIB exige DCA de todo o universo coberto pelo PIB estadual. A disponibilidade da razão sobre a receita é independente |
 | Peso da CFEM na receita corrente | `dimensoes/economica?indicador=percentual_na_receita_corrente&categoria=cfem_declarada` e, de 2013 a 2018, `dimensoes/economica?indicador=percentual_cfem_declarada_dca_na_receita_corrente` | **Pronto** em duas séries separadas; ver [a nota](#cfem-declarada-antes-e-depois-de-2019) |
 | Canaã dos Carajás: despesa por função | `dimensoes/economica?indicador=despesa_funcao_liquidada_percentual&municipio_id=1502152` | **Pronto.** Função ÷ total; subfunção ÷ função |
 | Urbanismo: despesa per capita | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_maiores_mineradores&categoria=15` | **Parcial:** municípios, RI (2017 a 2024) e maiores mineradores (2013 a 2025, sem 2014); sem Brasil. Ver [a nota](#despesa-por-habitante-e-as-médias-de-comparação) |

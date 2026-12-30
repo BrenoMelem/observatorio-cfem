@@ -13,6 +13,7 @@ from zipfile import ZipFile
 import polars as pl
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import Workbook
 from test_publicacao_cfem import lote_aprovado
 
 from observatorio import coleta, referencias_populacao
@@ -221,6 +222,8 @@ def test_segunda_apuracao_do_censo_seria_barrada(tmp_path: Path, referencias: Re
     )
     trocado = LotePopulacao(**{**lido.__dict__, "censitarias": segunda})
     resultado = validacao.validar(trocado, referencias)
+    assert not resultado.aprovado
+    assert any("2022" in erro for erro in resultado.erros)
     municipais = [o for o in resultado.observacoes if o.municipio_id]
     assert {o.ano for o in municipais if o.indicador == "populacao_censitaria"} == {2023}
 
@@ -277,6 +280,31 @@ def test_grupo_dos_mineradores_nao_pede_o_brasil(tmp_path: Path, referencias: Re
     assert "brasil" not in conferencia and "territorios" not in lido.filtros
 
 
+def test_denominador_ausente_reprova_primeira_publicacao(
+    tmp_path: Path, referencias: ReferenciaPopulacao
+) -> None:
+    """RN-IND-12: a primeira publicação precisa conferir tanto 2022 como 2023."""
+    lido = lote(tmp_path)
+    apenas_2022 = tuple(o for o in lido.censitarias if o.ano == 2022)
+    resultado = validacao.validar(LotePopulacao(**{**lido.__dict__, "censitarias": apenas_2022}), referencias)
+    assert not resultado.aprovado
+    assert any("2023" in erro for erro in resultado.erros)
+
+
+def test_censo_com_uma_coluna_reprova_com_relatorio(ambiente: Path, arquivo_referencias: Path) -> None:
+    """RN-VPU-04/06: uma mudança de largura no cabeçalho produz relatório estruturado."""
+    livro = Workbook()
+    assert livro.active is not None
+    for texto in ("Título", "Tabela", "2022", "População", "Município"):
+        livro.active.append([texto])
+    bruto = io.BytesIO()
+    livro.save(bruto)
+    resumo = coleta.executar_populacao(arquivo_referencias, True, busca(censo=bruto.getvalue()))
+    assert resumo["situacao"] == "reprovado"
+    relatorio = json.loads(Path(str(resumo["relatorio"])).read_text(encoding="utf-8"))
+    assert "cabeçalho" in relatorio["erros"][0]
+
+
 @pytest.fixture
 def ambiente(tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("OBS_DATA_DIR", str(tmp_path / "dados"))
@@ -304,6 +332,16 @@ def test_coleta_publica_e_a_segunda_nao_muda(
     outra = tmp_path / "ref.json"
     outra.write_bytes(arquivo_referencias.read_bytes() + b"\n")
     assert coleta.executar_populacao(outra, True, busca())["situacao"] == "aprovado"
+
+
+def test_tratamento_novo_publica_mesmo_com_insumos_iguais(
+    ambiente: Path, arquivo_referencias: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-TMP-02: alteração apenas no tratamento republica uma vez."""
+    assert coleta.executar_populacao(arquivo_referencias, True, busca())["situacao"] == "aprovado"
+    monkeypatch.setattr(populacao_ibge, "VERSAO_TRATAMENTO", "9.0.0")
+    assert coleta.executar_populacao(arquivo_referencias, True, busca())["situacao"] == "aprovado"
+    assert coleta.executar_populacao(arquivo_referencias, True, busca())["situacao"] == "sem_mudanca"
 
 
 @pytest.mark.parametrize("caso", ["revisao", "layout", "sem_referencia"])

@@ -29,7 +29,7 @@ class Agregado(BaseModel):
     titular_nome: str | None
     valor: Decimal = Field(description="Soma decimal, em texto (RN-CFE-11).", examples=["2883400000.00"])
     unidade: str
-    natureza_valor: Literal["informado", "zero real"]
+    natureza_valor: Literal["informado", "zero real", "zero calculado", "zero arredondado"]
     valor_base: Decimal | None = Field(
         description="Denominador da participação, no mesmo período e categoria (RN-MOD-17); nulo se não houver."
     )
@@ -45,14 +45,15 @@ class Agregado(BaseModel):
     )
     parcial: bool = Field(
         description=(
-            "Verdadeiro se algum mês do período pedido não tem publicação em nenhum município da RI: o ano em "
-            "aberto (RN-CFE-06) ou um mês ausente no arquivo da ANM (RN-CFE-08). Nas autuações, que não têm mês, se "
-            "a soma inclui o ano da coleta, que ainda pode receber autuações."
+            "Verdadeiro se a soma ou a base inclui observações provisórias (RN-CFE-06) ou se algum mês pedido "
+            "não tem publicação em nenhum município da RI (RN-CFE-08). As autuações do ano da coleta são provisórias."
         )
     )
     ultimo_mes: int | None = Field(
-        description="Último mês publicado na RI no ano mais recente somado; no ano parcial, até onde a soma vai. "
-        "Nulo nas autuações."
+        description="Último mês efetivamente incluído no valor, no ano mais recente da soma. Nulo nas autuações."
+    )
+    municipios_com_valor: int = Field(
+        description="Municípios distintos que compõem o valor, incluindo zeros informados."
     )
     municipios_com_meses_ausentes: int = Field(
         description="Municípios do recorte sem linha em algum mês publicado para a RI; ver `meses_ausentes`. "
@@ -60,10 +61,11 @@ class Agregado(BaseModel):
     )
     aviso: str | None = Field(
         description=(
-            "O que falta na soma, em texto; nulo se nada falta. Nas autuações, vem sempre, com a ressalva de que são "
-            "cobrança (RN-CFE-17) e os anos e municípios sem autuação."
+            "Ressalvas de cobertura, inclusive meses com arrecadação geral e sem linha no detalhe pedido. "
+            "Nas autuações, informa que os valores são de cobrança (RN-CFE-17) e cobre anos e municípios sem autuação."
         )
     )
+
     fonte: str
     edicao_fonte: str | None
     atualizado_em: str | None

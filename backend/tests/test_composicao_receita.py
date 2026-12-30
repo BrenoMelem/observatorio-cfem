@@ -213,7 +213,9 @@ def test_percentual_do_pib() -> None:
     assert por_municipio[PARAUAPEBAS].conferencia == "divergente"
     ri = next(o for o in saida if o.nivel_territorial == "RI")
     assert ri.valor == Decimal("1.46") and ri.aviso == "2 de 12 municípios da RI com DCA e PIB"
-    assert ri.conferencia is None and "Calculado pelo observatório" in ri.fonte  # RN-MOD-17
+    assert (
+        ri.conferencia == "divergente" and "Calculado pelo observatório" in ri.fonte
+    )  # RN-IND-14, RN-VPU-07
     assert not any(o.nivel_territorial == "estado" for o in saida)
     assert str(relatorio).count("'calculado'") == 1
 

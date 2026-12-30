@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from observatorio.fontes import pib_ibge, populacao_ibge
-from observatorio.fontes.pib_ibge import Buscar, buscar_http
+from observatorio.fontes.pib_ibge import Buscar
 from observatorio.fontes.tabela_populacao import ULTIMO_ANO_SEM_DIGITO, ler_municipios, somar_municipios
 from observatorio.modelo.referencia_populacao import (
     BasePib,
@@ -161,7 +161,9 @@ def main() -> int:
     anterior = (
         ReferenciaPopulacao.model_validate_json(args.saida.read_bytes()) if args.saida.exists() else None
     )
-    atual, sem_tabela = capturar(anterior, buscar_http, datetime.now(UTC).isoformat(), args.bruto)
+    atual, sem_tabela = capturar(
+        anterior, populacao_ibge.buscar_http, datetime.now(UTC).isoformat(), args.bruto
+    )
     if atual != anterior:
         args.saida.write_text(atual.model_dump_json(indent=2, exclude_defaults=True) + "\n", encoding="utf-8")
     alterados = [
