@@ -78,7 +78,7 @@ export function dadosSocial() {
           nota: 'A fonte só traz Canaã dos Carajás. Renda média: mulheres R$ 2.456 e homens R$ 2.770; jornada de 36,7 e 40,9 horas por semana.' }),
       ] },
       { id: 'educacao', cruzamento: true, titulo: 'Educação', pergunta: 'O gasto da prefeitura com educação acompanha a cota da CFEM? O aprendizado melhora?', graficos: [
-        G('linhas', REAL(['C', 'MIN', 'NMIN'], { titulo: 'Despesa per capita em educação (função 12), 2013–2024', sub: 'R$ por habitante, valores nominais', fonte: 'Siconfi', casas: 0, prefixo: true, unidade: 'R$ ',
+        G('linhas', REAL(['C', 'MIN', 'NMIN'], { indicadorAlvo: 'despesa_pc_12', titulo: 'Despesa per capita em educação (função 12), 2013–2024', sub: 'R$ por habitante, valores nominais', fonte: 'Siconfi', casas: 0, prefixo: true, unidade: 'R$ ',
           rotulos: A13, series: RL(['C', 'MIN', 'NMIN'], [[2498, 3905, 4135, 4146, 3468, 2888, 4094, 4139, 3723, 2937, 4453, 5125], [2030, 2127, 1933, 1718, 1801, 1956, 2241, 2088, 2063, 2560, 2763, 2602], [1455, 1617, 1661, 1650, 1631, 1629, 1744, 1601, 1668, 2448, 2571, 2727]]) }, 'Os mineradores gastam mais por habitante, mas a diferença diminuiu depois do Censo 2022.')),
         G('composicao', { titulo: 'Despesa em educação por subfunção, 2024', sub: '% da despesa liquidada na função 12', fonte: 'Siconfi (DCA, Anexo I-E)',
           categorias: ['Ensino fundamental', 'Educação infantil', 'Ensino médio e EJA', 'Educação especial', 'Outras'],
@@ -93,7 +93,7 @@ export function dadosSocial() {
           legenda: LEG_DISP, pontos: DISP(301, [5, 19], [3.6, 6.2], 0.35, [14.8, 5.2], [18.1, 5.5]) }, true),
       ] },
       { id: 'saude', cruzamento: true, titulo: 'Saúde', pergunta: 'Quanto as prefeituras investem em saúde e como estão os indicadores?', graficos: [
-        G('linhas', REAL(['C', 'MIN', 'NMIN'], { titulo: 'Despesa per capita em saúde (função 10), 2013–2024', sub: 'R$ por habitante, valores nominais', fonte: 'Siconfi', casas: 0, prefixo: true, unidade: 'R$ ',
+        G('linhas', REAL(['C', 'MIN', 'NMIN'], { indicadorAlvo: 'despesa_pc_10', titulo: 'Despesa per capita em saúde (função 10), 2013–2024', sub: 'R$ por habitante, valores nominais', fonte: 'Siconfi', casas: 0, prefixo: true, unidade: 'R$ ',
           rotulos: A13, series: RL(['C', 'MIN', 'NMIN'], [[2477, 3241, 4070, 3755, 2984, 2954, 3760, 5506, 5250, 2759, 3051, 3620], [1200, 1320, 1129, 1129, 1179, 1334, 1388, 1595, 1641, 1688, 1650, 1539], [715, 744, 785, 792, 739, 827, 826, 1106, 1085, 1352, 1311, 1550]]) })),
         G('barrasH', REAL(['P', 'C', 'RI', 'PA'], { titulo: 'Mortalidade em menores de 5 anos, 2023', sub: 'Óbitos por mil nascidos vivos', fonte: 'FAPESPA', casas: 1,
           itens: RH(['P', 'C', 'RI', 'PA'], [14.31, 21.12, 17.06, 18.15]) })),
@@ -111,7 +111,7 @@ export function dadosSocial() {
           categorias: ['Inscritos no CadÚnico', 'Recebem Bolsa Família'], series: RL(['P', 'C', 'RIm', 'PA'], [[44.0, 21.2], [64.5, 32.2], [70.1, 41.7], [65, 41]]) })),
         G('linhas', { titulo: 'Pobreza, 2018–2026', sub: '% da população em famílias pobres no CadÚnico', fonte: 'Observatório do CadÚnico (MDS)', casas: 1, unidade: '%',
           rotulos: anos(2018, 2026), series: L5(anos(2018, 2026), [[24, 19], [22, 16], [33, 29], [35, 31], [22, 18]], 51, 0.08) }),
-        G('linhas', { titulo: 'Despesa per capita em assistência social (função 08), 2013–2024', sub: 'R$ por habitante', fonte: 'Siconfi (DCA, Anexo I-E)', casas: 0, prefixo: true, unidade: 'R$ ',
+        G('linhas', { indicadorAlvo: 'despesa_pc_08', titulo: 'Despesa per capita em assistência social (função 08), 2013–2024', sub: 'R$ por habitante', fonte: 'Siconfi (DCA, Anexo I-E)', casas: 0, prefixo: true, unidade: 'R$ ',
           rotulos: A13, series: L5(A13, [[95, 260], [80, 310], [70, 140], [65, 130], [85, 170]], 61) }, true),
       ] },
       { id: 'seguranca', cruzamento: true, titulo: 'Segurança e violência', pergunta: 'O crescimento trazido pela mineração veio acompanhado de mais violência?', graficos: [
@@ -119,7 +119,7 @@ export function dadosSocial() {
           rotulos: anos(1989, 2022), series: L5(anos(1989, 2022), [[22, 31], [14, 26], [18, 29], [16, 27], [17, 19]], 71, 0.25) }, true),
         G('barras', REAL(['P', 'C', 'RI', 'PA'], { titulo: 'Violência, 2023', sub: 'Mortes por 100 mil habitantes', fonte: 'FAPESPA', casas: 1,
           categorias: ['Homicídios de jovens', 'Mortes no trânsito'], series: RL(['P', 'C', 'RI', 'PA'], [[55.27, 20.91], [37.59, 22.06], [70.12, 26.08], [55.65, 19.43]]) })),
-        G('linhas', REAL(['MIN', 'NMIN'], { titulo: 'Despesa per capita em segurança pública (função 06), 2013–2024', sub: 'R$ por habitante', fonte: 'Siconfi', casas: 0, prefixo: true, unidade: 'R$ ',
+        G('linhas', REAL(['MIN', 'NMIN'], { indicadorAlvo: 'despesa_pc_06', titulo: 'Despesa per capita em segurança pública (função 06), 2013–2024', sub: 'R$ por habitante', fonte: 'Siconfi', casas: 0, prefixo: true, unidade: 'R$ ',
           rotulos: A13, series: RL(['MIN', 'NMIN'], [[34, 143, 99, 84, 113, 131, 156, 168, 262, 398, 304, 274], [5, 4, 2, null, null, 0, 0, 1, 1, 1, 0, null]]) }, 'Os não mineradores praticamente não gastam com segurança pública.')),
       ] },
       { id: 'moradia', titulo: 'Moradia e infraestrutura urbana', pergunta: 'Como vive a população: acesso a serviços, entorno dos domicílios e favelas (Censo 2022).', graficos: [
