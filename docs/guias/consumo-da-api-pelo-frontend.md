@@ -106,7 +106,7 @@ O portal terá um botão para alternar entre o valor nominal e o valor real, cor
 
 Não monte o nome com o sufixo, nem escreva a data-base no código: ela muda sozinha todo mês de janeiro. Não ponha o nominal e o real no mesmo eixo.
 
-**A confirmar com o mantenedor:** qual das duas visões abre primeiro.
+**O gráfico abre no nominal** (decisão de 28/12/2026, RN-MOD-28), com o botão do valor real visível e o rótulo dizendo qual visão está ativa.
 
 #### Quando não há versão real
 
@@ -234,7 +234,7 @@ O portal compara cinco séries: Parauapebas, Canaã dos Carajás, média da RI, 
 | Dinâmica econômica: PIB | `dimensoes/economica?indicador=pib_indice` | **Pronto:** 2010 = 100, até 2023; municípios, RI, Pará e Brasil. O ano-base está em `unidade` |
 | Participação no PIB da RI Carajás | `dimensoes/economica?indicador=participacao_municipio_no_pib_ri` | **Pronto** |
 | Participação da RI no Pará e no Brasil (novo) | `dimensoes/economica?indicador=participacao_pib_para&indicador=participacao_pib_brasil` | **Pronto** |
-| PIB per capita | `dimensoes/economica?indicador=pib_per_capita&indicador=pib_per_capita_ri&indicador=pib_per_capita_maiores_mineradores&indicador=pib_per_capita_brasil` | **Pronto** para os municípios (valor do IBGE), a RI, os [maiores mineradores](#a-linha-dos-maiores-mineradores) e o [Brasil](#a-linha-do-brasil-no-pib-per-capita) (calculados pelo observatório; 2010 ausente e, no Brasil, também 2012). Mostre o `aviso` de 2023, cujo denominador é o Censo 2022 |
+| PIB per capita | `dimensoes/economica?indicador=pib_per_capita&indicador=pib_per_capita_ri&indicador=pib_per_capita_maiores_mineradores&indicador=pib_per_capita_brasil` | **Pronto** para os municípios (valor do IBGE), a RI, os [maiores mineradores](#a-linha-dos-maiores-mineradores) e o [Brasil](#a-linha-do-brasil-no-pib-per-capita) (calculados pelo observatório; 2010 ausente; no Brasil, 2012 vem com `conferencia` = `divergente`). Mostre o `aviso` de 2023, cujo denominador é o Censo 2022 |
 | Valor adicionado por setor | `dimensoes/economica?indicador=percentual_setor_no_vab&ano_inicio=2021&ano_fim=2021` | **Parcial:** vai até 2021, municípios e RI, e a indústria extrativa não vem separada |
 | Atividades de maior valor adicionado (novo) | `dimensoes/economica?indicador=atividade_principal_vab` | **Pronto** até 2021: as três maiores. `valor` é a posição; o nome está em `categoria_nome` |
 | Preço do minério de ferro | `dimensoes/economica?indicador=preco_minerio_ferro_spot_media_anual` | **Parcial:** desde 2009, só anos com os 12 meses; o ano aberto está na mensal, `preco_minerio_ferro_spot`. A série de 1985 a 2005, `preco_minerio_ferro_contrato`, tem outra unidade; não emende as duas |
@@ -301,7 +301,8 @@ Há duas famílias, com populações diferentes:
 `pib_per_capita_brasil` é o PIB do Brasil dividido pela população do Brasil, com `nivel_territorial` = `pais` e `territorio_id` = `1`. Usa a mesma população das outras três linhas, e por isso é comparável com elas.
 
 - **Não é o número das Contas Nacionais**, que divide o mesmo PIB por outra população: em 2023, R$ 53.886,67 aqui e R$ 51.693,92 lá. Se alguém perguntar pela diferença, o `aviso` a explica.
-- 2010 e 2012 vêm com `valor` nulo: mostre a lacuna, sem ligar 2011 a 2013.
+- 2010 vem com `valor` nulo: mostre a lacuna.
+- 2012 vem com valor e `conferencia` = `divergente`: mostre a marca e o `aviso`. A população do Brasil no SIDRA difere 0,02% da soma dos municípios (RN-VPU-07).
 - O filtro `municipio_id` esconde a linha do Brasil.
 - `populacao_estimada` e `populacao_censitaria` passam a trazer também o total do Brasil, no nível `pais`: filtre por `nivel_territorial` antes de somar ou tirar média.
 
@@ -314,7 +315,7 @@ Cinco indicadores, com `nivel_territorial` = `pais` e `territorio_id` = `1`: `in
 - **Mostre o `aviso`:** ele diz quantos municípios entraram, quantos ficaram fora e, nos valores por habitante, a parte da população coberta. `municipios_na_media` traz o número de municípios.
 - A função usa a mesma `categoria` da RI (`total` e o código da função). Não há subfunções do Brasil.
 - Na composição, as categorias são as de `percentual_na_receita_corrente`, e somam 100% desde 2019. De 2013 a 2018 não há `cfem_declarada` nem `demais`, como na RI.
-- No começo do ano, o último ano pode ter poucos municípios: confira `municipios_na_media` antes de mostrá-lo.
+- O ano só tem valor quando os municípios que declararam somam ao menos 90% da população (RN-ENT-12). No começo do ano, o último ano pode vir com `valor` nulo: mostre a lacuna e o `aviso`.
 - São valores nominais, sem conferência com outra publicação (`conferencia` = `sem referência`).
 - O filtro `municipio_id` esconde estas linhas.
 

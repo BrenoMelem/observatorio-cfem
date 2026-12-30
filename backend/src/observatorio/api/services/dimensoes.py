@@ -417,8 +417,8 @@ LACUNAS = {
             "estimativa municipal nesses anos (RN-IND-12)."
         ),
         (
-            "PIB per capita do Brasil: ausente em 2010, sem estimativa da população, e em 2012, porque o total do Brasil no "
-            "SIDRA não fecha com a tabela oficial dos municípios (RN-IND-12, RN-VPU-07)."
+            "PIB per capita do Brasil: ausente em 2010, sem estimativa da população. 2012 sai com `conferencia` = "
+            "`divergente`: o total do Brasil no SIDRA difere 0,02% da soma dos municípios (RN-IND-12, RN-VPU-07)."
         ),
         (
             "Investimento e despesa por função por habitante da RI: ausentes no ano em que falta algum dos 12 "
@@ -1150,8 +1150,9 @@ def consultar(
         notas.append(
             "PIB per capita do Brasil (`pib_per_capita_brasil`, nível `pais`): PIB do Brasil ÷ população do Brasil, com a "
             "mesma população dos municípios, da RI e dos maiores mineradores (RN-IND-12, RN-MOD-18). Não é o PIB per "
-            "capita das Contas Nacionais, que usa a projeção revista da população. O filtro de município esconde esta "
-            "linha."
+            "capita das Contas Nacionais, que usa a projeção revista da população. A conferência só informa: "
+            "`conferencia` é `divergente` no ano em que a população do Brasil não é a soma dos municípios (RN-VPU-07). "
+            "O filtro de município esconde esta linha."
         )
     if any(o.nivel_territorial == "pais" and o.indicador.startswith("populacao_") for o in todas):
         notas.append(

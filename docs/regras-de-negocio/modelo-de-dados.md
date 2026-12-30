@@ -139,9 +139,8 @@ Estado: decidido em 30/10/2026 (RN-MOD-03 e RN-MOD-27): nomes em português, a p
   - **Por quê:** o total vem declarado na própria DCA; se a soma das funções o alcança, a função sem linha não esconde despesa. Nos 144 município-anos com DCA de 2013 a 2025, a soma fecha nos três estágios (reproduzido em 28/12/2026).
   - **O que não muda:** a observação do próprio município continua ausente. Subfunção sem linha e município sem a DCA do ano continuam como falta, e o valor da RI fica ausente (RN-TER-02).
   - **Limite:** o zero quer dizer que o município não declarou despesa naquela função; ele pode ter classificado o gasto em outra.
-  - **Grupo dos maiores mineradores:** a decisão tratou só da RI. A implementação de 28/12/2026 usa o mesmo tratamento no valor do grupo da RN-TER-09, para os dois serem comparáveis; falta o mantenedor confirmar ([pendencias.md](pendencias.md), seção 4).
-  - **Mineradores e não mineradores da RI:** idem, nos dois grupos da RN-MOD-18; falta o mantenedor confirmar.
-- **Fonte:** VAL-15/10 §Matriz operacional (CFEM autuações), §Rodada adicional; CONSUMO §Validação complementar de 15/10/2026; DECISÃO-MANTENEDOR de 28/12/2026 (exceção da despesa por função por habitante da RI).
+  - **Grupos e Brasil (DECISÃO-MANTENEDOR de 28/12/2026):** o mesmo tratamento vale, com as mesmas duas condições, nos valores do grupo dos maiores mineradores (RN-TER-09), dos mineradores e dos não mineradores da RI e do Brasil (RN-MOD-18), para as linhas serem comparáveis entre si. No Brasil, o aviso diz quantos municípios contaram como zero, e não quais.
+- **Fonte:** VAL-15/10 §Matriz operacional (CFEM autuações), §Rodada adicional; CONSUMO §Validação complementar de 15/10/2026; DECISÃO-MANTENEDOR de 28/12/2026 (exceção da despesa por função por habitante da RI, estendida na mesma data aos grupos e ao Brasil).
 - **Relacionadas:** RN-MOD-06, RN-MOD-18, RN-TER-02, RN-FNT-04, RN-CFE-09
 
 ### RN-MOD-11: Valor nulo só para ausente e não divulgado
@@ -295,10 +294,11 @@ Estado: decidido em 30/10/2026 (RN-MOD-03 e RN-MOD-27): nomes em português, a p
 ### RN-MOD-28: Índice e forma do valor real
 - **Status:** DECIDIDA
 - **Regra:** O valor real é calculado com o IPCA e publicado como indicador à parte, ao lado do valor nominal, que continua publicado. O dado mensal é corrigido pelo índice do próprio mês, e o dado anual, pela média anual do índice. O índice e a data-base ficam explícitos no manifesto de indicadores (RN-MOD-25). A data-base é dezembro do último ano fechado, hoje dezembro de 2025 (RN-MOD-24).
+  - **Visão inicial (DECISÃO-MANTENEDOR de 28/12/2026):** no portal, os gráficos em reais abrem no valor nominal, com o botão do valor real visível e o rótulo dizendo qual visão está ativa. Motivo: o nominal é o número que o leitor encontra na fonte oficial.
 - **Motivo:** Decisão do mantenedor. Sem correção, a inflação aparece como crescimento nas séries longas. O IPCA é oficial, aberto e vem do mesmo serviço do IBGE que o projeto já usa para a população. A média anual combina com valores de fluxo, como despesa e CFEM, que se acumulam ao longo do ano; essa justificativa é raciocínio do projeto, não vem de uma fonte de decisão.
 - **Exemplo:** O IPCA tem número-índice mensal (base dezembro de 1993 = 100), por exemplo 7.695,82 em setembro de 2026. Em 02/11/2026, a consulta à tabela 1737, variável 2266, do SIDRA devolveu 285 meses de janeiro de 2003 a setembro de 2026, sem valores vazios; a média de 2025 foi 7.300,84 e dezembro de 2025, 7.403,29 (consulta de 02/11/2026).
 - **Exceções:** Enquanto o valor real não for publicado, vale RN-MOD-26. Implementado em 28/12/2026; os casos que esta regra não cobre estão em `pendencias.md`, seção 4, a confirmar pelo mantenedor. O valor real se aplica a todos os indicadores em reais: CFEM arrecadada, recebida e declarada pelo município, autuações, despesa por função, receita corrente, ICMS, investimento e os per capita derivados deles; e ao PIB municipal, rotulado "em poder de compra de dezembro de 2025 (IPCA), não é o crescimento real do IBGE". Preços em dólar (ferro e cobre) não são corrigidos pelo IPCA (decisão de 20/11/2026). Não se publica o mesmo dado anual com dois métodos de correção; um segundo método entraria como definição explícita à parte. O IGP-M, da FGV, não foi avaliado.
-- **Fonte:** DECISÃO-MANTENEDOR de 02/11/2026 e de 20/11/2026 (indicadores a que se aplica); CONSUMO §Finanças públicas e índices (despesa per capita); consulta ao SIDRA em 02/11/2026.
+- **Fonte:** DECISÃO-MANTENEDOR de 02/11/2026, de 20/11/2026 (indicadores a que se aplica) e de 28/12/2026 (visão inicial no portal); CONSUMO §Finanças públicas e índices (despesa per capita); consulta ao SIDRA em 02/11/2026.
 - **Relacionadas:** RN-MOD-24, RN-MOD-25, RN-MOD-26, RN-MOD-17
 
 ## Notas de evidência

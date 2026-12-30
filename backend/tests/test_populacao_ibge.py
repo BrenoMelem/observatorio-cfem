@@ -21,9 +21,10 @@ from observatorio.api.main import app
 from observatorio.fontes import pib_ibge, populacao_ibge, tabela_populacao
 from observatorio.fontes.tabela_populacao import ler_censo, ler_municipios, somar_municipios
 from observatorio.modelo.lote import LotePopulacao
+from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.modelo.referencia_populacao import ReferenciaPopulacao
-from observatorio.publicacao.montagem import montar
+from observatorio.publicacao.montagem import _populacao_divergente, montar
 from observatorio.publicacao.pacote import publicar
 from observatorio.validacao import populacao_ibge as validacao
 
@@ -263,6 +264,11 @@ def test_brasil_que_nao_confere_nao_tira_os_municipios(
     assert "213421038 ≠ 213421037" in fora["populacao_estimada"]["2025"]
     assert "sem total do Brasil" in fora["populacao_estimada"]["2026"]
     assert set(fora["populacao_censitaria"]) == {"2022"}
+    # O que diverge vai para o PIB per capita, com a marca; o que não tem valor ou referência, não.
+    divergentes = {x["ano"]: x for x in conferencia["brasil"]["divergentes"]}
+    assert {2012, 2022, 2025} <= divergentes.keys() and not {2024, 2026} & divergentes.keys()
+    assert Observacao.model_validate(divergentes[2025]).valor == 213421038
+    assert divergentes[2025]["conferencia"] == "divergente" and "≠ 213421037" in divergentes[2025]["aviso"]
     assert sum(o.municipio_id is not None for o in resultado.observacoes) == 288
 
 
@@ -483,3 +489,14 @@ def test_soma_dos_municipios_le_as_chamadas_de_nota(monkeypatch: pytest.MonkeyPa
     linhas[-1] = ("PA", 15.0, "05537", "Outro", "15.4")
     with pytest.raises(ValueError, match="valor inesperado"):
         somar_municipios(b"", "teste")
+
+
+def test_total_divergente_chega_ao_pib_per_capita(tmp_path: Path, referencias: ReferenciaPopulacao) -> None:
+    """RN-VPU-07 (28/12/2026): a montagem lê do relatório o total que a trava barrou; o relatório antigo não o tem."""
+    resultado = validacao.validar(lote(tmp_path), referencias)
+    assert not any(o.ano == 2012 and o.nivel_territorial == "pais" for o in resultado.observacoes)
+    tabela = _populacao_divergente(json.dumps(resultado.relatorio).encode())
+    assert tabela is not None
+    de_2012 = [(int(x["valor"]), x["conferencia"]) for x in tabela.iter_rows(named=True) if x["ano"] == 2012]
+    assert de_2012 == [(193904015, "divergente")]
+    assert _populacao_divergente(b'{"conferencia": {"brasil": {"anos_fora": {}}}}') is None

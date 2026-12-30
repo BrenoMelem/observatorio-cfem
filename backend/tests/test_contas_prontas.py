@@ -120,18 +120,32 @@ def test_pib_per_capita_do_brasil() -> None:
     saida = rodar(
         *(
             _do_brasil("pib", a, v, **PIB)
-            for a, v in ((2012, "4814760000"), (2021, "9012142000"), (2023, "10943345439"))
+            for a, v in (
+                (2010, "3885847000"),
+                (2012, "4814760000"),
+                (2021, "9012142000"),
+                (2023, "10943345439"),
+            )
         ),
         *dos_doze("pib", 2021, "45", "5", **PIB),
         obs("pib", 2021, "7", None, **PIB, **PARA),
         *dos_doze("populacao_estimada", 2012, "900", "100", unidade="pessoas"),
         *dos_doze("populacao_estimada", 2021, "900", "100", unidade="pessoas"),
         _do_brasil("populacao_estimada", 2021, "213317639", unidade="pessoas"),
+        _do_brasil(
+            "populacao_estimada",
+            2012,
+            "193904015",
+            unidade="pessoas",
+            conferencia="divergente",
+            aviso="População do Brasil: diverge",
+        ).model_copy(update={"indicador": "populacao_brasil_divergente"}),
         _do_brasil("populacao_censitaria", 2023, "203080756", unidade="pessoas", aviso="Quebra: relação"),
     )
     pontos = saida["pib_per_capita_brasil"]
     assert [(o.ano, o.valor, o.natureza_valor) for o in pontos] == [
-        (2012, None, "ausente"),
+        (2010, None, "ausente"),
+        (2012, Decimal("24830.64"), "informado"),
         (2021, Decimal("42247.52"), "informado"),
         (2023, Decimal("53886.67"), "informado"),
     ]
@@ -139,9 +153,11 @@ def test_pib_per_capita_do_brasil() -> None:
         ("pais", "1", None, "BRL nominal por habitante")
     }
     avisos = [o.aviso or "" for o in pontos]
-    assert "não confere com a tabela oficial" in avisos[0]
-    assert "213317639 pessoas, total do Brasil" in avisos[1] and "Contas Nacionais" in avisos[1]
-    assert "Quebra: relação" in avisos[2]
+    assert "não foi publicada pelo IBGE" in avisos[0] and "diverge" in avisos[1]
+    assert "213317639 pessoas, total do Brasil" in avisos[2] and "Contas Nacionais" in avisos[2]
+    assert "Quebra: relação" in avisos[3]
+    # RN-VPU-07: a conferência só informa.
+    assert [o.conferencia for o in pontos] == [None, "divergente", "conferido", "conferido"]
     # A linha do país não entra na conta da RI nem na média da população.
     ri = [o for o in saida["pib_per_capita_ri"] if o.ano == 2021]
     assert [o.valor for o in ri] == [Decimal("50.00")]

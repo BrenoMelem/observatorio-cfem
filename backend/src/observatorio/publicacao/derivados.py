@@ -63,6 +63,7 @@ CONTAS_PRONTAS = (
         entradas=por_habitante.POPULACOES | {contas_prontas.PIB},
         saidas=frozenset({contas_prontas.PIB_PER_CAPITA_BRASIL}),
         calcular=contas_prontas.pib_per_capita_do_brasil,
+        opcionais=frozenset({contas_prontas.POPULACAO_BRASIL_DIVERGENTE}),
     ),
     Derivador(
         nome=contas_prontas.PERCENTUAL_VAB,

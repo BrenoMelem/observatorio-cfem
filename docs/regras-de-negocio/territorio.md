@@ -34,11 +34,13 @@ Canaã dos Carajás e Parauapebas são os municípios de foco do observatório.
 ### RN-TER-02: Indicador regional é sempre agregado dos municípios
 - **Status:** DECIDIDA
 - **Regra:** Todo indicador da RI Carajás deve ser calculado a partir dos valores dos municípios da lista e não deve ser substituído por um valor regional pronto de outra fonte.
-- **Motivo:** A RI não é um recorte do IBGE; só a agregação pela lista oficial garante que o número regional é reproduzível.
+  - **Grupos de municípios (DECISÃO-MANTENEDOR de 28/12/2026):** nos valores das finanças e nos valores por habitante, o grupo só tem valor no ano em que todos os municípios dele têm o dado, como a RI; senão sai ausente, com o nome de quem falta no aviso. Vale para os maiores mineradores (RN-TER-09), os mineradores e os não mineradores da RI (RN-MOD-18) e a composição das receitas dos mineradores do Pará.
+  - **Não vale para:** o Brasil, que usa os municípios que declararam (RN-MOD-18), nem as médias por município da CFEM, que têm denominador próprio (RN-CFE-24 e RN-CFE-27).
+- **Motivo:** A RI não é um recorte do IBGE; só a agregação pela lista oficial garante que o número regional é reproduzível. Num grupo de 8 ou 10 municípios, a falta de um muda o valor, e a variação de um ano para outro poderia ser só efeito de quem faltou.
 - **Exemplo:** A comparação "Canaã e Parauapebas versus RI Carajás" da dinâmica populacional usa a soma dos 12 municípios.
 - **Exceções:** Indicadores compostos congelados citam o valor publicado pela entidade (ver RN-IND-01).
-- **Fonte:** DECISÕES §Municípios da RI Carajás ("fixa quais municípios entram em toda agregação regional"); BLOCOS §Bloco 1; PLANO §Visão geral.
-- **Relacionadas:** RN-TER-01, RN-MOD-18, RN-IND-01
+- **Fonte:** DECISÕES §Municípios da RI Carajás ("fixa quais municípios entram em toda agregação regional"); BLOCOS §Bloco 1; PLANO §Visão geral; DECISÃO-MANTENEDOR de 28/12/2026 (grupos de municípios).
+- **Relacionadas:** RN-TER-01, RN-TER-09, RN-MOD-18, RN-IND-01
 
 ### RN-TER-03: Código IBGE de 7 dígitos identifica o município
 - **Status:** DECIDIDA

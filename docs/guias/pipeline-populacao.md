@@ -25,7 +25,7 @@ Os dois indicadores trazem também o Brasil, com `nivel_territorial` = `pais` e 
 | 2022 | Tabela do Brasil no zip da primeira apuração do Censo 2022 | Igual, na margem do arredondamento do PIB per capita ao centavo (34 pessoas em 2022 e 30 em 2023), à população implícita na base do PIB, somada em todos os municípios |
 | 2023 | Planilha do Brasil e das UFs da relação enviada ao TCU | A mesma de 2022 |
 
-- O ano que não confere fica fora só no Brasil, com o motivo em `conferencia.brasil` do relatório, e não abre issue. Em 28/12/2026 são 2004, 2008, 2009 e 2012, em que o total do SIDRA difere da soma dos municípios.
+- O ano que não confere fica fora só no Brasil, com o motivo em `conferencia.brasil` do relatório, e não abre issue. Em 28/12/2026 são 2004, 2008, 2009 e 2012, em que o total do SIDRA difere da soma dos municípios. Esses totais vão para `conferencia.brasil.divergentes`, e o PIB per capita do Brasil os usa com a marca `divergente` (RN-VPU-07).
 - Um parcial da população sem o Brasil continua valendo: a montagem só não publica `pib_per_capita_brasil`.
 - A coleta dos maiores mineradores não pede o Brasil.
 

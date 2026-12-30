@@ -78,3 +78,7 @@ A soma dos municípios é igual ao total oficial em 2013 a 2021, 2022, 2024 e 20
 - O ciclo nacional completo da versão 3, e os valores do Brasil na despesa por função, na composição e nos anos de 2013 a 2018.
 - O disparo das duas coletas pelo ciclo, que só funciona com os workflows na `main`.
 - Uma comparação com o Finbra exportado à mão.
+
+## Cobertura mínima (acréscimo de 28/12/2026)
+
+Depois da execução acima, o mantenedor decidiu que o ano só tem valor quando os municípios que declararam somam ao menos 90% da população do país (RN-ENT-12). O mínimo conta quem declarou o item, e não a base da composição, que é menor. Na amostra, o ano mais fraco é 2014, com 90,9%: o primeiro ciclo completo dirá se ele passa.
