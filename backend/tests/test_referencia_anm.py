@@ -12,6 +12,7 @@ from observatorio.fontes.referencia_anm import (
     Pagina,
     ReferenciaMensal,
     ReferenciaNacional,
+    extrair_distribuicao_nacional,
     extrair_municipal,
     extrair_nacional,
     ranking_municipal,
@@ -65,12 +66,49 @@ def test_layout_alterado_falha() -> None:
 
 def test_ano_corrente_so_com_meses_fechados() -> None:
     """RN-CFE-06: no ano corrente, só os meses anteriores ao mês da captura viram referência."""
-    referencias = referencias_municipais(_pagina(PA), 2026, "2026-07-05", ate_mes=6)
+    referencias = referencias_municipais(_pagina(PA.replace("2025", "2026")), 2026, "2026-07-05", ate_mes=6)
     assert referencias and max(r["mes"] for r in referencias) == 6
 
 
 def _obter(url: str) -> Pagina:
-    return _pagina(BRASIL if "cfem_ano" in url else PA)
+    if "cfem_ano" in url:
+        return _pagina(BRASIL)
+    return _pagina(PA.replace("2025", "2026") if "ano=2026" in url else PA)
+
+
+@pytest.mark.parametrize("pagina", [PA.replace("2025", "2024"), PA.replace("> PA <", "> MG <")])
+def test_referencia_municipal_confere_ano_e_uf(pagina: str) -> None:
+    """RN-VPU-04: a captura que respondeu com outro exercício ou UF não serve como referência."""
+    with pytest.raises(ValueError, match="cabeçalho"):
+        referencias_municipais(_pagina(pagina), 2025, "2026-07-05")
+
+
+def test_mes_repetido_na_distribuicao_nacional() -> None:
+    """RN-VPU-04: mês repetido reprova, ainda que as duas linhas sejam iguais."""
+    pagina = """
+    <table>
+    <tr><td>2025</td><td>0,00</td><td>1,00</td></tr>
+    <tr><td>Janeiro</td><td>0,00</td><td>1,00</td></tr>
+    <tr><td>Janeiro</td><td>0,00</td><td>1,00</td></tr>
+    </table>
+    """
+    with pytest.raises(ValueError, match="mês repetido"):
+        extrair_distribuicao_nacional(pagina)
+
+
+def test_atualizacao_interrompida_preserva_capturas(tmp_path: Path) -> None:
+    """RN-VPU-07: uma falha após a primeira página preserva as evidências anteriores."""
+    arquivo = tmp_path / "anm-pa-2025.html.gz"
+    arquivo.write_bytes(b"captura anterior")
+
+    def obter(url: str) -> Pagina:
+        if "cfem_ano" in url:
+            raise ValueError("ANM indisponível")
+        return _pagina(PA)
+
+    with pytest.raises(ValueError, match="indisponível"):
+        atualizar(tmp_path, [], [], date(2026, 3, 10), obter, primeiro_ano=2025)
+    assert arquivo.read_bytes() == b"captura anterior"
 
 
 def test_atualizar_so_regrava_o_ano_que_mudou(tmp_path: Path) -> None:

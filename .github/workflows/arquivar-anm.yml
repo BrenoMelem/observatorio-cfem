@@ -2,10 +2,9 @@
 # Regra RN-TMP-18. Os arquivos brutos vão para Releases deste repositório; o histórico (manifestos) fica na
 # branch de dados `arquivo-anm`, para não haver commit automático na `main` nem na `develop`.
 # O arquivamento dos CSV roda no produto (observatorio.arquivamento); os documentos avulsos, ainda no laboratório.
-# Quando a arrecadação muda, chama a coleta da CFEM (coletar-cfem.yml), e quando a distribuição muda, a da CFEM
-# recebida (coletar-cfem-recebida.yml), e quando a autuação muda, a das autuações (coletar-cfem-autuacoes.yml), por
-# workflow_call: a Release criada aqui com o GITHUB_TOKEN não dispararia
-# outro workflow. Guia: docs/guias/arquivo-anm.md.
+# Compara o bruto arquivado com a parcial aprovada de cada fonte e a parcial com o pacote montado. Chama as coletas
+# pendentes e a montagem por workflow_call, inclusive após uma falha numa execução anterior. A Release criada com o
+# GITHUB_TOKEN não dispararia outro workflow. Guia: docs/guias/arquivo-anm.md.
 name: Arquivar arquivos da ANM
 
 on:
@@ -25,9 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      arrecadacao_mudou: ${{ steps.coleta.outputs.arrecadacao_mudou }}
-      distribuicao_mudou: ${{ steps.coleta.outputs.distribuicao_mudou }}
-      autuacao_mudou: ${{ steps.coleta.outputs.autuacao_mudou }}
+      arrecadacao_pendente: ${{ steps.pendencias.outputs.arrecadacao }}
+      distribuicao_pendente: ${{ steps.pendencias.outputs.distribuicao }}
+      autuacao_pendente: ${{ steps.pendencias.outputs.autuacao }}
+      montagem_pendente: ${{ steps.pendencias.outputs.montagem }}
     env:
       GH_TOKEN: ${{ github.token }}
       OBS_ANM_CA: scripts/cfem/certificados/sectigo-ov-r36.pem
@@ -48,9 +48,13 @@ jobs:
           uv sync --frozen
 
       - name: Baixar a versão anterior arquivada (se houver)
+        id: anterior
         run: |
+          source .github/scripts/releases.sh
+          carregar_releases
           mkdir -p "$RUNNER_TEMP/anterior"
-          ULTIMA=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("anm-"))][0].tagName // empty')
+          ULTIMA=$(ultima_release anm)
+          echo "tag=$ULTIMA" >> "$GITHUB_OUTPUT"
           if [ -n "$ULTIMA" ]; then
             echo "Última coleta arquivada: $ULTIMA"
             gh release download "$ULTIMA" --dir "$RUNNER_TEMP/anterior" --pattern '*.csv.gz'
@@ -65,13 +69,66 @@ jobs:
             --manifesto registros/manifesto.json --github-output "$GITHUB_OUTPUT"
 
       - name: Publicar a Release com os arquivos brutos
+        id: edicao
         if: steps.coleta.outputs.mudou == 'true'
+        env:
+          ANTERIOR: ${{ steps.anterior.outputs.tag }}
+          NOVA: ${{ steps.coleta.outputs.tag }}
         run: |
+          # Se a Release saiu e a gravação do manifesto falhou, associe o manifesto à Release que já tem os bytes.
+          if [ -n "$ANTERIOR" ] &&
+             cmp -s "$RUNNER_TEMP/anterior/arrecadacao.csv" "$RUNNER_TEMP/novo/arrecadacao.csv" &&
+             cmp -s "$RUNNER_TEMP/anterior/distribuicao.csv" "$RUNNER_TEMP/novo/distribuicao.csv" &&
+             cmp -s "$RUNNER_TEMP/anterior/autuacao.csv" "$RUNNER_TEMP/novo/autuacao.csv"; then
+            jq --arg tag "$ANTERIOR" '.[-1].release = $tag' registros/manifesto.json > "$RUNNER_TEMP/manifesto.json"
+            mv "$RUNNER_TEMP/manifesto.json" registros/manifesto.json
+            echo "A Release $ANTERIOR já tem os três arquivos da edição."
+            echo "tag=$ANTERIOR" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           cd "$RUNNER_TEMP/novo"
           gzip -9 -k arrecadacao.csv distribuicao.csv autuacao.csv
-          gh release create "${{ steps.coleta.outputs.tag }}" ./*.csv.gz diferencas.md \
+          gh release create "$NOVA" ./*.csv.gz diferencas.md \
             --repo "$GITHUB_REPOSITORY" --target main \
-            --title "Arquivos da ANM de ${{ steps.coleta.outputs.tag }}" --notes-file diferencas.md
+            --title "Arquivos da ANM de $NOVA" --notes-file diferencas.md
+          echo "tag=$NOVA" >> "$GITHUB_OUTPUT"
+
+      - name: Verificar as coletas e a montagem pendentes
+        id: pendencias
+        env:
+          ANM: ${{ steps.edicao.outputs.tag || steps.anterior.outputs.tag }}
+        run: |
+          if [ -z "$ANM" ]; then echo "::error::Nenhuma Release anm-* arquivada"; exit 1; fi
+          source .github/scripts/releases.sh
+          carregar_releases
+          MANIFESTO=registros/manifesto.json
+          PACOTE=$(ultima_release pacote)
+          MONTADAS=$(parciais_da_montagem "$PACOTE")
+          MONTAGEM=false
+          for PAR in arrecadacao:cfem distribuicao:cfem-recebida autuacao:cfem-autuacoes; do
+            ARQUIVO=${PAR%:*}
+            FONTE=${PAR#*:}
+            PARCIAL=$(ultima_release "fonte-$FONTE")
+            ORIGEM=$(edicao_anm_da_parcial "$PARCIAL")
+            SHA_ATUAL=$(sha_no_manifesto_anm "$MANIFESTO" "$ANM" "$ARQUIVO")
+            SHA_PARCIAL=$(sha_no_manifesto_anm "$MANIFESTO" "$ORIGEM" "$ARQUIVO")
+            PENDENTE=true
+            if [ "$ORIGEM" = "$ANM" ] || { [ -n "$SHA_ATUAL" ] && [ "$SHA_ATUAL" = "$SHA_PARCIAL" ]; }; then
+              PENDENTE=false
+            fi
+            if [ "$FONTE" = cfem ] && [ "$ORIGEM" != "$ANM" ] && [ "$PENDENTE" = false ]; then
+              NOMES_ATUAIS=$(sha_no_manifesto_anm "$MANIFESTO" "$ANM" autuacao)
+              NOMES_DA_PARCIAL=$(sha_no_manifesto_anm "$MANIFESTO" "$ORIGEM" autuacao)
+              if [ -n "$NOMES_ATUAIS" ] && [ "$NOMES_ATUAIS" != "$NOMES_DA_PARCIAL" ]; then
+                PENDENTE=true
+              fi
+            fi
+            echo "$ARQUIVO=$PENDENTE" >> "$GITHUB_OUTPUT"
+            if [ -n "$PARCIAL" ] && [[ " $MONTADAS " != *" $PARCIAL "* ]]; then
+              MONTAGEM=true
+            fi
+          done
+          echo "montagem=$MONTAGEM" >> "$GITHUB_OUTPUT"
 
       - name: Arquivar documentos avulsos (PDF)
         id: docs
@@ -107,7 +164,7 @@ jobs:
 
   coletar-cfem:
     needs: arquivar
-    if: needs.arquivar.outputs.arrecadacao_mudou == 'true'
+    if: ${{ !cancelled() && needs.arquivar.outputs.arrecadacao_pendente == 'true' }}
     permissions:
       contents: write # Release do pacote parcial e do pacote montado
       issues: write # issue de falha
@@ -115,7 +172,7 @@ jobs:
 
   coletar-cfem-recebida:
     needs: arquivar
-    if: needs.arquivar.outputs.distribuicao_mudou == 'true'
+    if: ${{ !cancelled() && needs.arquivar.outputs.distribuicao_pendente == 'true' }}
     permissions:
       contents: write # Release do pacote parcial e do pacote montado
       issues: write # issue de falha
@@ -123,8 +180,16 @@ jobs:
 
   coletar-cfem-autuacoes:
     needs: arquivar
-    if: needs.arquivar.outputs.autuacao_mudou == 'true'
+    if: ${{ !cancelled() && needs.arquivar.outputs.autuacao_pendente == 'true' }}
     permissions:
       contents: write # Release do pacote parcial e do pacote montado
       issues: write # issue de falha
     uses: ./.github/workflows/coletar-cfem-autuacoes.yml
+
+  retomar-montagem:
+    needs: arquivar
+    if: ${{ !cancelled() && needs.arquivar.outputs.montagem_pendente == 'true' }}
+    permissions:
+      contents: write
+      issues: write
+    uses: ./.github/workflows/publicar-pacote.yml

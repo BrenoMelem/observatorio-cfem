@@ -30,7 +30,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
 from observatorio.modelo.lote import Lote, Resultado
-from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.observacao import Observacao, natureza_calculada
 from observatorio.validacao.cfem import ReferenciaNacional, calendario
 
 INDICADOR = "cfem_estimada"
@@ -159,6 +159,7 @@ def repartir(
     for categoria, nome, fracao in regra(ano, indicador).parcelas:
         if categoria == "municipio" and territorio.get("territorio_id") is not None:
             nome = NOME_MUNICIPIOS_NOS_TOTAIS
+        valor_exato = valor_base * fracao
         valor = parcela(valor_base, fracao)
         saida.append(
             Observacao.model_validate(
@@ -167,7 +168,7 @@ def repartir(
                     "indicador": indicador,
                     "valor": valor,
                     "unidade": "BRL nominal",
-                    "natureza_valor": "zero real" if valor == 0 else "informado",
+                    "natureza_valor": natureza_calculada(valor_exato, valor),
                     "fonte": fonte(indicador, ano),
                     "versao_tratamento": VERSAO,
                     "categoria": categoria,
@@ -215,14 +216,21 @@ def estimar(
     maximo = {i: Decimal(0) for i in INDICADORES}
     zeradas: Counter[str] = Counter()
     for item in aprovadas:
-        if item.indicador != "cfem_arrecadada" or item.valor is None:
+        if (
+            item.indicador != "cfem_arrecadada"
+            or item.valor is None
+            or item.municipio_id is None
+            or item.mes is None
+        ):
             continue
-        valor_base = Decimal(str(item.valor))
+        valor_base = lote.totais_municipais_exatos.get(
+            (item.municipio_id, item.ano, item.mes), Decimal(str(item.valor))
+        )
         for indicador in INDICADORES:
             partes = repartir(indicador, item, item.ano, valor_base)
             observacoes.extend(partes)
             zeradas[indicador] += sum(o.valor == 0 and valor_base != 0 for o in partes)
-            destinos, uniao = _residuos(partes, valor_base)
+            destinos, uniao = _residuos(partes, valor_base.quantize(CENTAVO, rounding=ROUND_HALF_UP))
             residuos[indicador]["destinos"] += destinos != 0
             residuos[indicador]["uniao"] += uniao != 0
             maximo[indicador] = max(maximo[indicador], abs(destinos), abs(uniao))
@@ -256,20 +264,23 @@ def estimar(
                 "atualizado_em": lote.coletado_em,
             }
         )
-        brasil = Decimal(lote.totais_nacionais[str(ano)])
-        conferencia_br = conferir_base(brasil, nacionais.get(ano))
+        brasil = lote.totais_nacionais[str(ano)]
+        conferencia_br = conferir_base(Decimal(brasil), nacionais.get(ano))
         totais.append({"ano": ano, "territorio_id": "1", "modo": "trava", **conferencia_br})
         if conferencia_br["conferencia"] != "conferido":
             fora.append(f"Brasil {ano}: {conferencia_br['motivo']} (modo trava, RN-CFE-12)")
         else:
-            observacoes.extend(_total(base_ano, ano, brasil, "1", None))
-        para = lote.totais_por_uf.get(f"PA:{ano}")
+            exato = lote.totais_nacionais_exatos.get(str(ano), Decimal(brasil))
+            observacoes.extend(_total(base_ano, ano, exato, "1", None))
+        chave_para = f"PA:{ano}"
+        para = lote.totais_por_uf.get(chave_para)
         if para is None:
             fora.append(f"Pará {ano}: sem linha do Pará no arquivo nacional")
             continue
         conferencia_pa = conferir_base(Decimal(para), estaduais.get(ano))
         totais.append({"ano": ano, "territorio_id": "15", "modo": "informativa", **conferencia_pa})
-        observacoes.extend(_total(base_ano, ano, Decimal(para), "15", str(conferencia_pa["conferencia"])))
+        exato = lote.totais_por_uf_exatos.get(chave_para, Decimal(para))
+        observacoes.extend(_total(base_ano, ano, exato, "15", str(conferencia_pa["conferencia"])))
 
     contagem = Counter(o.indicador for o in observacoes)
     relatorio: dict[str, object] = {

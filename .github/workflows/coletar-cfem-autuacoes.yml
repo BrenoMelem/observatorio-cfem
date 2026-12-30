@@ -3,9 +3,11 @@
 # Lê o autuacao.csv.gz da Release anm-* mais recente, gravada por arquivar-anm.yml. Não há referência externa: tudo
 # sai com "sem referência" (RN-VPU-07). Guia: docs/guias/pipeline-cfem-autuacoes.md.
 #
-# Sem agendamento próprio: arquivar-anm.yml o chama (workflow_call) quando a autuação muda. Roda à mão. Só trabalha
+# Sem agendamento próprio: arquivar-anm.yml o chama (workflow_call) quando a autuação arquivada ainda precisa de
+# coleta. Roda à mão. Só trabalha
 # quando o arquivo mudou desde o pacote parcial anterior (--somente-se-mudou), salvo com "forcar". Lote aprovado:
-# Release fonte-cfem-autuacoes-* e publicar-pacote.yml (workflow_call). Falha ou reprovação abre a issue "Coleta das
+# Release fonte-cfem-autuacoes-* e publicar-pacote.yml (workflow_call). A montagem também pode ser retomada após uma
+# coleta sem mudança. Falha ou reprovação abre a issue "Coleta das
 # autuações da CFEM falhou", ou comenta.
 name: Coletar autuações da CFEM
 
@@ -36,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      publicar: ${{ steps.release.outputs.publicar }}
+      publicar: ${{ steps.release.outputs.publicar == 'true' || (steps.coleta.outputs.situacao == 'sem_mudanca' && steps.edicao.outputs.base != '') }}
     env:
       GH_TOKEN: ${{ github.token }}
       FORCAR: ${{ inputs.forcar }}
@@ -52,9 +54,11 @@ jobs:
         id: edicao
         run: |
           set -o pipefail
-          ANM=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("anm-"))][0].tagName // empty')
+          source .github/scripts/releases.sh
+          carregar_releases
+          ANM=$(ultima_release anm)
           if [ -z "$ANM" ]; then echo "::error::Nenhuma Release anm-* encontrada"; exit 1; fi
-          BASE=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | test("^fonte-cfem-autuacoes-[0-9]"))][0].tagName // empty')
+          BASE=$(ultima_release fonte-cfem-autuacoes)
           echo "Edição da ANM: $ANM; pacote parcial de partida: ${BASE:-nenhum}"
           {
             echo "anm=$ANM"

@@ -6,7 +6,7 @@ e diz que a RI recebe 33% do ICMS repassado aos municípios do Pará. A sonda ve
 a divisão entre os 12 municípios podem sair da cota-parte do ICMS que o produto já coleta (DCA,
 Anexo I-C, coluna "Receitas Brutas Realizadas"), somando os 144 municípios do Pará.
 
-Uma consulta à DCA por município e ano, em ritmo lento para não receber HTTP 429. Sem chave.
+Consulta paginada à DCA por município e ano, em ritmo lento para não receber HTTP 429. Sem chave.
 A saída vai para `output/`.
 
 Uso:
@@ -44,23 +44,26 @@ def codigo_icms(ano: int) -> str:
     return "RO1.7.2.8.01.1.0" if ano <= 2021 else "RO1.7.2.1.50.0.0"
 
 
-def icms_da_dca(itens: list[dict], ano: int) -> Decimal | None:
-    """Valor da cota-parte do ICMS de uma página da DCA, ou None se a conta não vier."""
-    valores = [Decimal(str(i["valor"])) for i in itens
-               if i.get("cod_conta") == codigo_icms(ano) and i.get("coluna") in COLUNAS]
-    return sum(valores, Decimal(0)) if valores else None
+def icms_da_dca(itens: list[dict], ano: int) -> Decimal | str | None:
+    """Lê a conta do exercício, contando uma vez as repetições do mesmo valor (RN-ENT-12)."""
+    valores = {Decimal(str(i["valor"])) for i in itens
+               if i.get("cod_conta") == codigo_icms(ano) and i.get("coluna") in COLUNAS}
+    if len(valores) > 1:
+        return "linhas duplicadas com valores distintos"
+    return next(iter(valores), None)
 
 
 def resumir(valores: dict[str, Decimal], todos: list[str]) -> dict:
-    """Total do Pará, total da RI, parte da RI e divisão entre os 12 municípios (soma sobre soma)."""
+    """Subtotais dos declarantes com valor apurado e suas participações (RN-ENT-12)."""
     total_pa = sum(valores.values(), Decimal(0))
     ri = {c: valores[c] for c in RI_CARAJAS if c in valores}
     total_ri = sum(ri.values(), Decimal(0))
     return {
+        "municipios_consultados": len(todos),
         "municipios_com_valor": len(valores),
         "municipios_sem_valor": sorted(set(todos) - set(valores)),
         "ri_sem_valor": sorted(set(RI_CARAJAS) - set(ri)),
-        "total_para": str(total_pa),
+        "subtotal_para_com_valor": str(total_pa),
         "total_ri": str(total_ri),
         "parte_ri_pct": round(float(total_ri / total_pa * 100), 2) if total_pa else None,
         "divisao_ri_pct": {RI_CARAJAS[c]: round(float(v / total_ri * 100), 2)
@@ -81,6 +84,23 @@ def _get(cliente: httpx.Client, url: str, params: dict | None = None) -> httpx.R
     return resposta
 
 
+def _dca(cliente: httpx.Client, codigo: str, ano: int) -> list[dict]:
+    """Lê todas as páginas do Anexo I-C conforme o exercício (RN-ENT-12, RN-VPU-04)."""
+    anexo = "Anexo I-C" if ano == 2013 else "DCA-Anexo I-C"
+    itens: list[dict] = []
+    while True:
+        pagina = _get(cliente, DCA, {"an_exercicio": ano, "id_ente": codigo,
+                                    "no_anexo": anexo, "offset": len(itens), "limit": 5000})
+        corpo = pagina.json(parse_float=Decimal)
+        linhas, ha_mais = corpo.get("items"), corpo.get("hasMore")
+        if not isinstance(linhas, list) or not isinstance(ha_mais, bool) or (ha_mais and not linhas):
+            raise ValueError(f"Paginação da DCA inconsistente para {codigo}, {ano} (RN-VPU-04)")
+        itens.extend(linhas)
+        time.sleep(1.1)
+        if not ha_mais:
+            return itens
+
+
 def main(argv: list[str] | None = None) -> int:
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     args.add_argument("--anos", default="2023-2024")
@@ -93,14 +113,16 @@ def main(argv: list[str] | None = None) -> int:
         resultado = {}
         for ano in anos:
             valores: dict[str, Decimal] = {}
+            motivos: dict[str, str] = {}
             for codigo in municipios:
-                itens = _get(cliente, DCA, {"an_exercicio": ano, "id_ente": codigo,
-                                            "no_anexo": "DCA-Anexo I-C"}).json().get("items", [])
+                itens = _dca(cliente, codigo, ano)
                 valor = icms_da_dca(itens, ano)
-                if valor is not None:
+                if isinstance(valor, Decimal):
                     valores[codigo] = valor
-                time.sleep(1.1)
+                else:
+                    motivos[codigo] = valor or ("sem a conta do ICMS" if itens else "sem DCA Anexo I-C")
             resultado[str(ano)] = resumir(valores, municipios)
+            resultado[str(ano)]["motivos_sem_valor"] = motivos
             print(ano, json.dumps({k: v for k, v in resultado[str(ano)].items()
                                    if k != "municipios_sem_valor"}, ensure_ascii=False))
     saida = Path(opcoes.saida)
