@@ -974,6 +974,7 @@ paths:
             - percentual_investimento_na_despesa
             - percentual_na_receita_corrente
             - percentual_na_receita_corrente_brasil
+            - percentual_na_receita_corrente_maiores_mineradores_para
             - percentual_setor_no_vab
             - pib
             - pib_impostos_liquidos
@@ -1200,6 +1201,7 @@ paths:
             - percentual_investimento_na_despesa
             - percentual_na_receita_corrente
             - percentual_na_receita_corrente_brasil
+            - percentual_na_receita_corrente_maiores_mineradores_para
             - percentual_setor_no_vab
             - pib
             - pib_impostos_liquidos
@@ -1433,8 +1435,8 @@ components:
         parcial:
           type: boolean
           title: Parcial
-          description: Verdadeiro se a soma ou a base inclui observações provisórias (RN-CFE-06) ou se algum mês pedido
-            não tem publicação em nenhum município da RI (RN-CFE-08). As autuações do ano da coleta são provisórias.
+          description: Verdadeiro se a soma ou a base inclui observações provisórias (RN-CFE-06) ou se algum mês
+            pedido não tem publicação em nenhum município da RI (RN-CFE-08). As autuações do ano da coleta são provisórias.
         ultimo_mes:
           anyOf:
           - type: integer
@@ -1816,8 +1818,8 @@ components:
             Canaã dos Carajás; `maiores_mineradores`, os dez que mais recebem CFEM, sem os mesmos dois (RN-TER-09,
             28/12/2026). Na despesa por habitante da RI dividida em dois grupos (RN-MOD-18, 28/12/2026), `mineradores_ri`
             (Parauapebas, Canaã dos Carajás, Marabá e Curionópolis) e `nao_mineradores_ri` (os outros 8 da RI).
-            Nas médias da CFEM, `maiores_mineradores_para`: os 8 mineradores do Pará sem Parauapebas e Canaã dos
-            Carajás (RN-TER-09). Nulo nos outros níveis.'
+            Nas médias da CFEM e na composição da receita, `maiores_mineradores_para`: os 8 mineradores do Pará
+            sem Parauapebas e Canaã dos Carajás (RN-TER-09). Nulo nos outros níveis.'
           examples:
           - mineradores_pa
         conferencia:

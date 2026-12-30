@@ -194,6 +194,17 @@ RN-IND-14, decisão de 26/12/2026. Usa a DCA I-C, o RREO e a MSC que a coleta j�
 - **Conferência:** no FUNDEB, "Transferências do FUNDEB" do RREO Anexo 3 e, sem RREO, de 2019 em diante, a MSC. No SUS, só a MSC: os Anexos 1 e 3 não têm linha do SUS, e a API não devolve os Anexos 8 e 12.
 - **Montagem:** as entradas são `opcionais` no derivador de `percentual_na_receita_corrente`. Com um parcial antigo, os dois itens não saem, `demais` se chama "Demais receitas correntes, com SUS e FUNDEB" e `qualidade-derivados.json` traz `sem_opcionais`.
 
+### Composição da receita dos mineradores do Pará
+
+`percentual_na_receita_corrente_maiores_mineradores_para` (RN-TER-09, RN-IND-14, decisão de 28/12/2026), desde 2013, no nível `grupo`: a conta da linha da RI de `percentual_na_receita_corrente`, para os 8 municípios de `MINERADORES_DO_PARA_SEM_FOCO`.
+
+- **Coleta:** nenhuma consulta nova. A DCA I-C dos 144 municípios do Pará já é baixada desde 2013 para a divisão do ICMS, e a MSC deles, desde 2019 para as médias da CFEM.
+- **Onde é calculado:** na coleta do SICONFI (`publicacao/receitas_mineradores_para.py`), e não na montagem, porque 6 dos 8 municípios são de fora da RI e não são publicados. Marabá e Curionópolis entram com o valor e a marca publicados.
+- **Parte que falta:** sem o valor de algum dos 8, a parte sai ausente no ano, com o nome no `aviso`. `demais` exige todas as partes. A MSC entregue sem nenhuma linha de receita (Itaituba, dezembro de 2019) conta como falta, e não como CFEM zero.
+- **Conferência:** a pior marca das partes. Nunca é `conferido`, porque o RREO dos 6 de fora da RI não é baixado. A CFEM deles é conferida com a DCA, como a da RI.
+- **Retificação:** o extrato de entregas só é lido para os 12 municípios. Uma DCA corrigida de um dos 6 entra na coleta seguinte, mas não a dispara sozinha.
+- **Relatório:** `receitas.mineradores_para`, com `municipios`, `sem_valor_fora_da_ri` (município, ano, parte e motivo), `avisos_fora_da_ri`, `linhas` e `sem_valor`.
+
 ### CFEM declarada na DCA, de 2013 a 2018
 
 RN-CFE-24, decisão de 28/12/2026. É um indicador à parte: `receita_cfem_declarada` continua a vir da MSC e a começar em 2019, e a composição `percentual_na_receita_corrente` continua sem a CFEM nesses anos.

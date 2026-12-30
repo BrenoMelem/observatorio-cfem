@@ -1648,6 +1648,18 @@
     "estrategia": "recalculado",
     "municipios_comparacao": []
   },
+  "percentual_na_receita_corrente_maiores_mineradores_para": {
+    "nome": "Itens na receita corrente dos mineradores do Pará, sem Parauapebas e Canaã dos Carajás (soma ÷ soma)",
+    "bloco": "Finanças públicas",
+    "fonte": "Calculado pelo observatório a partir de SICONFI (DCA e MSC)",
+    "unidade": "%",
+    "frequencia": "anual",
+    "metodo": "Soma de cada parte nos 8 mineradores do Pará dividida pela soma da receita corrente bruta dos 8 no mesmo ano, vezes 100, a mesma conta da linha da RI em `percentual_na_receita_corrente` (RN-MOD-18). Os municípios são Marabá, Paragominas, Curionópolis, Oriximiná, Itaituba, Juruti, Terra Santa e Ipixuna do Pará: os 10 do Pará que mais geraram CFEM na soma de 2015 a 2024, sem Parauapebas e Canaã dos Carajás (RN-TER-09). O campo `categoria` traz a parte: `cfem_declarada`, `cota_parte_icms`, `cota_parte_fpm`, `impostos_proprios`, `transferencias_sus`, `transferencias_fundeb`, `iptu`, `issqn` e `demais`, com as contas da RN-IND-14. Calculado na coleta do SICONFI, com arredondamento só no fim (RN-ENT-01, RN-CFE-11).",
+    "limitacoes": "Vem no nível `grupo`, com `grupo` = `maiores_mineradores_para` e `municipios_na_media` = 8. Não é a média dos percentuais: os municípios de maior receita, como Marabá, pesam mais. `iptu` e `issqn` já estão em `impostos_proprios`: não some. A parte que falta em algum dos 8 sai ausente no ano, com o nome no `aviso` (RN-TER-02, RN-MOD-10). A CFEM declarada vem da MSC e começa em 2019; antes disso não há `cfem_declarada` nem `demais`. Marabá e Curionópolis estão também na RI Carajás. Só o grupo é publicado; os 6 municípios de fora da RI não têm valor próprio na API. O campo `conferencia` traz a pior marca das partes e nunca é `conferido`, porque a DCA dos 6 de fora da RI não é comparada com o RREO. `edicao_fonte` fica nula: a data de entrega da DCA só é lida para os municípios da RI. Não é `mineradores_pa`, da CFEM declarada (RN-CFE-24), nem `maiores_mineradores`, os do Brasil. Valores declarados pelos municípios; só anos encerrados.",
+    "licenca": "Fonte Tesouro Nacional (SICONFI), dados abertos.",
+    "estrategia": "recalculado",
+    "municipios_comparacao": []
+  },
   "ipca": {
     "nome": "IPCA, número-índice",
     "bloco": "Economia",
