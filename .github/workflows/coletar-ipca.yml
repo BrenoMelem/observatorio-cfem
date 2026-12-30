@@ -93,7 +93,7 @@ jobs:
           BRUTO=$(jq -r .bruto resumo.json)
           TAG="fonte-ipca-$(date -u +%Y-%m-%d-%H%M)"
           # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
-          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
           tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
           tar -czf ipca-bruto.tar.gz -C "$BRUTO" .
           cp "$RELATORIO" qualidade-ipca.json
