@@ -304,7 +304,8 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
   - **Denominador:** como nas outras médias, "com registro" divide só por quem teve CFEM no ano, e "todos" divide sempre por 8. Só diferem em 2013, sem Terra Santa (R$ 5.739.105,31 com 7 e R$ 5.021.717,15 com 8, na cota municipal), e em 2014, sem Curionópolis (R$ 8.862.889,38 e R$ 7.755.028,20).
   - **Alcance:** a cota municipal pela lei do ano e pela regra atual e a CFEM arrecadada, no ano, no acumulado de janeiro até o mês e na soma de vários anos. A série começa em 2013.
   - **Identificador do grupo:** `maiores_mineradores_para`.
-- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026, de 23/12/2026, de 25/12/2026 e de 30/12/2026 (mineradores do Pará); `obcefem_api`, README §Filtros e `app/dominio.py`.
+- **Substâncias (DECISÃO-MANTENEDOR de 30/12/2026):** a média por substância sai só para as substâncias com registro em algum dos 12 municípios da RI.
+- **Fonte:** DECISÃO-MANTENEDOR de 30/12/2026 (média por substância); DECISÃO-MANTENEDOR de 08/11/2026, de 23/12/2026, de 25/12/2026 e de 30/12/2026 (mineradores do Pará); `obcefem_api`, README §Filtros e `app/dominio.py`.
 - **Relacionadas:** RN-TER-09, RN-MOD-03, RN-MOD-17, RN-MOD-18, RN-VPU-07
 
 ### RN-CFE-28: Substâncias agrupadas pelo nome sem o prefixo "MINÉRIO DE"
@@ -317,7 +318,8 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
   - **Indicador:** `cfem_arrecadada_detalhada`, uma tabela única por município da RI, mês, substância agrupada e titular. É a abertura de `cfem_arrecadada`, e as duas não se somam.
   - **Conferência:** modo trava (RN-VPU-07). Só sai o município e mês publicado em `cfem_arrecadada` cuja soma do detalhe feche ao centavo com ele, com o mesmo estado de validação.
   - **Titular:** como na `obcefem_api`. O arquivo de arrecadação não traz o nome; ele vem do arquivo de autuações quando o CNPJ aparece lá, junto do CNPJ formatado. Sem nome, sai só o CNPJ. Pessoa física sai como "Pessoa física" com o CPF já mascarado pela ANM. Aparecer nas autuações não quer dizer que o valor pago seja de autuação.
-- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026 e de 23/12/2026; `obcefem_api`, README §Filtros e `app/leitura.py`.
+- **Conferência da posição (DECISÃO-MANTENEDOR de 30/12/2026):** a posição no Pará só é publicada se coincidir com a tabela da ANM por município; a do Brasil sai como "sem referência", com o total nacional conferido.
+- **Fonte:** DECISÃO-MANTENEDOR de 30/12/2026 (conferência da posição); DECISÃO-MANTENEDOR de 08/11/2026 e de 23/12/2026; `obcefem_api`, README §Filtros e `app/leitura.py`.
 - **Relacionadas:** RN-CFE-18, RN-CFE-21, RN-MOD-03, RN-VPU-07
 
 ## Notas de evidência
