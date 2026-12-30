@@ -49,6 +49,10 @@ Lê o arquivo de distribuição da ANM (da Release `anm-*`) e publica a CFEM rec
 a categoria `produtor` só onde confere ao centavo com a página da ANM, e a `afetado` sem referência (RN-VPU-07).
 Com `--somente-se-mudou`, termina sem publicar se o arquivo e as referências são os do pacote publicado.
 
+Uso: python -m observatorio.coleta ipca [--somente-se-mudou]
+Baixa o número-índice do IPCA (SIDRA 1737) e o confere com a variação mensal do Banco Central (SGS 433). É ele que
+permite o valor real de cada indicador em reais (RN-MOD-28).
+
 Uso: python -m observatorio.coleta montar --parcial PASTA [--parcial PASTA ...]
 Junta os pacotes parciais aprovados de cada fonte no pacote publicado (RN-VPU-03), sem coletar nada.
 """
@@ -69,6 +73,7 @@ from observatorio.fontes import (
     anm_autuacao,
     cfem_recebida,
     financas_brasil,
+    ipca,
     maiores_mineradores,
     pib_ibge,
     pink_sheet,
@@ -93,6 +98,7 @@ from observatorio.modelo.maiores_mineradores import GrupoMineradores
 from observatorio.modelo.observacao import Observacao
 from observatorio.modelo.pacote import DescricaoPacote
 from observatorio.modelo.referencia_populacao import ReferenciaPopulacao, ReferenciaPopulacaoGrupo
+from observatorio.modelo.valor_real import INDICADOR as IPCA
 from observatorio.publicacao import financas_brasil as contas_brasil
 from observatorio.publicacao import maiores_mineradores as contas_mineradores
 from observatorio.publicacao import receitas_mineradores_para
@@ -101,6 +107,7 @@ from observatorio.publicacao.pacote import publicar
 from observatorio.validacao import cfem_autuacoes, cfem_detalhe, cfem_estimada, cfem_medias, cfem_posicao
 from observatorio.validacao import cfem_recebida as validacao_recebida
 from observatorio.validacao import financas_brasil as validacao_brasil
+from observatorio.validacao import ipca as validacao_ipca
 from observatorio.validacao import maiores_mineradores as validacao_mineradores
 from observatorio.validacao import pib_ibge as validacao_pib
 from observatorio.validacao import pink_sheet as validacao_pink_sheet
@@ -838,6 +845,61 @@ def executar_pinksheet(
     }
 
 
+def executar_ipca(
+    somente_se_mudou: bool = False, buscar: ipca.Buscar = pib_ibge.buscar_http
+) -> dict[str, object]:
+    """RN-MOD-28, RN-VPU-06/07: coleta, confere e publica o número-índice do IPCA; relatório sempre gravado."""
+    configuracao = config.carregar()
+    qualidade = configuracao.dados_dir / "qualidade"
+    qualidade.mkdir(parents=True, exist_ok=True)
+    execucao = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex[:8]
+    relatorio: dict[str, object] = {"execucao": execucao, "situacao": "reprovado"}
+    pasta_bruta = configuracao.dados_dir / "bruto" / "ipca" / execucao
+    try:
+        anterior = _relatorio_publicado(configuracao.publicado_dir, "qualidade-ipca.json")
+        resultado = validacao_ipca.validar(ipca.coletar(pasta_bruta, buscar))
+        relatorio.update(resultado.relatorio)
+        relatorio["bruto"] = str(pasta_bruta)
+        if not resultado.aprovado:
+            relatorio["pendencia"] = "Revisar erros; publicação anterior preservada (RN-VPU-03)"
+        elif (
+            somente_se_mudou
+            and anterior is not None
+            and anterior.get("valores_sha256") == resultado.relatorio["valores_sha256"]
+        ):
+            relatorio.update(
+                situacao="sem_mudanca",
+                motivo="Os meses conferidos são os do pacote publicado; nada a publicar (RN-TMP-02)",
+            )
+        else:
+            relatorio["versao_pacote"] = publicar(
+                resultado,
+                configuracao.publicado_dir,
+                configuracao.manifesto,
+                qualidade="qualidade-ipca.json",
+                indicadores_da_fonte=frozenset({IPCA}),
+            )
+    except (OSError, ValueError) as erro:
+        relatorio.update(
+            situacao="reprovado",
+            erros=[str(erro)],
+            pendencia="Coleta falhou; publicação anterior preservada (RN-VPU-03)",
+        )
+    finally:
+        caminho_relatorio = qualidade / f"ipca-{execucao}.json"
+        caminho_relatorio.write_text(json.dumps(relatorio, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "situacao": relatorio["situacao"],
+        "relatorio": str(caminho_relatorio),
+        "bruto": str(pasta_bruta),
+        "linhas": relatorio.get("linhas_lidas"),
+        "conferencia": relatorio.get("conferencia"),
+        "data_base": relatorio.get("data_base"),
+        "mes_esperado": validacao_ipca.mes_esperado(datetime.now(UTC).date()),
+        "versao_pacote": relatorio.get("versao_pacote"),
+    }
+
+
 def executar_pib(
     somente_se_mudou: bool = False, buscar: pib_ibge.Buscar = pib_ibge.buscar_http
 ) -> dict[str, object]:
@@ -1137,6 +1199,7 @@ def main() -> int:
             "populacao",
             "maiores-mineradores",
             "financas-brasil",
+            "ipca",
             "montar",
         ],
     )
@@ -1158,6 +1221,7 @@ def main() -> int:
         "--somente-se-mudou",
         action="store_true",
         help="SICONFI: não coleta se o extrato de entregas for igual ao do pacote publicado; "
+        "IPCA: não publica se os meses conferidos forem os publicados; "
         "Pink Sheet: não publica se as planilhas forem iguais às do pacote publicado; "
         "PIB e população: não publica se as datas de modificação do SIDRA e os brutos forem iguais; "
         "cfem-recebida: não publica se o arquivo e as referências forem os do pacote publicado",
@@ -1260,7 +1324,7 @@ def main() -> int:
             args.origem,
             args.somente_se_mudou,
         )
-    elif args.fonte in ("siconfi", "pinksheet", "pib"):
+    elif args.fonte in ("siconfi", "pinksheet", "pib", "ipca"):
         if any(
             v is not None
             for v in (
@@ -1278,7 +1342,7 @@ def main() -> int:
                 args.somente_se_mudou, distribuicao_anm=args.distribuicao_anm, cache_brasil=args.cache_brasil
             )
         else:
-            executores = {"pinksheet": executar_pinksheet, "pib": executar_pib}
+            executores = {"pinksheet": executar_pinksheet, "pib": executar_pib, "ipca": executar_ipca}
             resumo = executores[args.fonte](args.somente_se_mudou)
     else:
         if args.somente_se_mudou:

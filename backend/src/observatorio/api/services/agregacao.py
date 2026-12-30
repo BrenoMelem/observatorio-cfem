@@ -27,8 +27,10 @@ from observatorio.api.services.dimensoes import (
     status_indicador,
     validar_manifesto_indicadores,
 )
+from observatorio.api.services.valor_real import SEM_IPCA, arredondar, parcelas
 from observatorio.modelo.territorios import MAIORES_MINERADORES_PARA, MUNICIPIOS
 from observatorio.modelo.totais_anuais import meses_tolerados
+from observatorio.modelo.valor_real import SUFIXO, Correcao
 
 Grupo = Literal["periodo", "ano", "mes", "municipio", "categoria", "substancia", "titular"]
 Base = Literal["recorte", "ri", "para", "brasil"]
@@ -44,6 +46,8 @@ DOCUMENTO_DO_TIPO: dict[TipoTitular, re.Pattern[str]] = {
 }
 """RN-CFE-18: o tipo do titular pelo `titular_id`, CPF (a ANM o mascara) ou CNPJ. O que não é um nem outro fica sem tipo."""
 AGREGAVEIS = ("cfem_arrecadada", CFEM_RECEBIDA, *sorted(ESTIMADAS), AUTUADA)
+AGREGAVEIS_REAIS = tuple(i + SUFIXO for i in AGREGAVEIS)
+"""RN-MOD-28: os mesmos em valor real; todos são em reais nominais."""
 COM_CATEGORIA = ESTIMADAS | {CFEM_RECEBIDA}
 TERRITORIO_DA_BASE = {"para": "15", "brasil": "1"}
 MEDIA_DE = {
@@ -76,6 +80,13 @@ class Recorte:
     mes_fim: int = 12
     limite: int | None = None
     comparar_media: Media | None = None
+    real: bool = False
+    """RN-MOD-28: soma em valor real, cada parcela corrigida no seu período antes da soma."""
+
+    @property
+    def por_mes(self) -> bool:
+        """RN-MOD-28: se cada parcela é um mês, com o índice dele; senão é um ano inteiro, com a média do ano."""
+        return "mes" in self.agrupar or len(self.meses) != 12
 
     @property
     def detalhado(self) -> bool:
@@ -136,6 +147,11 @@ class Recorte:
 
     def _conferir_media(self) -> str | None:
         """RN-CFE-27: a média é por município, do ano, de janeiro até um mês, de vários anos inteiros ou da substância."""
+        if self.real and ("ano" not in self.agrupar or len(self.meses) != 12):
+            return (
+                "Em valor real, `comparar_media` é só anual: agrupe por `ano` e não recorte os meses; as médias de parte do "
+                "ano e de vários anos somados não têm valor real (RN-MOD-28)"
+            )
         if self.indicador not in MEDIA_DE:
             return "`comparar_media` só existe na arrecadação e na estimativa"
         if self.titulares or self.tipo_titular or "titular" in self.agrupar:
@@ -181,7 +197,10 @@ def _periodo(o: Observacao, agrupar: Iterable[str]) -> Periodo:
     return (o.ano if "ano" in agrupar else None, o.mes if "mes" in agrupar else None, o.categoria)
 
 
-def _somar(observacoes: Iterable[Observacao], agrupar: Iterable[str]) -> dict[Chave, _Soma]:
+def _somar(
+    observacoes: Iterable[Observacao], agrupar: Iterable[str], real: bool = False
+) -> dict[Chave, _Soma]:
+    """RN-CFE-11: em valor real, as parcelas vêm sem arredondar, e a soma é arredondada ao centavo no fim."""
     somas: dict[Chave, _Soma] = defaultdict(_Soma)
     for o in observacoes:
         chave = (
@@ -191,6 +210,9 @@ def _somar(observacoes: Iterable[Observacao], agrupar: Iterable[str]) -> dict[Ch
             o.titular_id if "titular" in agrupar else None,
         )
         somas[chave].somar(o)
+    if real:
+        for soma in somas.values():
+            soma.valor = arredondar(soma.valor)
     return somas
 
 
@@ -203,7 +225,7 @@ def _posicoes(recorte: Recorte, somas: dict[Chave, _Soma], da_ri: list[Observaca
     if not {"municipio", "substancia", "titular"} & set(recorte.agrupar):
         return {}
     if recorte.municipios and recorte.base != "recorte" and "municipio" in recorte.agrupar:
-        somas = _somar(da_ri, recorte.agrupar)
+        somas = _somar(da_ri, recorte.agrupar, recorte.real)
     valores: dict[Periodo, list[Decimal]] = defaultdict(list)
     for chave, soma in somas.items():
         valores[chave[0]].append(soma.valor)
@@ -426,6 +448,9 @@ def _bases(
     bases: dict[Periodo, _Soma] = defaultdict(_Soma)
     for o in origem:
         bases[_periodo(o, recorte.agrupar)].somar(o)
+    if recorte.real:
+        for soma in bases.values():
+            soma.valor = arredondar(soma.valor)
     return bases
 
 
@@ -468,7 +493,14 @@ class _Medias:
         rotulos = {"RI": "ri", **{codigo: base for base, codigo in TERRITORIO_DA_BASE.items()}}
         por_chave: dict[tuple[str, int, int, str | None], Observacao] = {}
         for indicador in (*recorte.media_usada, *recorte.media_dos_mineradores):
-            for o in pacote.por_indicador.get(indicador, []):
+            linhas = pacote.por_indicador.get(indicador, [])
+            if recorte.real:  # só as anuais: a de dezembro da acumulada é a mesma média do ano (RN-MOD-28)
+                anuais = [o for o in linhas if o.mes is None]
+                linhas = [
+                    o.model_copy(update={"valor": arredondar(Decimal(str(o.valor)))})
+                    for o in parcelas(anuais, pacote.correcao, por_mes=False)
+                ]
+            for o in linhas:
                 denominador, _, detalhe = (o.categoria or "").partition(".")
                 pedido: str = recorte.comparar_media
                 if o.grupo:  # os mineradores do Pará nunca têm Parauapebas e Canaã (RN-TER-09)
@@ -640,6 +672,38 @@ def _notas(
     return notas
 
 
+def _notas_do_valor_real(recorte: Recorte, correcao: Correcao | None, serie: list[Observacao]) -> list[str]:
+    """RN-MOD-17, RN-MOD-25, RN-MOD-28: o índice, o método, a data-base e o que ficou fora por não ter índice."""
+    if correcao is None:
+        return [SEM_IPCA]
+    metodo = (
+        "Cada mês foi corrigido pelo índice do próprio mês antes da soma. A soma dos 12 meses não é igual ao ano inteiro, "
+        "que usa a média do índice no ano: para o total anual, agrupe por `ano` sem recortar os meses."
+        if recorte.por_mes
+        else "Cada ano foi corrigido pela média do índice no ano antes da soma, como no total anual da série."
+    )
+    notas = [
+        f"Valor real (RN-MOD-28): reais de {correcao.data_base}, corrigidos pelo IPCA (IBGE, SIDRA 1737). {metodo}"
+    ]
+    if recorte.por_mes:
+        fora = {(o.ano, o.mes) for o in serie if o.mes and correcao.indice(o.ano, o.mes) is None}
+        if fora:
+            meses = ", ".join(f"{mes:02d}/{ano}" for ano, mes in sorted(fora) if mes)
+            notas.append(
+                f"Fora da soma, sem o IPCA publicado do mês: {meses}. Ausente, e não zero (RN-MOD-10)."
+            )
+    elif anos := {o.ano for o in serie if correcao.indice(o.ano, None) is None}:
+        como = (
+            ""
+            if recorte.indicador == AUTUADA
+            else " Para somar parte do ano, recorte os meses com `mes_fim`."
+        )
+        notas.append(
+            f"Fora da soma, sem o IPCA dos 12 meses: {_faixas(anos)}. Ausente, e não zero (RN-MOD-10).{como}"
+        )
+    return notas
+
+
 def agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
     """RN-TER-02, RN-CFE-05: soma o recorte por grupo e calcula a participação de cada um na base."""
     with localcontext(PRECISAO):
@@ -662,6 +726,11 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         )
 
     todas = [o for o in pacote.por_indicador.get(usado, []) if no_periodo(o)]
+    serie = pacote.por_indicador.get(recorte.indicador, [])
+    com_soma = serie
+    if recorte.real:
+        todas = parcelas(todas, pacote.correcao, recorte.por_mes)
+        com_soma = parcelas(serie, pacote.correcao, recorte.por_mes)
     por_mes = [
         o for o in todas if o.municipio_id and (eventos or o.mes in recorte.meses) and o.valor is not None
     ]
@@ -686,20 +755,19 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
 
     do_recorte, sem_tipo = nos_municipios(sem_municipio), nos_municipios(sem_tipo_na_ri)
 
-    somas = _somar(do_recorte, agrupar)
+    somas = _somar(do_recorte, agrupar, recorte.real)
     quantidade = Counter(chave[0] for chave in somas)
     conferir_tamanho(
         sum(min(n, recorte.limite) if recorte.limite is not None else n for n in quantidade.values()),
         "use `limite`, um período menor ou menos campos em `agrupar`",
     )
-    somas_sem_tipo = _somar(sem_tipo, agrupar)
+    somas_sem_tipo = _somar(sem_tipo, agrupar, recorte.real)
     base_sem_tipo = _bases(recorte, [], sem_tipo, sem_tipo_na_ri)
     posicoes = _posicoes(recorte, somas, sem_municipio)
     bases = _bases(recorte, todas, do_recorte, sem_municipio)
     sem_base = _sem_anos_diferentes(recorte, bases, sem_municipio)
     medias = _Medias.ler(recorte, pacote)
-    serie = pacote.por_indicador.get(recorte.indicador, [])
-    cobertura = _Cobertura((o for o in serie if no_periodo(o) and o.ano not in anos_fora), recorte)
+    cobertura = _Cobertura((o for o in com_soma if no_periodo(o) and o.ano not in anos_fora), recorte)
     autuacoes = _CoberturaDasAutuacoes(serie, recorte) if eventos else None
 
     por_periodo: dict[Periodo, list[Agregado]] = defaultdict(list)
@@ -762,7 +830,7 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
                 avisos[f"Fora {onde}, sem CPF/CNPJ do titular: {_reais(sem_documento.valor)}."] = None
         por_periodo[periodo].append(
             Agregado(
-                indicador=usado,
+                indicador=primeira.indicador,
                 ano=periodo[0],
                 mes=periodo[1],
                 municipio_id=municipio,
@@ -816,6 +884,8 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
     conferir_tamanho(len(dados), "use `limite`, um período menor ou menos campos em `agrupar`")
     notas = _notas(recorte, bases, anos_fora, sem_base, bool(medias.por_chave))
     notas += _notas_do_tipo(recorte, sem_tipo, sem_tipo_na_ri)
+    if recorte.real:
+        notas += _notas_do_valor_real(recorte, pacote.correcao, [o for o in serie if no_periodo(o)])
     if autuacoes:
         sem_valor = sum(
             o.valor is None and o.municipio_id in (recorte.municipios or MUNICIPIOS) for o in todas
@@ -826,7 +896,7 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
     categorias = sorted({c for _, c in cobertura.da_ri}, key=lambda c: c or "")
     return RespostaAgregacao(
         filtros={
-            "indicador": recorte.indicador,
+            "indicador": recorte.indicador + (SUFIXO if recorte.real else ""),
             "agrupar": list(recorte.agrupar),
             "base": recorte.base,
             "municipio_id": list(recorte.municipios),
@@ -845,5 +915,5 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         notas=notas,
         dados=dados,
         meses_ausentes=[a for c in categorias for a in cobertura.ausentes((None, None, c))],
-        status=status_indicador(usado, pacote),
+        status=status_indicador(usado + (SUFIXO if recorte.real else ""), pacote),
     )

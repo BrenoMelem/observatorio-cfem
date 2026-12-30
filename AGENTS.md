@@ -19,6 +19,7 @@ Cada fonte do produto é coletada pela linha de comando `observatorio.coleta` nu
 | População do IBGE (`populacao_estimada`, SIDRA 6579, e `populacao_censitaria`, 2022 e 2023; RN-FNT-01), base dos valores por habitante calculados na montagem (RN-IND-12); referências capturadas à mão com `observatorio.referencias_populacao` | `coletar-populacao.yml` | [pipeline-populacao.md](docs/guias/pipeline-populacao.md) |
 | Maiores mineradores: PIB per capita, investimento e despesa por função por habitante do grupo dos 10 municípios que mais recebem CFEM, sem Parauapebas e Canaã (`*_maiores_mineradores`, RN-TER-09), com as consultas do IBGE e do SICONFI acima; lista e referência regravadas à mão com `observatorio.referencias_mineradores` | `coletar-maiores-mineradores.yml` | [pipeline-maiores-mineradores.md](docs/guias/pipeline-maiores-mineradores.md) |
 | Linhas do Brasil: investimento, despesa por função por habitante e composição da receita (`*_brasil`, RN-ENT-12), com o ciclo de `coletar-siconfi-brasil.yml` e a população do IBGE | `coletar-financas-brasil.yml` | [pipeline-siconfi.md](docs/guias/pipeline-siconfi.md) |
+| IPCA (IBGE, SIDRA 1737), conferido com o Banco Central: índice dos valores reais `*_real`, que a API calcula na consulta (RN-MOD-28) | `coletar-ipca.yml` | [pipeline-ipca.md](docs/guias/pipeline-ipca.md) |
 
 O idioma do projeto é o português do Brasil. Use datas absolutas (por exemplo, 30/10/2026), nunca "ontem" ou "semana passada".
 

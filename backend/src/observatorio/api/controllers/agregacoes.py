@@ -19,8 +19,18 @@ from observatorio.api.controllers.comum import (
 from observatorio.api.dtos.agregacao import Agregado, RespostaAgregacao
 from observatorio.api.dtos.publicacao import Erro, ErroFiltro
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
-from observatorio.api.services.agregacao import AGREGAVEIS, Base, Grupo, Media, Recorte, TipoTitular, agregar
+from observatorio.api.services.agregacao import (
+    AGREGAVEIS,
+    AGREGAVEIS_REAIS,
+    Base,
+    Grupo,
+    Media,
+    Recorte,
+    TipoTitular,
+    agregar,
+)
 from observatorio.api.services.dimensoes import RespostaGrande, ler_pacote
+from observatorio.modelo.valor_real import SUFIXO
 
 router = APIRouter(prefix="/api/v1", tags=["agregacoes"])
 
@@ -35,8 +45,12 @@ def _recorte(
     indicador: Annotated[
         str,
         Path(
-            description="Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).",
-            json_schema_extra={"enum": list(AGREGAVEIS)},
+            description=(
+                "Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13). Com o sufixo "
+                "`_real`, cada parcela é corrigida pelo IPCA antes da soma (RN-MOD-28): o ano inteiro pela média do "
+                "índice no ano; parte do ano, ou agrupado por `mes`, cada mês pelo seu índice."
+            ),
+            json_schema_extra={"enum": [*AGREGAVEIS, *AGREGAVEIS_REAIS]},
         ),
     ],
     agrupar: Annotated[
@@ -113,7 +127,7 @@ def _recorte(
             description=(
                 "Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada uma "
                 "(RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`, a de "
-                "janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância por "
+                "janeiro até ele; sem `ano`, a dos anos inteiros somados. Em valor real, só por ano inteiro. Na `cfem_arrecadada`, aceita uma substância por "
                 "linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`; não "
                 "aceita titular nem `tipo_titular`, `agrupar=mes` nem recorte que não comece em janeiro."
             )
@@ -121,10 +135,11 @@ def _recorte(
     ] = None,
 ) -> Recorte:
     """Filtros comuns ao JSON e ao CSV; erro de filtro responde antes da leitura do pacote."""
-    if indicador not in AGREGAVEIS:
+    real = indicador in AGREGAVEIS_REAIS
+    if not real and indicador not in AGREGAVEIS:
         raise HTTPException(404, "Indicador sem agregação")
     recorte = Recorte(
-        indicador=indicador,
+        indicador=indicador.removesuffix(SUFIXO) if real else indicador,
         agrupar=tuple(dict.fromkeys(agrupar)),
         base=base,
         municipios=tuple(dict.fromkeys(municipio_id or ())),
@@ -138,6 +153,7 @@ def _recorte(
         mes_fim=mes_fim,
         limite=limite,
         comparar_media=comparar_media,
+        real=real,
     )
     if erro := recorte.conferir():
         raise HTTPException(422, erro)

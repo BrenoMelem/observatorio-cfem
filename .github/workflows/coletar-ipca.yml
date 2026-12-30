@@ -1,0 +1,168 @@
+# Coleta, confere e publica o número-índice mensal do IPCA, que corrige os valores reais (RN-MOD-28; ADR-011; ADR-015).
+# Agenda (RN-TMP-02): uma tentativa por dia nos dias 8 a 16 de cada mês, às 15:00 UTC. O IBGE divulga o IPCA do mês
+# anterior entre os dias 9 e 12, às 12:00 UTC. Só publica quando os meses conferidos mudaram (salvo com "forcar"). No
+# dia 16, se o mês anterior ainda não saiu, abre ou comenta uma issue. A data-base troca sozinha em janeiro (RN-MOD-24).
+# Lote aprovado: Release fonte-ipca-* com o pacote parcial, o relatório de qualidade e as respostas brutas do SIDRA e do
+# Banco Central (RN-TMP-18); depois chama publicar-pacote.yml (workflow_call). Falha abre uma issue, ou comenta na
+# aberta. Guia: docs/guias/pipeline-ipca.md.
+name: Coletar IPCA
+
+on:
+  schedule:
+    - cron: "0 15 8-16 * *" # dias 8 a 16 de cada mês, 15:00 UTC, três horas depois da divulgação
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Coletar e publicar mesmo se nenhum mês mudou"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # cria a Release do pacote
+  issues: write # abre ou comenta a issue de falha
+
+concurrency:
+  group: coletar-ipca
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      publicar: ${{ steps.release.outputs.publicar }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCAR: ${{ inputs.forcar }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Instalar o backend
+        run: uv sync --project backend --frozen --no-dev --extra coleta
+
+      - name: Baixar o pacote parcial anterior do IPCA
+        id: base
+        run: |
+          BASE=$(gh release list --limit 1000 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("fonte-ipca-"))][0].tagName // empty')
+          echo "Pacote parcial de partida: ${BASE:-nenhum}"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          {
+            echo "OBS_DATA_DIR=$RUNNER_TEMP/dados"
+            echo "OBS_PUBLICADO_DIR=$RUNNER_TEMP/dados/publicado"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/dados/publicado"
+          if [ -n "$BASE" ]; then
+            gh release download "$BASE" --pattern publicado.tar.gz --dir "$RUNNER_TEMP"
+            uv run --project backend --no-dev --extra coleta python -m observatorio.publicacao.extrair_pacote \
+              "$RUNNER_TEMP/publicado.tar.gz" "$RUNNER_TEMP/dados/publicado"
+          fi
+
+      - name: Coletar, conferir e publicar
+        id: coleta
+        run: |
+          set -o pipefail
+          OPCAO="--somente-se-mudou"
+          if [ "$FORCAR" = "true" ]; then OPCAO=""; fi
+          set +e
+          uv run --project backend --no-dev --extra coleta python -m observatorio.coleta ipca $OPCAO > "$RUNNER_TEMP/resumo.json"
+          SAIDA=$?
+          set -e
+          cat "$RUNNER_TEMP/resumo.json"
+          echo "situacao=$(jq -r .situacao "$RUNNER_TEMP/resumo.json")" >> "$GITHUB_OUTPUT"
+          exit $SAIDA
+
+      - name: Guardar o relatório de qualidade
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualidade-ipca
+          path: ${{ runner.temp }}/dados/qualidade/
+          if-no-files-found: ignore
+
+      - name: Publicar o pacote parcial numa Release
+        id: release
+        if: steps.coleta.outputs.situacao == 'aprovado'
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          cd "$RUNNER_TEMP"
+          VERSAO=$(jq -r .versao_pacote resumo.json)
+          RELATORIO=$(jq -r .relatorio resumo.json)
+          BRUTO=$(jq -r .bruto resumo.json)
+          TAG="fonte-ipca-$(date -u +%Y-%m-%d-%H%M)"
+          # Duas publicações no mesmo minuto (execuções em fila) não podem disputar a mesma tag.
+          if gh release view "$TAG" --json tagName > /dev/null 2>&1; then TAG="$TAG-$(date -u +%S)"; fi
+          tar -czf publicado.tar.gz -C "$OBS_PUBLICADO_DIR" .
+          tar -czf ipca-bruto.tar.gz -C "$BRUTO" .
+          cp "$RELATORIO" qualidade-ipca.json
+          {
+            echo "Pacote parcial com o número-índice do IPCA, conferido com o Banco Central (RN-VPU-01, RN-VPU-07)."
+            echo
+            echo "- Pacote parcial de partida: ${BASE:-nenhum}"
+            echo "- Versão do pacote: \`$VERSAO\`"
+            echo "- Conferência: $(jq -c .conferencia resumo.json)"
+            echo "- Data-base do valor real: $(jq -r .data_base resumo.json)"
+            echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "ipca-bruto.tar.gz guarda as respostas do SIDRA e do Banco Central, com o endereço e o SHA-256 de cada uma em indice.json."
+            echo "Só o IPCA; a API serve o pacote montado por publicar-pacote.yml (docs/guias/pipeline-ipca.md)."
+          } > notas.md
+          gh release create "$TAG" publicado.tar.gz qualidade-ipca.json ipca-bruto.tar.gz \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Pacote parcial do IPCA de $TAG" --notes-file notas.md
+          echo "publicar=true" >> "$GITHUB_OUTPUT"
+
+      - name: Alertar se o IPCA do mês anterior não saiu até o dia 16
+        if: steps.coleta.outcome == 'success' && github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%d)" != "16" ]; then exit 0; fi
+          ESPERADO=$(jq -r .mes_esperado "$RUNNER_TEMP/resumo.json")
+          ULTIMO=$(jq -r .conferencia.ultimo_mes "$RUNNER_TEMP/resumo.json")
+          if [[ ! "$ULTIMO" < "$ESPERADO" ]]; then exit 0; fi
+          TITULO="IPCA: índice de $ESPERADO não apareceu"
+          echo "As tentativas dos dias 8 a 16 não encontraram o IPCA de $ESPERADO conferido com o Banco Central (último mês: $ULTIMO); a publicação anterior segue valendo (RN-VPU-03). Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/aviso.md"
+          ABERTA=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number,title \
+            --jq "[.[] | select(.title == \"$TITULO\")][0].number // empty")
+          if [ -n "$ABERTA" ]; then
+            gh issue comment "$ABERTA" --body-file "$RUNNER_TEMP/aviso.md"
+          else
+            gh issue create --title "$TITULO" --body-file "$RUNNER_TEMP/aviso.md"
+          fi
+
+      - name: Abrir ou comentar a issue de falha
+        if: failure()
+        run: |
+          TITULO="Coleta do IPCA falhou"
+          {
+            echo "A coleta do IPCA falhou; a publicação anterior foi preservada (RN-VPU-03)."
+            echo
+            echo "- Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            RELATORIO=$(jq -r '.relatorio // empty' "$RUNNER_TEMP/resumo.json" 2>/dev/null)
+            if [ -n "$RELATORIO" ] && [ -f "$RELATORIO" ]; then
+              echo "- Situação: $(jq -r .situacao "$RELATORIO")"
+              echo
+              echo "Erros do relatório de qualidade (o relatório completo está no artefato qualidade-ipca):"
+              echo
+              jq -r '(.erros // [])[] | "- " + .' "$RELATORIO" | head -n 30
+            else
+              echo
+              echo "A falha ocorreu antes do relatório de qualidade; veja os passos da execução."
+            fi
+          } > "$RUNNER_TEMP/issue.md"
+          ABERTA=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number,title \
+            --jq "[.[] | select(.title == \"$TITULO\")][0].number // empty")
+          if [ -n "$ABERTA" ]; then
+            gh issue comment "$ABERTA" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --title "$TITULO" --body-file "$RUNNER_TEMP/issue.md"
+          fi
+
+  publicar:
+    needs: coletar
+    if: needs.coletar.outputs.publicar == 'true'
+    permissions:
+      contents: write
+      issues: write
+    uses: ./.github/workflows/publicar-pacote.yml

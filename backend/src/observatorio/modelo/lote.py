@@ -355,6 +355,18 @@ class LotePinkSheet:
 
 
 @dataclass(frozen=True)
+class LoteIpca:
+    """Número-índice mensal do IPCA e a variação mensal do Banco Central que o confere (RN-MOD-28, RN-VPU-07)."""
+
+    observacoes: tuple[Observacao, ...]
+    variacao: dict[tuple[int, int], Decimal]
+    arquivos: dict[str, dict[str, str]]
+    bruto: Path
+    coletado_em: str
+    filtros: dict[str, object]
+
+
+@dataclass(frozen=True)
 class LoteMineradores:
     """O que se coleta do grupo dos maiores mineradores (RN-TER-09): PIB, população e finanças dos membros.
 

@@ -319,6 +319,10 @@
   "linhas": 13,
   "mensal": false
  },
+ "ipca": {
+  "linhas": 287,
+  "mensal": true
+ },
  "iptu": {
   "linhas": 138,
   "mensal": false

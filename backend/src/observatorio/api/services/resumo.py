@@ -21,12 +21,17 @@ from observatorio.api.services.dimensoes import (
     Pacote,
     agregar_anos,
     conferir_tamanho,
+    conferir_valor_real,
+    nota_do_valor_real,
     status_indicador,
     validar_manifesto_indicadores,
 )
+from observatorio.api.services.valor_real import arredondar, corrigir, parcelas
 from observatorio.modelo.observacao import natureza_calculada
 from observatorio.modelo.territorios import MUNICIPIOS
 from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO
+from observatorio.modelo.valor_real import INDICADOR as IPCA
+from observatorio.modelo.valor_real import SUFIXO, Correcao
 
 SEM_RESUMO = frozenset(
     {
@@ -37,6 +42,7 @@ SEM_RESUMO = frozenset(
         *PERIODO_MINERADORES_PARA,
         "preco_minerio_ferro_spot",  # mensais: a série anual é a `_media_anual`
         "preco_cobre",
+        IPCA,
     }
 )
 RESUMIVEIS = tuple(
@@ -59,6 +65,8 @@ class Pedido:
     ano_inicio: int | None = None
     ano_fim: int | None = None
     somar_municipios: bool = False
+    real: bool = False
+    """RN-MOD-28: cada ano corrigido pela média do IPCA do ano, antes das contas entre anos."""
 
     def conferir(self) -> str | None:
         if fora := sorted(set(self.municipios) - MUNICIPIOS.keys()):
@@ -162,6 +170,16 @@ def _somadas(
     return saida
 
 
+def _em_valor_real(serie: Serie, correcao: Correcao | None) -> Serie:
+    """RN-MOD-28, RN-CFE-11: cada ano corrigido sem arredondar, com o aviso; ano sem a média do índice sai."""
+    if correcao is None:
+        return {}
+    return {
+        o.ano: o.model_copy(update={"aviso": corrigir(serie[o.ano], correcao).aviso})
+        for o in parcelas(serie.values(), correcao, por_mes=False)
+    }
+
+
 def _lacunas(anos: list[int]) -> str | None:
     """Representa os anos entre pontos consecutivos, com trabalho proporcional à série publicada."""
     return (
@@ -174,7 +192,8 @@ def _lacunas(anos: list[int]) -> str | None:
     )
 
 
-def _resumir(serie: Serie, municipios: tuple[str, ...]) -> Resumo:
+def _resumir(serie: Serie, municipios: tuple[str, ...], unidade: str) -> Resumo:
+    """A unidade nominal decide se os anos se somam. A correção chega sem arredondar."""
     anos = sorted(serie)
     valores = {ano: Decimal(str(serie[ano].valor)) for ano in anos}
     final = serie[anos[-1]]
@@ -184,7 +203,12 @@ def _resumir(serie: Serie, municipios: tuple[str, ...]) -> Resumo:
     variacao = None
     if final.unidade != "%" and primeiro > 0 and len(anos) > 1:
         variacao = ((ultimo - primeiro) / primeiro * 100).quantize(Decimal("0.01"), ROUND_HALF_UP, PRECISAO)
-    soma = final.unidade in SOMAVEIS and "_media" not in final.indicador
+    soma = unidade in SOMAVEIS and "_media" not in final.indicador
+    total = sum(valores.values(), Decimal(0))
+    diferenca = ultimo - primeiro
+    if final.unidade != unidade:
+        primeiro, ultimo, total, diferenca = map(arredondar, (primeiro, ultimo, total, diferenca))
+        valores = {ano: arredondar(valor) for ano, valor in valores.items()}
     nivel: str = final.nivel_territorial
     if municipios:
         nivel = "RI" if len(municipios) == len(MUNICIPIOS) else "recorte"
@@ -211,13 +235,13 @@ def _resumir(serie: Serie, municipios: tuple[str, ...]) -> Resumo:
         valor_inicial=primeiro,
         ano_final=anos[-1],
         valor_final=ultimo,
-        diferenca=ultimo - primeiro,
+        diferenca=diferenca,
         variacao_percentual=variacao,
         ano_maior=maior,
         valor_maior=valores[maior],
         ano_menor=menor,
         valor_menor=valores[menor],
-        soma=sum(valores.values(), Decimal(0)) if soma else None,
+        soma=total if soma else None,
         anos_com_valor=len(anos),
         anos_sem_valor=_lacunas(anos),
         aviso=" ".join(
@@ -243,6 +267,8 @@ def resumir(pedido: Pedido, pacote: Pacote) -> RespostaResumo:
         and (pedido.ano_inicio is None or o.ano >= pedido.ano_inicio)
         and (pedido.ano_fim is None or o.ano <= pedido.ano_fim)
     ]
+    if pedido.real:
+        conferir_valor_real(pedido.indicador, pacote)
     if pedido.somar_municipios and any(
         o.unidade not in SOMAVEIS | {"pessoas"} for o in linhas if o.nivel_territorial == "município"
     ):
@@ -256,11 +282,16 @@ def resumir(pedido: Pedido, pacote: Pacote) -> RespostaResumo:
             if _comparavel(o):
                 series[_chave(o)][o.ano] = o
         prontas = _somadas(series, municipios) if municipios else series
+        unidades = {chave: serie[max(serie)].unidade for chave, serie in prontas.items()}
+        if pedido.real:
+            corrigidas = {chave: _em_valor_real(serie, pacote.correcao) for chave, serie in prontas.items()}
+            prontas = {chave: serie for chave, serie in corrigidas.items() if serie}
         conferir_tamanho(len(prontas), "filtre por `municipio_id` ou `categoria`")
-        dados = [_resumir(prontas[chave], municipios) for chave in sorted(prontas)]
+        dados = [_resumir(prontas[chave], municipios, unidades[chave]) for chave in sorted(prontas)]
+    indicador = pedido.indicador + (SUFIXO if pedido.real else "")
     return RespostaResumo(
         filtros={
-            "indicador": pedido.indicador,
+            "indicador": indicador,
             "municipio_id": list(pedido.municipios),
             "categoria": pedido.categoria,
             "ano_inicio": pedido.ano_inicio,
@@ -273,8 +304,10 @@ def resumir(pedido: Pedido, pacote: Pacote) -> RespostaResumo:
                 "Contas do observatório sobre os valores publicados (RN-ENT-01). Só entram anos fechados, validados e "
                 "completos: o ano em aberto e o total incompleto ficam fora (RN-CFE-06, RN-CFE-08, RN-TMP-12)."
             ),
-            "Valores nominais, sem descontar a inflação: a variação em reais inclui a alta de preços.",
+            nota_do_valor_real(pacote, [pedido.indicador])
+            if pedido.real
+            else "Valores nominais, sem descontar a inflação: a variação em reais inclui a alta de preços.",
         ],
         dados=dados,
-        status=status_indicador(pedido.indicador, pacote),
+        status=status_indicador(indicador, pacote),
     )
