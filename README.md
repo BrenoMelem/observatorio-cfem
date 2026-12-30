@@ -12,7 +12,7 @@ O produto começa em `backend/`, com a estrutura do ADR-013 e uma API de leitura
 
 - `docs/`: toda a documentação, com [índice em docs/README.md](docs/README.md).
 - `docs/regras-de-negocio/`: regras e pendências do projeto.
-- `docs/produto/`: o [Product Backlog](docs/produto/backlog.md) da plataforma (51 itens, retrato de 19/11/2026) e o que as regras já cobrem de cada item.
+- `docs/produto/`: o [Product Backlog](docs/produto/backlog.md) da plataforma (51 itens, retrato de 30/12/2026) e o que as regras já cobrem de cada item.
 - `docs/regras-de-negocio/fontes/pesquisa-observatorio-cfem/`: relatório de viabilidade, fontes, bibliografia e pacote LaTeX.
 - `scripts/`: o laboratório, em Python com [uv](https://docs.astral.sh/uv/): coletas e sondas de teste, protótipo local da API, notebook e testes. Não é o produto. Veja o [mapa em scripts/README.md](scripts/README.md).
 - `backend/`: o produto, pacote `observatorio` (modelo, fontes, validação, publicação e API), separado do laboratório. Veja [estrutura e como executar](backend/README.md).
