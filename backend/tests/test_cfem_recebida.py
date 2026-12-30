@@ -27,6 +27,7 @@ from observatorio.fontes.referencia_anm import (
 )
 from observatorio.modelo.lote import Lote, Resultado
 from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO
 from observatorio.validacao.cfem import Referencia, ReferenciaNacional
 from observatorio.validacao.cfem_recebida import validar
 
@@ -203,8 +204,68 @@ def test_controle_nacional_e_2025_fora_dele(tmp_path: Path) -> None:
     sem_total = validar(lote, _referencias(), None, [], HOJE)
     assert any("Sem total nacional" in e for e in sem_total.erros)
     ref_2025 = _referencias()[0].model_copy(update={"ano": 2025})
-    com_2025 = validar(lote, [*_referencias(), ref_2025], None, _sem_controle(lote), HOJE)
+    julho_ausente = {f"2025:{m}": 100 for m in range(1, 13) if m != 7}
+    celula = next(
+        o
+        for o in lote.observacoes
+        if o.municipio_id == ref_2025.municipio_id and o.mes == 1 and o.ano == 2024
+    )
+    lote = replace(
+        lote,
+        observacoes=(*lote.observacoes, celula.model_copy(update={"ano": 2025})),
+        registros_mensais={**lote.registros_mensais, **julho_ausente},
+        totais_produtor={**lote.totais_produtor, "2025": "100.00"},
+    )
+    referencias = [*_referencias(), ref_2025]
+    com_2025 = validar(lote, referencias, None, _sem_controle(lote), HOJE)
     assert com_2025.aprovado and "2025" in com_2025.relatorio["fora_do_controle_nacional"]  # type: ignore[operator]
+    assert next(o for o in com_2025.observacoes if o.ano == 2025).aviso == AVISO_INCOMPLETO
+    recomposto = replace(lote, registros_mensais={**lote.registros_mensais, "2025:7": 100})
+    aprovadas = validar(
+        recomposto, referencias, None, [*_sem_controle(lote), _nacional(2025, "100.00")], HOJE
+    )
+    assert aprovadas.aprovado and aprovadas.relatorio["fora_do_controle_nacional"] == {}
+    assert next(o for o in aprovadas.observacoes if o.ano == 2025).aviso is None
+    assert not validar(recomposto, referencias, None, _sem_controle(lote), HOJE).aprovado
+
+
+def test_virada_do_ano_respeita_abertura_da_anm(tmp_path: Path) -> None:
+    """RN-CFE-06/12: a virada civil ainda não encerra a edição que a ANM marca como aberta."""
+    lote = _lote(tmp_path)
+    resultado = validar(lote, _referencias(), None, [], date(2025, 1, 2), anos_abertos_anm=frozenset({2024}))
+    assert resultado.aprovado and resultado.relatorio["ano_aberto"] == 2024
+    assert "2024" in resultado.relatorio["fora_do_controle_nacional"]  # type: ignore[operator]
+
+
+@pytest.mark.parametrize(
+    ("parcelas", "natureza"), [(b"0,004", "zero arredondado"), (b"-1", "zero calculado")]
+)
+def test_celula_vazia_nao_confere_soma_arredondada_ou_cancelada(
+    tmp_path: Path, parcelas: bytes, natureza: str
+) -> None:
+    """RN-CFE-07: só linhas explicitamente zeradas podem conferir com célula vazia."""
+    linhas = CSV.read_bytes().splitlines(keepends=True)
+    linha = next(linha for linha in linhas if b'"2018","1"' in linha and PALESTINA.encode() in linha)
+    valor = linha.rsplit(b'","', 2)[-2]
+    alterada = linha.replace(b'","' + valor + b'","', b'","' + parcelas + b'","', 1)
+    if natureza == "zero calculado":
+        alterada += linha.replace(b'","' + valor + b'","', b'","1","', 1)
+    arquivo = tmp_path / "zero.csv"
+    arquivo.write_bytes(b"".join(alterada if x == linha else x for x in linhas))
+    lote = _lote(tmp_path, arquivo)
+    zero = next(o for o in lote.observacoes if o.municipio_id == PALESTINA and o.ano == 2018)
+    assert zero.valor == 0 and zero.natureza_valor == natureza
+    ao_lado = _referencias()[0].model_copy(update={"ano": 2018})
+    resultado = validar(
+        replace(lote, totais_produtor={**lote.totais_produtor, "2018": "0.01"}),
+        [*_referencias(), ao_lado],
+        None,
+        [*_sem_controle(lote), _nacional(2018, "0.01")],
+        HOJE,
+    )
+    assert resultado.aprovado
+    assert zero not in resultado.observacoes
+    assert not any(o.municipio_id == PALESTINA and o.ano == 2018 for o in resultado.observacoes)
 
 
 def test_sem_referencia_nenhuma_reprova(tmp_path: Path) -> None:
@@ -273,7 +334,9 @@ def test_atualizar_distribuicao_so_regrava_o_que_mudou(tmp_path: Path) -> None:
     from observatorio.referencias import atualizar_distribuicao
 
     def obter(url: str) -> Pagina:
-        return _pagina(PAGINA_BR if url == URL_DISTRIBUICAO_NACIONAL else PAGINA_PA)
+        if url == URL_DISTRIBUICAO_NACIONAL:
+            return _pagina(PAGINA_BR)
+        return _pagina(PAGINA_PA.replace("2024", "2025") if "2025" in url else PAGINA_PA)
 
     hoje = date(2025, 3, 10)
     mensais, nacionais, resumo = atualizar_distribuicao(tmp_path, [], [], hoje, obter, primeiro_ano=2024)
