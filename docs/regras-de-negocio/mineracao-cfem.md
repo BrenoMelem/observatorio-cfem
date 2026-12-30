@@ -181,11 +181,12 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
 ### RN-CFE-18: Nome da empresa autuada: guardar e exibir
 - **Status:** DECIDIDA
 - **Regra:** O nome da empresa autuada (campo `NomeTitular`) deve ser guardado na tabela de eventos e pode ser exibido no site, junto do CPF/CNPJ, como a ANM os publica.
+  - **Pessoa física ou jurídica (DECISÃO-MANTENEDOR de 30/12/2026):** na CFEM arrecadada e nas autuações, o tipo do titular é o que a ANM declara na coluna `Tipo_PF_PJ`, mesmo quando falta o CPF/CNPJ. O valor sem essa declaração não conta em nenhum dos dois tipos, e a resposta informa quanto ficou fora. O filtro por tipo não se combina com as médias por município (RN-CFE-27), que não são separadas por tipo.
 - **Motivo:** A ANM publica o nome e o CPF/CNPJ do titular como dado aberto, e o mantenedor decidiu em 07/11/2026 que privacidade e licença não são necessárias. A autuação é cobrança, não condenação (RN-CFE-17), e o valor muda ao longo do tempo (RN-CFE-15); a exibição deve informar isso.
-- **Exemplo:** Cada evento de autuação guarda processo, titular, município, substância e valor.
+- **Exemplo:** Cada evento de autuação guarda processo, titular, município, substância e valor. Tipo do titular: R$ 18.761.146,35 da CFEM arrecadada de Parauapebas, de janeiro a junho de 2004, vêm sem CPF/CNPJ e marcados `PJ`; contam como pessoa jurídica, que soma R$ 48.993.535,22 no ano (reproduzido em 30/12/2026).
 - **Exceções:** Contraria DECISÕES §Bloco 3 e BLOCOS §Bloco 3 ("guardar agora, exibir depois, com revisão jurídica antes") e a decisão de 24/10/2026, que seguem nas fontes sem alteração. Não há parecer jurídico até 07/11/2026; o CPF de pessoa física segue como risco aceito pelo mantenedor.
-- **Fonte:** DECISÃO-MANTENEDOR de 07/11/2026. Histórico: DECISÕES §Bloco 3, §Publicação e extras; BLOCOS §Bloco 3.
-- **Relacionadas:** RN-CFE-13, RN-CFE-15, RN-CFE-17
+- **Fonte:** DECISÃO-MANTENEDOR de 07/11/2026 e de 30/12/2026 (tipo do titular). Histórico: DECISÕES §Bloco 3, §Publicação e extras; BLOCOS §Bloco 3.
+- **Relacionadas:** RN-CFE-13, RN-CFE-15, RN-CFE-17, RN-CFE-27, RN-MOD-03, RN-MOD-10
 
 ### RN-CFE-19: O VPM só existe por UF
 - **Status:** DECIDIDA
