@@ -119,8 +119,10 @@ class Observacao(BaseModel):
             "Grupo de municípios da média, no nível `grupo` (RN-MOD-03, exceção de 28/11/2026; RN-CFE-24): "
             "`mineradores_pa` (mineradores do Pará), `demais_ri` (demais municípios da RI), `produtores_pa` e "
             "`nao_produtores_pa` (pela distribuição da ANM, 05/12/2026) e os mesmos grupos do Brasil (`_br`), "
-            "todos sem Parauapebas e Canaã dos Carajás; e `maiores_mineradores`, os dez que mais recebem CFEM, sem "
-            "os mesmos dois (RN-TER-09, 28/12/2026). Nulo nos outros níveis."
+            "todos sem Parauapebas e Canaã dos Carajás; `maiores_mineradores`, os dez que mais recebem CFEM, sem "
+            "os mesmos dois (RN-TER-09, 28/12/2026). Na despesa por habitante da RI dividida em dois grupos (RN-MOD-18, "
+            "28/12/2026), `mineradores_ri` (Parauapebas, Canaã dos Carajás, Marabá e Curionópolis) e "
+            "`nao_mineradores_ri` (os outros 8 da RI). Nulo nos outros níveis."
         ),
         examples=["mineradores_pa"],
     )

@@ -91,6 +91,12 @@ POR_HABITANTE_RI = (
     "investimento_pago_por_habitante_ri",
 )
 """RN-MOD-18, RN-IND-12: a razão da RI, soma dos 12 ÷ população dos 12, separada da série dos municípios."""
+DESPESA_GRUPOS_RI = (
+    "despesa_funcao_empenhada_por_habitante_grupos_ri",
+    "despesa_funcao_liquidada_por_habitante_grupos_ri",
+    "despesa_funcao_paga_por_habitante_grupos_ri",
+)
+"""RN-MOD-18: a mesma razão da RI, para os 4 mineradores dela e para os outros 8 (nível `grupo`)."""
 MAIORES_MINERADORES = (
     "pib_per_capita_maiores_mineradores",
     "despesa_funcao_empenhada_por_habitante_maiores_mineradores",
@@ -106,6 +112,7 @@ CONTAS_PRONTAS = (
     *MEDIAS_ANUAIS_DE_PRECO,
     POPULACAO_MEDIA,
     *POR_HABITANTE_RI,
+    *DESPESA_GRUPOS_RI,
 )
 """RN-ENT-01 (26/12/2026): as contas fixas, calculadas na montagem para o consumidor só apresentar."""
 DIMENSOES = {
@@ -196,6 +203,7 @@ DIMENSOES = {
         *CONTAS_DO_SICONFI,
         *MEDIAS_ANUAIS_DE_PRECO,
         *POR_HABITANTE_RI,
+        *DESPESA_GRUPOS_RI,
         *MAIORES_MINERADORES,
     ),
     "ambiental": ("despesa_funcao_empenhada", "despesa_funcao_liquidada", "despesa_funcao_paga"),
@@ -360,6 +368,11 @@ LACUNAS = {
             "Investimento e despesa por função por habitante da RI: ausentes no ano em que falta algum dos 12 "
             "municípios; o `aviso` diz quais (RN-TER-02). Função sem linha conta como zero se a soma das funções do "
             "município fecha com o total; subfunção sem linha conta como falta (RN-MOD-10)."
+        ),
+        (
+            "Despesa por função por habitante dos mineradores e dos não mineradores da RI: ausente no ano em que falta "
+            "algum município do grupo, com o nome no `aviso`; função e subfunção sem linha seguem o tratamento da RI "
+            "(RN-TER-02, RN-MOD-10)."
         ),
         (
             "Valores por habitante dos maiores mineradores: ausentes no ano em que falta algum dos 10 municípios, com o "
@@ -943,6 +956,16 @@ def consultar(
             "pesam mais. O ano só tem valor com os 12 municípios (RN-TER-02); município sem linha numa função "
             "conta como zero se a soma das suas funções fecha com o total, e o `aviso` diz quais; na subfunção, conta "
             "como falta (RN-MOD-10). Compare com `*_por_habitante`, que usa a mesma população do IBGE."
+        )
+    if any(o.indicador in DESPESA_GRUPOS_RI for o in todas):
+        notas.append(
+            "Mineradores e não mineradores da RI (`*_por_habitante_grupos_ri`, nível `grupo`): em `grupo`, "
+            "`mineradores_ri` são Parauapebas, Canaã dos Carajás, Marabá e Curionópolis, os da RI entre os 10 municípios "
+            "do Pará que mais geraram CFEM de 2015 a 2024 (RN-TER-09), e `nao_mineradores_ri`, os outros "
+            "8 municípios da RI. Cada linha é a soma da despesa do grupo ÷ a soma da população dele (RN-MOD-18), e o ano "
+            "sem algum município do grupo sai ausente, com o nome no `aviso`. Não são `mineradores_pa`, `demais_ri` nem "
+            "`maiores_mineradores`, que são outros municípios ou outra conta. O filtro de município não esconde estas "
+            "linhas."
         )
     if any(o.indicador in MAIORES_MINERADORES for o in todas):
         notas.append(

@@ -37,3 +37,15 @@ CAMPOS: tuple[str, ...] = (
 
 MUNICIPIOS_FOCO = frozenset({"1505536", "1502152"})
 """Parauapebas e Canaã dos Carajás (RN-TER-13)."""
+
+MINERADORES_RI = "mineradores_ri"
+NAO_MINERADORES_RI = "nao_mineradores_ri"
+_MINERADORES = frozenset({"1505536", "1502152", "1504208", "1502772"})
+GRUPOS_DA_RI: dict[str, dict[str, str]] = {
+    MINERADORES_RI: {c: n for c, n in MUNICIPIOS.items() if c in _MINERADORES},
+    NAO_MINERADORES_RI: {c: n for c, n in MUNICIPIOS.items() if c not in _MINERADORES},
+}
+"""Os dois grupos em que a RI se divide na despesa por habitante (RN-MOD-18, 28/12/2026): os 4 mineradores
+(Parauapebas, Canaã dos Carajás, Marabá e Curionópolis), que são os da RI entre os 10 que mais geraram CFEM no Pará de
+2015 a 2024 (RN-TER-09), e os outros 8. Não são `mineradores_pa` nem `demais_ri`, da
+CFEM declarada (RN-CFE-24), nem `maiores_mineradores` (RN-TER-09)."""
