@@ -28,7 +28,7 @@ from urllib.request import Request, urlopen
 import polars as pl
 
 from observatorio.modelo.lote import AcumuladoNacional, Lote, PosicaoNoRanking
-from observatorio.modelo.observacao import Observacao, natureza_calculada
+from observatorio.modelo.observacao import TIPO_NA_ANM, Observacao, natureza_calculada
 from observatorio.modelo.territorios import (
     MAIORES_MINERADORES_PARA,
     MINERADORES_DO_PARA_SEM_FOCO,
@@ -214,7 +214,8 @@ def descompactar(arquivo: Path, pasta: Path) -> Path:
 def _detalhar(recorte: pl.DataFrame, sha256: str, agora: str) -> tuple[Observacao, ...]:
     """RN-CFE-28, RN-CFE-11: soma por município, mês, substância sem "MINÉRIO DE" e CPF/CNPJ, como a ANM os publica.
 
-    O nome do titular entra na validação, que tem o arquivo de autuações.
+    O nome do titular entra na validação, que tem o arquivo de autuações. O tipo é o da coluna `Tipo_PF_PJ` (RN-CFE-18);
+    linhas somadas com tipos diferentes ficam sem tipo.
     """
     grupos = (
         recorte.with_columns(
@@ -223,12 +224,14 @@ def _detalhar(recorte: pl.DataFrame, sha256: str, agora: str) -> tuple[Observaca
         )
         .group_by("CodigoMunicipio", "Ano", "Mês", "substancia", "titular")
         .agg(
-            pl.col("dinheiro").sum().alias("valor"), (pl.col("dinheiro") == 0).all().alias("zeros_explicitos")
+            pl.col("dinheiro").sum().alias("valor"),
+            (pl.col("dinheiro") == 0).all().alias("zeros_explicitos"),
+            pl.col("Tipo_PF_PJ").fill_null("").str.strip_chars().unique().alias("tipos"),
         )
         .sort("CodigoMunicipio", "Ano", "Mês", "substancia", "titular")
     )
     saida: list[Observacao] = []
-    for codigo, ano, mes, substancia, titular, soma, zeros_explicitos in grupos.iter_rows():
+    for codigo, ano, mes, substancia, titular, soma, zeros_explicitos, tipos in grupos.iter_rows():
         valor = soma.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
         saida.append(
             Observacao(
@@ -249,6 +252,7 @@ def _detalhar(recorte: pl.DataFrame, sha256: str, agora: str) -> tuple[Observaca
                 substancia=substancia,
                 titular_id=titular,
                 titular_nome=titular,
+                titular_tipo=TIPO_NA_ANM.get(tipos[0]) if len(tipos) == 1 else None,
             )
         )
     return tuple(saida)

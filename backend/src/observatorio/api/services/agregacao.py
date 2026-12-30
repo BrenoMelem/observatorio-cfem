@@ -28,6 +28,7 @@ from observatorio.api.services.dimensoes import (
     validar_manifesto_indicadores,
 )
 from observatorio.api.services.valor_real import SEM_IPCA, arredondar, parcelas
+from observatorio.modelo.observacao import TipoTitular
 from observatorio.modelo.territorios import MAIORES_MINERADORES_PARA, MUNICIPIOS
 from observatorio.modelo.totais_anuais import meses_tolerados
 from observatorio.modelo.valor_real import SUFIXO, Correcao
@@ -35,7 +36,6 @@ from observatorio.modelo.valor_real import SUFIXO, Correcao
 Grupo = Literal["periodo", "ano", "mes", "municipio", "categoria", "substancia", "titular"]
 Base = Literal["recorte", "ri", "para", "brasil"]
 Media = Literal["com_registro", "todos", "com_registro_sem_foco", "todos_sem_foco"]
-TipoTitular = Literal["fisica", "juridica"]
 
 AUTUADA = "cfem_autuada"
 DETALHES = {"cfem_arrecadada": CFEM_DETALHADA, AUTUADA: "cfem_autuacao"}
@@ -44,7 +44,7 @@ DOCUMENTO_DO_TIPO: dict[TipoTitular, re.Pattern[str]] = {
     "fisica": re.compile(r"[0-9*]{11}"),
     "juridica": re.compile(r"[0-9]{14}"),
 }
-"""RN-CFE-18: o tipo do titular pelo `titular_id`, CPF (a ANM o mascara) ou CNPJ. O que não é um nem outro fica sem tipo."""
+"""O tipo pelo `titular_id`, CPF (a ANM o mascara) ou CNPJ, só nos pacotes sem `titular_tipo`, anteriores a 30/12/2026."""
 AGREGAVEIS = ("cfem_arrecadada", CFEM_RECEBIDA, *sorted(ESTIMADAS), AUTUADA)
 AGREGAVEIS_REAIS = tuple(i + SUFIXO for i in AGREGAVEIS)
 """RN-MOD-28: os mesmos em valor real; todos são em reais nominais."""
@@ -396,8 +396,13 @@ def _aviso(ausentes: list[MesesAusentes], sem_publicacao: dict[int, set[int]]) -
     return " ".join(partes) or None
 
 
-def _tipo(o: Observacao) -> TipoTitular | None:
-    """Pessoa física ou jurídica; nulo se a ANM não informa o CPF/CNPJ (RN-MOD-10: não se supõe um tipo)."""
+def _tipo(o: Observacao, declarado: bool) -> TipoTitular | None:
+    """RN-CFE-18: o tipo que a ANM declara; nulo se ela não declara (RN-MOD-10: não se supõe um tipo).
+
+    `declarado`: o pacote traz `titular_tipo`. Sem ele, vale o documento, até a próxima coleta.
+    """
+    if declarado:
+        return o.titular_tipo
     return next(
         (t for t, documento in DOCUMENTO_DO_TIPO.items() if documento.fullmatch(o.titular_id or "")), None
     )
@@ -408,15 +413,21 @@ def _reais(valor: Decimal) -> str:
 
 
 def _notas_do_tipo(
-    recorte: Recorte, sem_tipo: list[Observacao], sem_tipo_na_ri: list[Observacao]
+    recorte: Recorte, sem_tipo: list[Observacao], sem_tipo_na_ri: list[Observacao], declarado: bool
 ) -> list[str]:
     """RN-MOD-10, RN-ENT-04: como o tipo foi achado e quanto ficou fora por não ter tipo."""
     if recorte.tipo_titular is None:
         return []
     nome = {"fisica": "pessoas físicas", "juridica": "pessoas jurídicas"}[recorte.tipo_titular]
+    como = (
+        "pela classificação da ANM, em `titular_tipo`"
+        if declarado
+        else "pelo documento em `titular_id`: 11 caracteres é CPF, 14 dígitos é CNPJ"
+    )
+    falta = "o tipo" if declarado else "o CPF/CNPJ"
     notas = [
         (
-            f"Só titulares {nome}, pelo documento em `titular_id`: 11 caracteres é CPF, 14 dígitos é CNPJ. Sem linha, "
+            f"Só titulares {nome}, {como}. Sem linha, "
             "não há registro publicado desse tipo: é ausente, não zero (RN-MOD-10)."
         )
     ]
@@ -426,7 +437,7 @@ def _notas_do_tipo(
 
     if sem_tipo:
         notas.append(
-            f"Fora da soma, porque a ANM não informa o CPF/CNPJ do titular: {fora(sem_tipo)}. Não conta como pessoa "
+            f"Fora da soma, porque a ANM não informa {falta} do titular: {fora(sem_tipo)}. Não conta como pessoa "
             "física nem jurídica."
         )
     if recorte.base == "ri" and len(sem_tipo_na_ri) > len(sem_tipo):
@@ -746,9 +757,12 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         and (not recorte.titulares or o.titular_id in recorte.titulares)
     ]
     sem_tipo_na_ri: list[Observacao] = []
+    tipo_declarado = bool(recorte.tipo_titular) and any(
+        o.titular_tipo for o in pacote.por_indicador.get(usado, [])
+    )
     if recorte.tipo_titular:
-        sem_tipo_na_ri = [o for o in sem_municipio if _tipo(o) is None]
-        sem_municipio = [o for o in sem_municipio if _tipo(o) == recorte.tipo_titular]
+        sem_tipo_na_ri = [o for o in sem_municipio if _tipo(o, tipo_declarado) is None]
+        sem_municipio = [o for o in sem_municipio if _tipo(o, tipo_declarado) == recorte.tipo_titular]
 
     def nos_municipios(observacoes: list[Observacao]) -> list[Observacao]:
         return [o for o in observacoes if not recorte.municipios or o.municipio_id in recorte.municipios]
@@ -822,12 +836,13 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
             )
             if a
         )
+        falta = "o tipo" if tipo_declarado else "CPF/CNPJ"
         for onde, sem_documento in (
             ("da soma", somas_sem_tipo.get(chave)),
             ("de `valor_base`", base_sem_tipo.get(periodo)),
         ):
             if sem_documento:
-                avisos[f"Fora {onde}, sem CPF/CNPJ do titular: {_reais(sem_documento.valor)}."] = None
+                avisos[f"Fora {onde}, sem {falta} do titular: {_reais(sem_documento.valor)}."] = None
         por_periodo[periodo].append(
             Agregado(
                 indicador=primeira.indicador,
@@ -883,7 +898,7 @@ def _agregar(recorte: Recorte, pacote: Pacote) -> RespostaAgregacao:
         dados.extend(itens[: recorte.limite])
     conferir_tamanho(len(dados), "use `limite`, um período menor ou menos campos em `agrupar`")
     notas = _notas(recorte, bases, anos_fora, sem_base, bool(medias.por_chave))
-    notas += _notas_do_tipo(recorte, sem_tipo, sem_tipo_na_ri)
+    notas += _notas_do_tipo(recorte, sem_tipo, sem_tipo_na_ri, tipo_declarado)
     if recorte.real:
         notas += _notas_do_valor_real(recorte, pacote.correcao, [o for o in serie if no_periodo(o)])
     if autuacoes:

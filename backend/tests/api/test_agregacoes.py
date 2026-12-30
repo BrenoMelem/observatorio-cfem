@@ -14,9 +14,10 @@ from fastapi.testclient import TestClient
 from observatorio.api.dtos.agregacao import RespostaAgregacao
 from observatorio.api.dtos.publicacao import Observacao
 from observatorio.api.main import app
-from observatorio.api.services.agregacao import Grupo, Media, Recorte, TipoTitular, agregar
+from observatorio.api.services.agregacao import Grupo, Media, Recorte, agregar
 from observatorio.api.services.dimensoes import Pacote
 from observatorio.modelo.lote import Resultado
+from observatorio.modelo.observacao import TipoTitular
 from observatorio.modelo.territorios import MUNICIPIOS
 from observatorio.publicacao.pacote import publicar
 
@@ -189,7 +190,7 @@ def _com_tipos() -> list[Observacao]:
 
 
 def test_filtro_por_tipo_de_titular(manifesto: Path) -> None:
-    """RN-CFE-18, RN-MOD-10: CPF, CNPJ e o que não tem documento, que fica fora dos dois, com o valor na resposta."""
+    """RN-CFE-18, RN-MOD-10: pacote sem `titular_tipo`: vale o documento, e o que não o tem fica fora."""
     pacote = _pacote(manifesto, _com_tipos())
 
     def pedir(tipo: TipoTitular | None, **filtros: object) -> RespostaAgregacao:
@@ -207,6 +208,35 @@ def test_filtro_por_tipo_de_titular(manifesto: Path) -> None:
         # RN-CFE-07: a cobertura é a do município, e não a do tipo.
         assert resposta.meses_ausentes == pedir(None).meses_ausentes
     assert not any("CPF" in n for n in pedir(None).notas)
+
+
+def test_tipo_declarado_pela_anm_vale_mais_que_o_documento(manifesto: Path) -> None:
+    """RN-CFE-18 (30/12/2026): sem CPF/CNPJ, mas marcado `PJ` pela ANM, conta como jurídica; sem marca, fica fora."""
+    com_tipo = [
+        o.model_copy(update={"titular_tipo": "fisica" if o.titular_id == PESSOA else "juridica"})
+        if o.titular_id
+        else o
+        for o in _com_tipos()
+    ]
+    pacote = _pacote(manifesto, com_tipo)
+    juridica = agregar(Recorte("cfem_arrecadada", ano_fim=2024, tipo_titular="juridica"), pacote)
+    fisica = agregar(Recorte("cfem_arrecadada", ano_fim=2024, tipo_titular="fisica"), pacote)
+    assert [a.valor for a in juridica.dados] == [Decimal("120.00")]
+    assert [a.valor for a in fisica.dados] == [Decimal("0.30")]
+    assert any("pela classificação da ANM" in n for n in juridica.notas)
+    assert not any("Fora da soma" in n for n in juridica.notas)
+
+    # Com a coluna no pacote, o CNPJ não supre a marca que falta.
+    sem_marca = [
+        o.model_copy(update={"titular_tipo": None}) if o.titular_id == VALE and o.ano == 2024 else o
+        for o in com_tipo
+    ]
+    resposta = agregar(
+        Recorte("cfem_arrecadada", ano_fim=2024, tipo_titular="juridica"), _pacote(manifesto, sem_marca)
+    )
+    assert [a.valor for a in resposta.dados] == [Decimal("6.00")]
+    assert any("não informa o tipo do titular: R$ 114,00 em 2024" in n for n in resposta.notas)
+    assert "Fora da soma, sem o tipo do titular: R$ 114,00." in (resposta.dados[0].aviso or "")
 
 
 def test_tipo_de_titular_com_os_outros_filtros(manifesto: Path) -> None:

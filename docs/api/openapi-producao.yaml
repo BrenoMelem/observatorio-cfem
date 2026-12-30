@@ -141,8 +141,8 @@ paths:
               schema:
                 type: string
               example: |
-                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;territorio_id;territorio_nome;substancia;titular_id;titular_nome;processo_cobranca;numero_auto;processo_minerario;ano_publicacao;mes_publicacao;metodo;limitacoes
-                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;;;;;;;;;;;…;…
+                indicador;municipio_id;municipio_nome;nivel_territorial;ano;mes;valor;unidade;natureza_valor;estado_validacao;fonte;edicao_fonte;atualizado_em;versao_tratamento;categoria;categoria_nome;grupo;conferencia;municipios_na_media;aviso;mes_referencia;conta_contabil;territorio_id;territorio_nome;substancia;titular_id;titular_nome;titular_tipo;processo_cobranca;numero_auto;processo_minerario;ano_publicacao;mes_publicacao;metodo;limitacoes
+                cfem_arrecadada;1505536;Parauapebas;município;2025;1;120784171.37;BRL nominal;informado;validado;ANM, CFEM_Arrecadacao.csv;54b112be…;2026-11-25T11:44:04+00:00;1.0.0;;;;;;;;;;;;;;;;;;;;…;…
           headers:
             X-Indicadores-Ausentes:
               description: IDs separados por vírgula das séries solicitadas ausentes no manifesto do pacote publicado.
@@ -503,13 +503,13 @@ paths:
             - juridica
             type: string
           - type: 'null'
-          description: 'Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), pelo CPF ou CNPJ
-            em `titular_id`. Só na `cfem_arrecadada` e na `cfem_autuada`. Sem CPF/CNPJ no arquivo da ANM, o valor
+          description: 'Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), como a ANM os
+            classifica (RN-CFE-18). Só na `cfem_arrecadada` e na `cfem_autuada`. Sem tipo no arquivo da ANM, o valor
             fica fora dos dois, e `notas` diz quanto. Omitido: todos.'
           title: Tipo Titular
-        description: 'Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), pelo CPF ou CNPJ
-          em `titular_id`. Só na `cfem_arrecadada` e na `cfem_autuada`. Sem CPF/CNPJ no arquivo da ANM, o valor
-          fica fora dos dois, e `notas` diz quanto. Omitido: todos.'
+        description: 'Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), como a ANM os classifica
+          (RN-CFE-18). Só na `cfem_arrecadada` e na `cfem_autuada`. Sem tipo no arquivo da ANM, o valor fica fora
+          dos dois, e `notas` diz quanto. Omitido: todos.'
       - name: ano_inicio
         in: query
         required: false
@@ -759,13 +759,13 @@ paths:
             - juridica
             type: string
           - type: 'null'
-          description: 'Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), pelo CPF ou CNPJ
-            em `titular_id`. Só na `cfem_arrecadada` e na `cfem_autuada`. Sem CPF/CNPJ no arquivo da ANM, o valor
+          description: 'Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), como a ANM os
+            classifica (RN-CFE-18). Só na `cfem_arrecadada` e na `cfem_autuada`. Sem tipo no arquivo da ANM, o valor
             fica fora dos dois, e `notas` diz quanto. Omitido: todos.'
           title: Tipo Titular
-        description: 'Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), pelo CPF ou CNPJ
-          em `titular_id`. Só na `cfem_arrecadada` e na `cfem_autuada`. Sem CPF/CNPJ no arquivo da ANM, o valor
-          fica fora dos dois, e `notas` diz quanto. Omitido: todos.'
+        description: 'Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), como a ANM os classifica
+          (RN-CFE-18). Só na `cfem_arrecadada` e na `cfem_autuada`. Sem tipo no arquivo da ANM, o valor fica fora
+          dos dois, e `notas` diz quanto. Omitido: todos.'
       - name: ano_inicio
         in: query
         required: false
@@ -1918,6 +1918,19 @@ components:
           description: 'Titular para exibição: o nome, quando o CNPJ aparece nas autuações da ANM, com o CNPJ formatado;
             só o CNPJ; ou `Pessoa física` com o CPF mascarado. Nas autuações, o nome e o CPF/CNPJ como a ANM os
             publica.'
+        titular_tipo:
+          anyOf:
+          - type: string
+            enum:
+            - fisica
+            - juridica
+          - type: 'null'
+          title: Titular Tipo
+          description: Pessoa física (`fisica`) ou jurídica (`juridica`), como a ANM declara na coluna `Tipo_PF_PJ`
+            (RN-CFE-18, 30/12/2026), na CFEM arrecadada detalhada e nas autuações. Nulo quando ela não declara,
+            nos pacotes anteriores a essa data e nos outros indicadores.
+          examples:
+          - juridica
         processo_cobranca:
           anyOf:
           - type: string

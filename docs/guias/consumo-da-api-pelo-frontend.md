@@ -194,7 +194,7 @@ Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. E
 | Itens no ranking | `limite` |
 | Somar "minério de X" com "X" | já vem somado; não há como separar |
 | Titular pessoa física ou jurídica | `tipo_titular=fisica` ou `tipo_titular=juridica`; para os dois, omita. Vale em todas as consultas de `agregacoes/cfem_arrecadada` e `agregacoes/cfem_autuada` desta página, com os outros filtros. Exceção: com `comparar_media` responde 422, porque não há média por tipo; esconda as médias e o "quantas vezes a média" |
-| O que o filtro de tipo deixa fora | o valor sem CPF/CNPJ no arquivo da ANM não é de nenhum dos dois tipos: R$ 18.761.146,35 em Parauapebas, de janeiro a junho de 2004. `notas` e o `aviso` da linha dizem quanto. Ano ou município sem linha não tem registro do tipo: não mostre zero |
+| O que o filtro de tipo deixa fora | o valor sem tipo declarado pela ANM não é de nenhum dos dois. Nos 12 municípios não há esse caso depois da próxima coleta da CFEM; até ela, ficam fora R$ 18.761.146,35 de Parauapebas, de janeiro a junho de 2004. `notas` e o `aviso` da linha dizem quanto. Ano ou município sem linha não tem registro do tipo: não mostre zero |
 | Filtros nas autuações | período em anos, `municipio_id`, `substancia`, `titular_id` e `tipo_titular`. Autuação não tem mês: `mes_inicio`, `mes_fim` e `agrupar=mes` respondem 422 |
 | Filtros nas médias | anos somados: `cfem_arrecadada_media_periodo` com `categoria=com_registro.2015&ano_inicio=2025&ano_fim=2025` (de 2015 a 2025). Uma substância, por ano: `cfem_arrecadada_media_substancia` com `categoria=com_registro.FERRO`. Não há média por titular nem por tipo de titular, de substância em vários anos ou em parte do ano, nem de recorte que não comece em janeiro |
 

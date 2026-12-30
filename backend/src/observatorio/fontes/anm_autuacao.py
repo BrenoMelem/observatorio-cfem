@@ -22,7 +22,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from observatorio.modelo.lote import AcumuladoNacional, LoteAutuacoes
-from observatorio.modelo.observacao import Observacao
+from observatorio.modelo.observacao import TIPO_NA_ANM, Observacao
 from observatorio.modelo.territorios import MUNICIPIOS, MUNICIPIOS_FOCO
 
 URL = "https://dadosabertos.anm.gov.br/CFEM/CFEM_Autuacao.csv"
@@ -189,6 +189,7 @@ def converter(caminho: Path, origem: str = URL) -> LoteAutuacoes:
                 substancia=re.sub(r"^MINÉRIO DE\s+", "", c["Substância"]) or "não informada",
                 titular_id=c["CPF_CNPJ"] or "não informado",
                 titular_nome=_titular(c["CPF_CNPJ"], c["NomeTitular"]),
+                titular_tipo=TIPO_NA_ANM.get(c["Tipo_PF_PJ"]),
                 processo_cobranca=processo,
                 numero_auto=c["NúmeroAuto"] or None,
                 processo_minerario=c["ProcessoMinerário"] or None,
