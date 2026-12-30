@@ -14,7 +14,13 @@ import { buscarDimensao, urlCsvDimensao } from "../../Services/api";
 import type { RespostaDimensao } from "../../Types/api";
 import type { ApiDimensao, DimensaoId, Grafico, Secao } from "../../Types/dimensao";
 import { baixar, gerarPDF, png, tabela } from "../../Utils/exportacao";
-import { aplicarDadosDaApi, filtrosApiPorDimensao, sanitizarDadosPrototipo } from "../../Utils/integracaoApi";
+import {
+  aplicarDadosDaApi,
+  consultasComplementaresPorDimensao,
+  filtrosApiPorDimensao,
+  mesclarRespostasDimensao,
+  sanitizarDadosPrototipo,
+} from "../../Utils/integracaoApi";
 import {
   anosDaDimensao,
   anoUnico,
@@ -47,12 +53,18 @@ export function DimensaoPage({ dimensaoId }: DimensaoPageProps) {
     setErroApi(null);
     setRespostaApi(null);
 
-    buscarDimensao(dimensaoId, filtrosApiPorDimensao(dimensaoId), controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setRespostaApi(res);
-          setCarregandoApi(false);
-        }
+    const complementares = consultasComplementaresPorDimensao(dimensaoId);
+    Promise.all([
+      buscarDimensao(dimensaoId, filtrosApiPorDimensao(dimensaoId), controller.signal),
+      Promise.allSettled(
+        complementares.map((c) => buscarDimensao(c.dimensao, c.filtros, controller.signal)),
+      ),
+    ])
+      .then(([principal, extrasRes]) => {
+        if (controller.signal.aborted) return;
+        const extras = extrasRes.map((r) => (r.status === "fulfilled" ? r.value : null));
+        setRespostaApi(mesclarRespostasDimensao(principal, extras));
+        setCarregandoApi(false);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;

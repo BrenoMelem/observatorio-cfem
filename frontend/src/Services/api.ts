@@ -1,7 +1,11 @@
 import type {
   DimensaoId,
+  FiltrosAgregacao,
   FiltrosDimensao,
+  FiltrosResumo,
+  RespostaAgregacao,
   RespostaDimensao,
+  RespostaResumo,
   Saude,
   StatusIndicador,
 } from "../Types/api";
@@ -44,14 +48,18 @@ interface ChamadaCompartilhada<T> {
   geracaoInicio: number;
 }
 
-const cacheDimensoes = new Map<string, EntradaCache<RespostaDimensao>>();
-const chamadasEmAndamento = new Map<string, ChamadaCompartilhada<RespostaDimensao>>();
+interface ComVersao {
+  versao_dados: string | null;
+}
+
+const cacheConsultas = new Map<string, EntradaCache<ComVersao>>();
+const chamadasEmAndamento = new Map<string, ChamadaCompartilhada<ComVersao>>();
 let versaoConhecida: string | null = null;
 let geracaoCache = 0;
 
 /** Limpa o estado de cache em memória (útil em testes e resets explícitos). */
 export function limparCacheApi(): void {
-  cacheDimensoes.clear();
+  cacheConsultas.clear();
   for (const ch of chamadasEmAndamento.values()) {
     ch.controller.abort();
   }
@@ -97,6 +105,14 @@ async function requisitarJson<T>(caminho: string, signal?: AbortSignal): Promise
   return (await resp.json()) as T;
 }
 
+function adicionarListaOrdenada(params: URLSearchParams, chave: string, valor?: string | string[]): void {
+  if (!valor) return;
+  const lista = Array.isArray(valor) ? [...valor].sort() : [valor];
+  for (const item of lista) {
+    if (item) params.append(chave, item);
+  }
+}
+
 function montarQuery(filtros: FiltrosDimensao): string {
   const params = new URLSearchParams();
   if (filtros.municipio_id) params.set("municipio_id", filtros.municipio_id);
@@ -104,12 +120,36 @@ function montarQuery(filtros: FiltrosDimensao): string {
   if (filtros.ano_fim !== undefined) params.set("ano_fim", String(filtros.ano_fim));
   if (filtros.periodicidade) params.set("periodicidade", filtros.periodicidade);
   if (filtros.categoria) params.set("categoria", filtros.categoria);
-  if (filtros.indicador) {
-    const lista = Array.isArray(filtros.indicador) ? [...filtros.indicador].sort() : [filtros.indicador];
-    for (const ind of lista) {
-      if (ind) params.append("indicador", ind);
-    }
-  }
+  adicionarListaOrdenada(params, "indicador", filtros.indicador);
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
+function montarQueryAgregacao(filtros: FiltrosAgregacao): string {
+  const params = new URLSearchParams();
+  adicionarListaOrdenada(params, "agrupar", filtros.agrupar);
+  if (filtros.base) params.set("base", filtros.base);
+  adicionarListaOrdenada(params, "municipio_id", filtros.municipio_id);
+  if (filtros.categoria) params.set("categoria", filtros.categoria);
+  adicionarListaOrdenada(params, "substancia", filtros.substancia);
+  adicionarListaOrdenada(params, "titular_id", filtros.titular_id);
+  if (filtros.ano_inicio !== undefined) params.set("ano_inicio", String(filtros.ano_inicio));
+  if (filtros.ano_fim !== undefined) params.set("ano_fim", String(filtros.ano_fim));
+  if (filtros.mes_inicio !== undefined) params.set("mes_inicio", String(filtros.mes_inicio));
+  if (filtros.mes_fim !== undefined) params.set("mes_fim", String(filtros.mes_fim));
+  if (filtros.limite !== undefined) params.set("limite", String(filtros.limite));
+  if (filtros.comparar_media) params.set("comparar_media", filtros.comparar_media);
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
+function montarQueryResumo(filtros: FiltrosResumo): string {
+  const params = new URLSearchParams();
+  adicionarListaOrdenada(params, "municipio_id", filtros.municipio_id);
+  if (filtros.categoria) params.set("categoria", filtros.categoria);
+  if (filtros.ano_inicio !== undefined) params.set("ano_inicio", String(filtros.ano_inicio));
+  if (filtros.ano_fim !== undefined) params.set("ano_fim", String(filtros.ano_fim));
+  if (filtros.somar_municipios) params.set("somar_municipios", "true");
   const qs = params.toString();
   return qs ? `?${qs}` : "";
 }
@@ -142,7 +182,7 @@ function anexarConsumidor<T>(
       chamada.consumidores = Math.max(0, chamada.consumidores - 1);
       if (chamada.consumidores === 0) {
         chamada.controller.abort();
-        if (chamadasEmAndamento.get(chave) === (chamada as unknown as ChamadaCompartilhada<RespostaDimensao>)) {
+        if (chamadasEmAndamento.get(chave) === (chamada as unknown as ChamadaCompartilhada<ComVersao>)) {
           chamadasEmAndamento.delete(chave);
         }
       }
@@ -170,27 +210,22 @@ function anexarConsumidor<T>(
   });
 }
 
-export function buscarDimensao(
-  dimensao: DimensaoId,
-  filtros: FiltrosDimensao = {},
-  signal?: AbortSignal,
-): Promise<RespostaDimensao> {
+function buscarComCache<T extends ComVersao>(caminho: string, signal?: AbortSignal): Promise<T> {
   if (signal?.aborted) {
     return Promise.reject(criarAbortError());
   }
 
-  const caminho = `/api/v1/dimensoes/${dimensao}${montarQuery(filtros)}`;
   const agora = Date.now();
-  const entrada = cacheDimensoes.get(caminho);
+  const entrada = cacheConsultas.get(caminho);
   if (entrada && agora < entrada.expiraEm) {
-    return Promise.resolve(entrada.dados);
+    return Promise.resolve(entrada.dados as T);
   }
 
   let chamada = chamadasEmAndamento.get(caminho);
   if (!chamada || chamada.geracaoInicio !== geracaoCache) {
     const controller = new AbortController();
     const geracaoInicio = geracaoCache;
-    const promise = requisitarJson<RespostaDimensao>(caminho, controller.signal)
+    const promise = requisitarJson<T>(caminho, controller.signal)
       .then((res) => {
         const novaVersao = res.versao_dados ?? null;
 
@@ -202,14 +237,14 @@ export function buscarDimensao(
 
         // Se a versão mudou em relação à conhecida, invalida todo o cache anterior.
         if (versaoConhecida !== null && novaVersao !== null && novaVersao !== versaoConhecida) {
-          cacheDimensoes.clear();
+          cacheConsultas.clear();
           geracaoCache += 1;
         }
         if (novaVersao !== null) {
           versaoConhecida = novaVersao;
         }
 
-        cacheDimensoes.set(caminho, {
+        cacheConsultas.set(caminho, {
           dados: res,
           expiraEm: Date.now() + CACHE_TTL_MS,
           versao: novaVersao,
@@ -226,9 +261,44 @@ export function buscarDimensao(
     chamadasEmAndamento.set(caminho, chamada);
   }
 
-  return anexarConsumidor(chamada, caminho, signal);
+  return anexarConsumidor(chamada as ChamadaCompartilhada<T>, caminho, signal);
+}
+
+export function buscarDimensao(
+  dimensao: DimensaoId,
+  filtros: FiltrosDimensao = {},
+  signal?: AbortSignal,
+): Promise<RespostaDimensao> {
+  const caminho = `/api/v1/dimensoes/${dimensao}${montarQuery(filtros)}`;
+  return buscarComCache<RespostaDimensao>(caminho, signal);
 }
 
 export function urlCsvDimensao(dimensao: DimensaoId, filtros: FiltrosDimensao = {}): string {
   return `${API_BASE}/api/v1/dimensoes/${dimensao}.csv${montarQuery(filtros)}`;
+}
+
+export function buscarAgregacao(
+  indicador: string,
+  filtros: FiltrosAgregacao = {},
+  signal?: AbortSignal,
+): Promise<RespostaAgregacao> {
+  const caminho = `/api/v1/agregacoes/${encodeURIComponent(indicador)}${montarQueryAgregacao(filtros)}`;
+  return buscarComCache<RespostaAgregacao>(caminho, signal);
+}
+
+export function urlCsvAgregacao(indicador: string, filtros: FiltrosAgregacao = {}): string {
+  return `${API_BASE}/api/v1/agregacoes/${encodeURIComponent(indicador)}.csv${montarQueryAgregacao(filtros)}`;
+}
+
+export function buscarResumo(
+  indicador: string,
+  filtros: FiltrosResumo = {},
+  signal?: AbortSignal,
+): Promise<RespostaResumo> {
+  const caminho = `/api/v1/resumos/${encodeURIComponent(indicador)}${montarQueryResumo(filtros)}`;
+  return buscarComCache<RespostaResumo>(caminho, signal);
+}
+
+export function urlCsvResumo(indicador: string, filtros: FiltrosResumo = {}): string {
+  return `${API_BASE}/api/v1/resumos/${encodeURIComponent(indicador)}.csv${montarQueryResumo(filtros)}`;
 }

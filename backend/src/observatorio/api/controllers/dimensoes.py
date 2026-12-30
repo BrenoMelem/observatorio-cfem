@@ -8,7 +8,15 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.responses import Response
 
-from observatorio.api.controllers.comum import CACHE_CONTROL, etag_da_resposta, nao_mudou, texto_seguro
+from observatorio.api.controllers.comum import (
+    CABECALHO_AUSENTES,
+    CACHE_CONTROL,
+    DESCRICAO_AUSENTES,
+    cabecalho_indicadores_ausentes,
+    etag_da_resposta,
+    nao_mudou,
+    texto_seguro,
+)
 from observatorio.api.dtos.publicacao import Erro, ErroFiltro, RespostaDimensao, StatusIndicador, ValorReal
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.dimensoes import (
@@ -149,6 +157,7 @@ def _consultar(
                 "limitações (RN-ENT-05). Texto que começa com `=`, `+`, `-` ou `@` ganha um apóstrofo."
             ),
             "content": {"text/csv": {"schema": {"type": "string"}, "example": EXEMPLO_CSV}},
+            "headers": {CABECALHO_AUSENTES: DESCRICAO_AUSENTES},
         },
         **ERROS,
     },
@@ -166,12 +175,12 @@ def dimensao_csv(
     """Os mesmos filtros e observações da rota JSON, para download (RN-ENT-03)."""
     _validar(dimensao, municipio_id, ano_inicio, ano_fim, indicador)
     pacote = _pacote(dimensao)
-    etag = etag_da_resposta(request, pacote)
-    if (sem_mudanca := nao_mudou(request, etag)) is not None:
-        return sem_mudanca
     resposta = _consultar(
         dimensao, municipio_id, ano_inicio, ano_fim, periodicidade, categoria, indicador, pacote
     )
+    etag = etag_da_resposta(request, pacote)
+    if (sem_mudanca := nao_mudou(request, etag)) is not None:
+        return sem_mudanca
     saida = io.StringIO()
     campos = [
         "indicador",
@@ -219,7 +228,11 @@ def dimensao_csv(
     return Response(
         "﻿" + saida.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={"ETag": etag, "Cache-Control": CACHE_CONTROL},
+        headers={
+            "ETag": etag,
+            "Cache-Control": CACHE_CONTROL,
+            **cabecalho_indicadores_ausentes((s.indicador for s in resposta.status), pacote),
+        },
     )
 
 
@@ -253,13 +266,14 @@ def dimensao(
     """
     _validar(dimensao, municipio_id, ano_inicio, ano_fim, indicador)
     pacote = _pacote(dimensao)
+    resposta = _consultar(
+        dimensao, municipio_id, ano_inicio, ano_fim, periodicidade, categoria, indicador, pacote
+    )
     etag = etag_da_resposta(request, pacote)
     if (sem_mudanca := nao_mudou(request, etag)) is not None:
         return sem_mudanca
     response.headers["ETag"], response.headers["Cache-Control"] = etag, CACHE_CONTROL
-    return _consultar(
-        dimensao, municipio_id, ano_inicio, ano_fim, periodicidade, categoria, indicador, pacote
-    )
+    return resposta
 
 
 @router.get(

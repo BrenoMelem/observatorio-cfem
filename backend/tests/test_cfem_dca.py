@@ -185,7 +185,7 @@ def test_percentual_na_montagem(tmp_path: Path) -> None:
     assert (maraba.conferencia, maraba.unidade) == ("divergente", "%")
     assert maraba.aviso == f"{contas_prontas.AVISO_CFEM_DCA}. {receitas.AVISO_TROCA}."
     palestina = por_chave[(PALESTINA, 2014)]  # R$ 0,37
-    assert (palestina.valor, palestina.natureza_valor) == (0, "zero real")
+    assert (palestina.valor, palestina.natureza_valor) == (0, "zero arredondado")
     assert "arredondado a zero" in (palestina.aviso or "")
     # A composição de 2013 a 2018 segue sem a CFEM (e sem `demais`).
     assert not {o.categoria for o in saida if o.indicador == contas_prontas.PERCENTUAL_RECEITA} & {

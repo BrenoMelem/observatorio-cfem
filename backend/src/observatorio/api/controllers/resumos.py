@@ -7,7 +7,15 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import Response
 
-from observatorio.api.controllers.comum import CACHE_CONTROL, etag_da_resposta, nao_mudou, texto_seguro
+from observatorio.api.controllers.comum import (
+    CABECALHO_AUSENTES,
+    CACHE_CONTROL,
+    DESCRICAO_AUSENTES,
+    cabecalho_indicadores_ausentes,
+    etag_da_resposta,
+    nao_mudou,
+    texto_seguro,
+)
 from observatorio.api.dtos.publicacao import Erro, ErroFiltro
 from observatorio.api.dtos.resumo import RespostaResumo, Resumo
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
@@ -80,10 +88,10 @@ Filtros = Annotated[Pedido, Depends(_pedido)]
 def _responder(request: Request, pedido: Pedido, formato: Literal["json", "csv"]) -> Response:
     try:
         pacote = ler_pacote()
+        resposta = resumir(pedido, pacote)
         etag = etag_da_resposta(request, pacote)
         if (sem_mudanca := nao_mudou(request, etag)) is not None:
             return sem_mudanca
-        resposta = resumir(pedido, pacote)
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
     except (RespostaGrande, ValueError) as erro:
@@ -91,6 +99,7 @@ def _responder(request: Request, pedido: Pedido, formato: Literal["json", "csv"]
     cabecalhos = {"ETag": etag, "Cache-Control": CACHE_CONTROL}
     if formato == "json":
         return Response(resposta.model_dump_json(), media_type="application/json", headers=cabecalhos)
+    cabecalhos.update(cabecalho_indicadores_ausentes((resposta.status.indicador,), pacote))
     saida = io.StringIO()
     escritor = csv.DictWriter(saida, fieldnames=[*Resumo.model_fields, "metodo", "limitacoes"], delimiter=";")
     escritor.writeheader()
@@ -110,6 +119,7 @@ def _responder(request: Request, pedido: Pedido, formato: Literal["json", "csv"]
         200: {
             "description": "Os mesmos resumos do JSON, em UTF-8 com BOM e ponto e vírgula, com fonte, método e limitações.",
             "content": {"text/csv": {"schema": {"type": "string"}}},
+            "headers": {CABECALHO_AUSENTES: DESCRICAO_AUSENTES},
         },
         **ERROS,
     },

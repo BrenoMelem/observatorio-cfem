@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RespostaDimensao } from "../Types/api";
-import { buscarDimensao, CACHE_TTL_MS, limparCacheApi } from "./api";
+import {
+  buscarAgregacao,
+  buscarDimensao,
+  buscarResumo,
+  CACHE_TTL_MS,
+  limparCacheApi,
+  urlCsvAgregacao,
+  urlCsvResumo,
+} from "./api";
 
 function respostaMock(versao: string, nota = ""): RespostaDimensao {
   return {
@@ -189,5 +197,43 @@ describe("cache e deduplicação de buscarDimensao (F25)", () => {
     expect(sinalFetch?.aborted).toBe(true);
     await expect(p3).rejects.toThrow();
     await expect(p4).rejects.toThrow();
+  });
+
+  it("monta URLs de agregações e resumos e reutiliza cache por versão", async () => {
+    expect(
+      urlCsvAgregacao("cfem_arrecadada", {
+        agrupar: ["municipio", "ano"],
+        municipio_id: ["1505536", "1502152"],
+        ano_inicio: 2022,
+      }),
+    ).toBe(
+      "/api/v1/agregacoes/cfem_arrecadada.csv?agrupar=ano&agrupar=municipio&municipio_id=1502152&municipio_id=1505536&ano_inicio=2022",
+    );
+
+    expect(
+      urlCsvResumo("receita_cfem_declarada", {
+        municipio_id: ["1505536", "1502152"],
+        somar_municipios: true,
+      }),
+    ).toBe(
+      "/api/v1/resumos/receita_cfem_declarada.csv?municipio_id=1502152&municipio_id=1505536&somar_municipios=true",
+    );
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        responseJson({ filtros: {}, versao_dados: "v1", notas: [], dados: [], meses_ausentes: [], status: {} }),
+      )
+      .mockResolvedValueOnce(
+        responseJson({ filtros: {}, versao_dados: "v1", notas: [], dados: [], status: {} }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await buscarAgregacao("cfem_arrecadada", { agrupar: ["periodo"] });
+    await buscarAgregacao("cfem_arrecadada", { agrupar: ["periodo"] });
+    await buscarResumo("receita_cfem_declarada", { somar_municipios: true });
+    await buscarResumo("receita_cfem_declarada", { somar_municipios: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

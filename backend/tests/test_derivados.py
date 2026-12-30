@@ -90,3 +90,17 @@ def test_derivado_fora_do_contrato_reprova(
     with pytest.raises(ValueError, match=erro):
         montar([cfem], pasta, manifesto, (ruim,))
     assert _descricao(pasta)[0].versao == anterior
+
+
+def test_derivador_com_duas_linhas_da_mesma_chave_reprova(tmp_path: Path, manifesto: Path) -> None:
+    """RN-VPU-11: o mesmo indicador não pode repetir a chave dentro de um lote derivado."""
+    cfem, pasta = _parcial(tmp_path, manifesto), tmp_path / "p"
+    anterior = montar([cfem], pasta, manifesto, ())
+
+    def calcular(tabelas: Tabelas) -> list[Observacao]:
+        return _dobro(tabelas) * 2
+
+    duplicado = Derivador("duplicado", frozenset({"cfem_arrecadada"}), frozenset({SAIDA}), calcular)
+    with pytest.raises(ValueError, match="duplicada"):
+        montar([cfem], pasta, manifesto, (duplicado,))
+    assert _descricao(pasta)[0].versao == anterior
