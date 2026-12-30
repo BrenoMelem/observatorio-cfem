@@ -347,7 +347,7 @@ Cinco indicadores, com `nivel_territorial` = `pais` e `territorio_id` = `1`: `in
 - **Os valores não são os do `obcefem`.** Os de lá são médias simples a preços de abril de 2026, e a linha dos mineradores não inclui Canaã dos Carajás ([registro](../registros/mineradores-da-ri-2026-12-28.md)). Os da API são nominais, ou reais de dezembro de 2025 nos `*_real`, com outro método ([nota](#não-compare-com-os-números-do-obcefem)). Troque a série inteira, inclusive a de Canaã; não misture as duas no gráfico.
 - **Não confunda com os outros grupos:** `mineradores_pa` e `demais_ri` deixam de fora Parauapebas e Canaã dos Carajás e são médias simples, com outra população; `maiores_mineradores` são 10 municípios do Brasil, quase todos de Minas Gerais.
 - Valem as leituras da linha da RI: ano sem algum município do grupo vem nulo, função sem linha conta como zero com aviso, e quase todas as subfunções ficam sem valor.
-- Se nenhum município do grupo tem linha na função, o ano não vem: em segurança pública, os não mineradores não têm 2016, 2017 nem 2024. Deixe a lacuna.
+- Se nenhum município do grupo tem linha na função, o ano vem com zero e `aviso`, ou nulo com o motivo. Em segurança pública, os não mineradores têm zero em 2017 e 2024 e nulo em 2016.
 - O filtro `municipio_id` **não** esconde estas linhas.
 
 #### A média dos mineradores do Pará na CFEM
@@ -389,7 +389,7 @@ A consulta traz também o Pará (`nivel_territorial` = `estado`), que não está
 | Despesa em educação por subfunção | `dimensoes/economica?indicador=despesa_funcao_liquidada_percentual&ano_inicio=2024&ano_fim=2024` | **Pronto:** use as categorias `12.*` |
 | Despesa per capita em saúde | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_grupos_ri&categoria=10` | **Parcial:** idem |
 | Despesa per capita em assistência social | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=08` | **Parcial:** municípios e RI (2017 a 2024); os dois grupos da RI também existem, com `_grupos_ri` |
-| Despesa per capita em segurança pública | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_grupos_ri&categoria=06` | **Parcial:** idem, mas os não mineradores só de 2018 a 2023, com valores de centavos: quase nenhum declara despesa nesta função |
+| Despesa per capita em segurança pública | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_grupos_ri&categoria=06` | **Parcial:** idem, mas os não mineradores só de 2017 a 2024, com zero ou centavos: quase nenhum declara despesa nesta função |
 
 **Sem dado:**
 

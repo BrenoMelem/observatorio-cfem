@@ -117,3 +117,14 @@ Depois da conferência acima, o mantenedor decidiu o critério (RN-TER-09): mine
 | Água Azul do Norte (11º, fora) | 35.180.292,15 | 0,16% |
 
 Arquivo da arrecadação da ANM, SHA-256 do CSV sem compressão `178bdebd404ef41cd6d3c04cacf6ed6bf8bee5c2eb6a12e7714d20c56f8a3892`; soma por `CodigoMunicipio` com `UF` = PA, feita por script fora do produto.
+
+## Acréscimo de 30/12/2026: função sem linha em nenhum município do grupo
+
+O mantenedor decidiu que esses anos saem com zero e aviso, ou ausentes com o motivo, em vez de não aparecer (RN-MOD-10). Na despesa liquidada, com o mesmo pacote deste registro, as linhas dos dois grupos passam de 2.562 a 2.630. Nenhuma das 2.562 mudou. As 68 novas:
+
+| Grupo | Com zero | Ausentes |
+| --- | --- | --- |
+| Mineradores | 15 | 0 |
+| Não mineradores | 34 | 19 |
+
+Em segurança pública, os não mineradores têm R$ 0,00 em 2017 e 2024. Em 2016 saem ausentes, porque quatro dos oito municípios não têm valor publicado no ano.
