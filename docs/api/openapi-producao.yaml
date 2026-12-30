@@ -850,18 +850,21 @@ paths:
           - despesa_funcao_empenhada
           - despesa_funcao_empenhada_percentual
           - despesa_funcao_empenhada_por_habitante
+          - despesa_funcao_empenhada_por_habitante_brasil
           - despesa_funcao_empenhada_por_habitante_grupos_ri
           - despesa_funcao_empenhada_por_habitante_maiores_mineradores
           - despesa_funcao_empenhada_por_habitante_ri
           - despesa_funcao_liquidada
           - despesa_funcao_liquidada_percentual
           - despesa_funcao_liquidada_por_habitante
+          - despesa_funcao_liquidada_por_habitante_brasil
           - despesa_funcao_liquidada_por_habitante_grupos_ri
           - despesa_funcao_liquidada_por_habitante_maiores_mineradores
           - despesa_funcao_liquidada_por_habitante_ri
           - despesa_funcao_paga
           - despesa_funcao_paga_percentual
           - despesa_funcao_paga_por_habitante
+          - despesa_funcao_paga_por_habitante_brasil
           - despesa_funcao_paga_por_habitante_grupos_ri
           - despesa_funcao_paga_por_habitante_maiores_mineradores
           - despesa_funcao_paga_por_habitante_ri
@@ -881,6 +884,7 @@ paths:
           - investimento_pago
           - investimento_pago_media_ri
           - investimento_pago_por_habitante
+          - investimento_pago_por_habitante_brasil
           - investimento_pago_por_habitante_maiores_mineradores
           - investimento_pago_por_habitante_ri
           - iptu
@@ -904,6 +908,7 @@ paths:
           - percentual_impostos_no_pib
           - percentual_investimento_na_despesa
           - percentual_na_receita_corrente
+          - percentual_na_receita_corrente_brasil
           - percentual_setor_no_vab
           - pib
           - pib_impostos_liquidos
@@ -1067,18 +1072,21 @@ paths:
           - despesa_funcao_empenhada
           - despesa_funcao_empenhada_percentual
           - despesa_funcao_empenhada_por_habitante
+          - despesa_funcao_empenhada_por_habitante_brasil
           - despesa_funcao_empenhada_por_habitante_grupos_ri
           - despesa_funcao_empenhada_por_habitante_maiores_mineradores
           - despesa_funcao_empenhada_por_habitante_ri
           - despesa_funcao_liquidada
           - despesa_funcao_liquidada_percentual
           - despesa_funcao_liquidada_por_habitante
+          - despesa_funcao_liquidada_por_habitante_brasil
           - despesa_funcao_liquidada_por_habitante_grupos_ri
           - despesa_funcao_liquidada_por_habitante_maiores_mineradores
           - despesa_funcao_liquidada_por_habitante_ri
           - despesa_funcao_paga
           - despesa_funcao_paga_percentual
           - despesa_funcao_paga_por_habitante
+          - despesa_funcao_paga_por_habitante_brasil
           - despesa_funcao_paga_por_habitante_grupos_ri
           - despesa_funcao_paga_por_habitante_maiores_mineradores
           - despesa_funcao_paga_por_habitante_ri
@@ -1098,6 +1106,7 @@ paths:
           - investimento_pago
           - investimento_pago_media_ri
           - investimento_pago_por_habitante
+          - investimento_pago_por_habitante_brasil
           - investimento_pago_por_habitante_maiores_mineradores
           - investimento_pago_por_habitante_ri
           - iptu
@@ -1121,6 +1130,7 @@ paths:
           - percentual_impostos_no_pib
           - percentual_investimento_na_despesa
           - percentual_na_receita_corrente
+          - percentual_na_receita_corrente_brasil
           - percentual_setor_no_vab
           - pib
           - pib_impostos_liquidos

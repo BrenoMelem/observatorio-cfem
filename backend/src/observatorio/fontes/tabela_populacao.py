@@ -198,36 +198,40 @@ def ler_municipios(
     return _conferir(achados[0], onde, municipios)
 
 
+def _censo_da_uf(corpo: bytes, onde: str, uf: str, municipios: Mapping[str, str]) -> dict[str, int]:
+    """Os municípios pedidos na tabela de uma UF, que traz só o nome deles."""
+    abas = _abas(_planilha(corpo, onde, TABELA_CENSO.format(uf=uf)), onde)
+    linhas = next(iter(abas.values()))
+    if (
+        len(linhas) < 5
+        or len(linhas[2]) < 2
+        or len(linhas[3]) < 2
+        or linhas[2][1] != "2022"
+        or linhas[3][1] != "População residente (Pessoas)"
+    ):
+        raise ValueError(f"População: cabeçalho inesperado em {onde} (RN-VPU-04)")
+    nomes = {f"{sem_acento(nome)} ({uf.lower()})": codigo for codigo, nome in municipios.items()}
+    valores: dict[str, int] = {}
+    for linha in linhas[4:]:
+        if not linha:
+            continue
+        codigo = nomes.get(sem_acento(linha[0]))
+        if codigo is None:
+            continue
+        if codigo in valores:
+            raise ValueError(f"População: {codigo} repetido em {onde} (RN-FNT-19)")
+        if len(linha) < 2:
+            raise ValueError(f"População: coluna da população ausente em {onde}, {codigo} (RN-VPU-04)")
+        valores[codigo] = _inteiro(linha[1], f"{onde}, {codigo}")
+    return valores
+
+
 def ler_censo(corpo: bytes, onde: str, municipios: Mapping[str, str] = MUNICIPIOS) -> dict[str, int]:
     """RN-IND-12: a primeira apuração do Censo 2022, nas tabelas das UFs, que trazem só o nome do município."""
     valores: dict[str, int] = {}
     for codigo_uf, uf in _ufs(municipios).items():
-        abas = _abas(_planilha(corpo, onde, TABELA_CENSO.format(uf=uf)), onde)
-        linhas = next(iter(abas.values()))
-        if (
-            len(linhas) < 5
-            or len(linhas[2]) < 2
-            or len(linhas[3]) < 2
-            or linhas[2][1] != "2022"
-            or linhas[3][1] != "População residente (Pessoas)"
-        ):
-            raise ValueError(f"População: cabeçalho inesperado em {onde} (RN-VPU-04)")
-        nomes = {
-            f"{sem_acento(nome)} ({uf.lower()})": codigo
-            for codigo, nome in municipios.items()
-            if codigo.startswith(codigo_uf)
-        }
-        for linha in linhas[4:]:
-            if not linha:
-                continue
-            codigo = nomes.get(sem_acento(linha[0]))
-            if codigo is None:
-                continue
-            if codigo in valores:
-                raise ValueError(f"População: {codigo} repetido em {onde} (RN-FNT-19)")
-            if len(linha) < 2:
-                raise ValueError(f"População: coluna da população ausente em {onde}, {codigo} (RN-VPU-04)")
-            valores[codigo] = _inteiro(linha[1], f"{onde}, {codigo}")
+        da_uf = {codigo: nome for codigo, nome in municipios.items() if codigo.startswith(codigo_uf)}
+        valores |= _censo_da_uf(corpo, onde, uf, da_uf)
     return _conferir(valores, onde, municipios)
 
 
@@ -238,13 +242,13 @@ def _pessoas(celula: object, onde: str) -> int:
     return _inteiro(celula, onde)
 
 
-def somar_municipios(corpo: bytes, onde: str) -> int:
-    """RN-VPU-07: a população do Brasil na tabela oficial, como soma de todos os municípios dela.
+GRAFIAS_CENSO = {"5107800": "Santo Antônio de Leverger"}
+"""O nome no Censo 2022, onde difere do da relação de 2023 (Santo Antônio do Leverger, MT)."""
 
-    Nem toda edição traz a linha do Brasil, e a de 2015 a traz com erro de 600 pessoas; a soma existe em todas.
-    Quem chama já conferiu o título com `ler_municipios`.
-    """
-    valores: dict[tuple[int, int], int] = {}
+
+def _todos_os_municipios(corpo: bytes, onde: str) -> dict[tuple[int, int], tuple[str, str, int]]:
+    """(UF, código do município) → sigla, nome e população de todas as linhas da tabela municipal."""
+    valores: dict[tuple[int, int], tuple[str, str, int]] = {}
     for linhas in _abas(_planilha(corpo, onde), onde).values():
         for linha in linhas:
             if len(linha) < 5 or not re.fullmatch(r"[A-Z]{2}", str(linha[0]).strip()):
@@ -254,10 +258,42 @@ def somar_municipios(corpo: bytes, onde: str) -> int:
                 continue
             if (uf, municipio) in valores:
                 raise ValueError(f"População: município {uf}/{municipio} repetido em {onde} (RN-FNT-19)")
-            valores[(uf, municipio)] = _pessoas(linha[4], f"{onde}, {linha[3]}")
+            pessoas = _pessoas(linha[4], f"{onde}, {linha[3]}")
+            valores[(uf, municipio)] = (str(linha[0]).strip(), str(linha[3]).strip(), pessoas)
     if len(valores) < MINIMO_MUNICIPIOS:
         raise ValueError(f"População: só {len(valores)} municípios na tabela de {onde} (RN-VPU-04)")
-    return sum(valores.values())
+    return valores
+
+
+def ler_relacao_do_pais(corpo: bytes, titulo: str, onde: str) -> dict[str, tuple[str, str, int]]:
+    """RN-IND-12: código IBGE → UF, nome e população de todos os municípios da relação enviada ao TCU."""
+    topos = [
+        sem_acento(" ".join(str(c) for linha in linhas[:8] for c in linha if c is not None))
+        for linhas in _abas(_planilha(corpo, onde), onde).values()
+    ]
+    if not any(sem_acento(titulo) in topo for topo in topos):
+        raise ValueError(f"População: a tabela de {onde} não traz {titulo!r} no título (RN-VPU-04)")
+    return {f"{uf}{m:05d}": v for (uf, m), v in _todos_os_municipios(corpo, onde).items()}
+
+
+def ler_censo_do_pais(corpo: bytes, onde: str, municipios: Mapping[str, tuple[str, str]]) -> dict[str, int]:
+    """RN-IND-12: a primeira apuração do Censo 2022 de todos os `municipios` (código → UF e nome), por UF."""
+    por_uf: dict[str, dict[str, str]] = {}
+    for codigo, (uf, nome) in municipios.items():
+        por_uf.setdefault(uf, {})[codigo] = GRAFIAS_CENSO.get(codigo, nome)
+    valores: dict[str, int] = {}
+    for uf, nomes in sorted(por_uf.items()):
+        valores |= _censo_da_uf(corpo, onde, uf, nomes)
+    return _conferir(valores, onde, dict.fromkeys(municipios, ""))
+
+
+def somar_municipios(corpo: bytes, onde: str) -> int:
+    """RN-VPU-07: a população do Brasil na tabela oficial, como soma de todos os municípios dela.
+
+    Nem toda edição traz a linha do Brasil, e a de 2015 a traz com erro de 600 pessoas; a soma existe em todas.
+    Quem chama já conferiu o título com `ler_municipios`.
+    """
+    return sum(pessoas for _, _, pessoas in _todos_os_municipios(corpo, onde).values())
 
 
 def _linha_do_brasil(linhas: Linhas, coluna: int, onde: str) -> int:
