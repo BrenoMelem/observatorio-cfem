@@ -137,13 +137,15 @@ SINAIS: dict[str, Natureza] = {
 Buscar = Callable[[str], bytes]
 
 
-def buscar_http(url: str) -> bytes:
-    """GET com User-Agent de navegador; três tentativas em erro de rede ou 5xx."""
+def buscar_http(url: str, *, limite: int | None = None) -> bytes:
+    """GET com User-Agent de navegador; três tentativas em erro de rede ou 5xx (RN-VPU-04)."""
     for tentativa in range(3):
         requisicao = Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
         try:
             with urlopen(requisicao, timeout=120) as resposta:
-                corpo: bytes = resposta.read()
+                corpo: bytes = resposta.read(-1 if limite is None else limite + 1)
+                if limite is not None and len(corpo) > limite:
+                    raise ValueError(f"IBGE: arquivo acima do limite de {limite} bytes em {url} (RN-VPU-04)")
                 return corpo
         except HTTPError as erro:
             if erro.code < 500 or tentativa == 2:

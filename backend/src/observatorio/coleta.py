@@ -54,6 +54,7 @@ import gzip
 import hashlib
 import json
 import sys
+from csv import Error as ErroCsv
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -73,7 +74,12 @@ from observatorio.fontes import (
     siconfi_receitas,
 )
 from observatorio.fontes.cfem_arrecadacao import baixar, converter, hash_arquivo, sha256_csv
-from observatorio.fontes.referencia_anm import extrair_estado, ler_captura, ranking_municipal
+from observatorio.fontes.referencia_anm import (
+    extrair_distribuicao_nacional,
+    extrair_estado,
+    ler_captura,
+    ranking_municipal,
+)
 from observatorio.modelo.maiores_mineradores import INDICADORES as INDICADORES_MINERADORES
 from observatorio.modelo.maiores_mineradores import GrupoMineradores
 from observatorio.modelo.observacao import Observacao
@@ -159,7 +165,11 @@ def referencias_estaduais(
         pagina = ler_captura(captura)
         if pagina.sha256 != nacional.sha256:
             raise ValueError(f"Captura com SHA-256 divergente: {captura.name}")
-        valor = extrair_estado(pagina.html, nacional.ano, uf)
+        try:
+            valor = extrair_estado(pagina.html, nacional.ano, uf)
+        except ValueError:
+            # A referência do Pará é informativa; a conferência nacional já foi feita.
+            continue
         if valor is None:
             continue
         saida.append(
@@ -264,9 +274,15 @@ def executar(
         resultado = cfem_medias.acrescentar(resultado, lote, refs_nacionais, estaduais)
         rankings = rankings_do_para(refs, evidencias) if evidencias is not None else {}
         resultado = cfem_posicao.acrescentar(resultado, lote, rankings)
-        nomes = {} if autuacao is None else anm_autuacao.nomes_por_cnpj(autuacao)
+        nomes: dict[str, str] = {}
+        relatorio["sha256_autuacao"] = None
+        if autuacao is not None:
+            try:
+                nomes = anm_autuacao.nomes_por_cnpj(autuacao)
+                relatorio["sha256_autuacao"] = sha256_csv(autuacao)
+            except (ErroCsv, OSError, ValueError) as erro:
+                relatorio["aviso_titulares"] = f"Nomes indisponíveis; usados só os identificadores: {erro}"
         resultado = cfem_detalhe.acrescentar(resultado, lote, nomes)
-        relatorio["sha256_autuacao"] = None if autuacao is None else sha256_csv(autuacao)
         relatorio.update(resultado.relatorio)
         if resultado.aprovado:
             versao = publicar(
@@ -275,6 +291,7 @@ def executar(
                 configuracao.manifesto,
                 consumo,
                 indicadores_da_fonte=INDICADORES_CFEM,
+                podem_encolher=frozenset({cfem_detalhe.INDICADOR}),
             )
             relatorio["versao_pacote"] = versao
         else:
@@ -400,6 +417,7 @@ def executar_cfem_recebida(
             and anterior is not None
             and anterior.get("sha256_bruto") == sha256_csv(arquivo)
             and anterior.get("sha256_referencias") == sha_referencias
+            and anterior.get("versao_tratamento") == cfem_recebida.VERSAO_TRATAMENTO
         ):
             relatorio.update(
                 situacao="sem_mudanca",
@@ -407,6 +425,7 @@ def executar_cfem_recebida(
             )
         else:
             refs, refs_nacionais = _ler_referencias(referencias, referencias_nacionais)
+            anos_abertos: frozenset[int] = frozenset()
             if refs and referencias_nacionais is None:
                 raise ValueError(
                     "Referências nacionais obrigatórias para lote com referências municipais (RN-CFE-12)"
@@ -415,15 +434,22 @@ def executar_cfem_recebida(
                 raise ValueError("Pasta de capturas obrigatória para referências municipais (RN-VPU-07)")
             if evidencias is not None:
                 conferir_evidencias(refs, refs_nacionais, evidencias, distribuicao=True)
+                captura = evidencias / "anm-distribuicao-brasil.html.gz"
+                if refs_nacionais and captura.is_file():
+                    anos = extrair_distribuicao_nacional(ler_captura(captura).html)
+                    anos_abertos = frozenset(a for a, referencia in anos.items() if referencia.aberto)
             pasta_bruta = configuracao.dados_dir / "bruto" / "cfem-recebida"
             lote = (
                 cfem_recebida.converter(arquivo, pasta_bruta, origem)
                 if origem
                 else cfem_recebida.converter(arquivo, pasta_bruta)
             )
-            resultado = validacao_recebida.validar(lote, refs, anterior, refs_nacionais)
+            resultado = validacao_recebida.validar(
+                lote, refs, anterior, refs_nacionais, anos_abertos_anm=anos_abertos
+            )
             relatorio.update(resultado.relatorio)
             relatorio["sha256_referencias"] = sha_referencias
+            relatorio["versao_tratamento"] = cfem_recebida.VERSAO_TRATAMENTO
             if resultado.aprovado:
                 resultado = replace(resultado, relatorio=relatorio)
                 versao = publicar(
@@ -436,7 +462,7 @@ def executar_cfem_recebida(
                 relatorio["versao_pacote"] = versao
             else:
                 relatorio["pendencia"] = "Revisar erros; publicação anterior preservada (RN-VPU-03)"
-    except (OSError, ValueError) as erro:
+    except (ErroCsv, OSError, ValueError) as erro:
         relatorio.update(
             situacao="reprovado",
             erros=[str(erro)],
@@ -880,7 +906,7 @@ REFERENCIA_POPULACAO = Path("data/referencia-populacao-ibge.json")
 def executar_populacao(
     referencias: Path = REFERENCIA_POPULACAO,
     somente_se_mudou: bool = False,
-    buscar: pib_ibge.Buscar = pib_ibge.buscar_http,
+    buscar: pib_ibge.Buscar = populacao_ibge.buscar_http,
 ) -> dict[str, object]:
     """RN-FNT-01, RN-VPU-06/07: coleta, confere com a tabela oficial e publica a população; relatório sempre gravado."""
     configuracao = config.carregar()
@@ -898,7 +924,7 @@ def executar_populacao(
         if somente_se_mudou and anterior is not None and all(anterior.get(k) == v for k, v in edicao.items()):
             relatorio.update(
                 situacao="sem_mudanca",
-                motivo="Datas do SIDRA, brutos e referências iguais aos publicados (RN-TMP-02)",
+                motivo="Datas do SIDRA, brutos, referências e tratamento iguais aos publicados (RN-TMP-02)",
                 **edicao,
             )
         else:
