@@ -108,12 +108,12 @@ def test_pacote_corrompido_nao_responde_304(pasta: Path) -> None:
 
 
 @pytest.mark.parametrize("rota", ROTAS_DIMENSAO)
-def test_manifesto_incompleto_nao_responde_304(
+def test_manifesto_sem_indicador_base_nao_responde_304(
     tmp_path: Path, manifesto: Path, monkeypatch: pytest.MonkeyPatch, rota: str
 ) -> None:
-    """RN-VPU-03: mesmo com hashes válidos, a falta de indicador no manifesto da dimensão dá 503."""
+    """RN-VPU-03: hashes válidos não dispensam as definições que já existiam na Fase 1."""
     definicoes = json.loads(manifesto.read_text(encoding="utf-8"))
-    del definicoes["pib"]
+    del definicoes["despesa_funcao_liquidada"]
     incompleto = tmp_path / "indicadores.json"
     incompleto.write_text(json.dumps(definicoes, ensure_ascii=False), encoding="utf-8")
     destino = tmp_path / "publicado"
@@ -124,7 +124,7 @@ def test_manifesto_incompleto_nao_responde_304(
     resposta = cliente.get(rota, headers={"If-None-Match": "*"})
 
     assert resposta.status_code == 503
-    assert resposta.json()["detail"].endswith("sem: pib")
+    assert resposta.json()["detail"].endswith("sem: despesa_funcao_liquidada")
 
 
 def test_erro_de_filtro_continua_antes_do_etag(pasta: Path) -> None:

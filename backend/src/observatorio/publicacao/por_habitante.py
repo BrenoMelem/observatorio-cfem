@@ -18,8 +18,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import polars as pl
 
-from observatorio.modelo.observacao import Observacao
-from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO, MESES_AUSENTES_NO_ARQUIVO
+from observatorio.modelo.observacao import Observacao, natureza_calculada
+from observatorio.modelo.totais_anuais import AVISO_INCOMPLETO, meses_tolerados
 
 SUFIXO = "_por_habitante"
 UNIDADE = "BRL nominal por habitante"
@@ -80,8 +80,9 @@ def totais_anuais(observacoes: list[Observacao]) -> list[Observacao]:
         if o.mes is not None:
             grupos[(o.municipio_id, o.ano, o.categoria)].append(o)
     saida = []
+    tolerados = meses_tolerados(observacoes)
     for (_, ano, _), meses in grupos.items():
-        faltam = MESES_AUSENTES_NO_ARQUIVO.get((meses[0].indicador, ano), frozenset())
+        faltam = tolerados if ano == 2025 else frozenset()
         if sorted(o.mes or 0 for o in meses) != sorted(set(range(1, 13)) - faltam) or any(
             o.valor is None or o.estado_validacao != "validado" for o in meses
         ):
@@ -92,7 +93,9 @@ def totais_anuais(observacoes: list[Observacao]) -> list[Observacao]:
                 update={
                     "mes": None,
                     "valor": total,
-                    "natureza_valor": "zero real" if total == 0 else "informado",
+                    "natureza_valor": natureza_calculada(
+                        total, total, zero_da_fonte=all(o.natureza_valor == "zero real" for o in meses)
+                    ),
                     "atualizado_em": max(o.atualizado_em or "" for o in meses),
                     "aviso": AVISO_INCOMPLETO if faltam else meses[0].aviso,
                 }
@@ -110,8 +113,11 @@ def _dividir(o: Observacao, populacao: _Populacao | None) -> Observacao:
         natureza = "ausente"
     elif o.valor is not None:
         numerador = Decimal(str(o.valor))
-        valor = (numerador / populacao.pessoas).quantize(CENTAVO, rounding=ROUND_HALF_UP)
-        natureza = "zero real" if valor == 0 else "informado"
+        exato = numerador / populacao.pessoas
+        valor = exato.quantize(CENTAVO, rounding=ROUND_HALF_UP)
+        natureza = natureza_calculada(exato, valor, zero_da_fonte=o.natureza_valor == "zero real")
+        if o.natureza_valor == "zero arredondado":
+            natureza = "zero arredondado"
         if valor == 0 and numerador != 0:
             avisos.append(AVISO_ZERO)
     campos = o.model_dump() | {

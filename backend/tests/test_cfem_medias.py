@@ -50,11 +50,14 @@ def _converter(
     return replace(converter(caminho, pasta / "bruto"), registros_mensais=registros)
 
 
-def _lote(pasta: Path, *, aberto: bool = False) -> Lote:
+def _lote(
+    pasta: Path, *, aberto: bool = False, extras: tuple[tuple[str, str, tuple[str, str], str], ...] = ()
+) -> Lote:
     """CSV sintético: 2020 inteiro e, se `aberto`, 2021 até março, com março abaixo do volume (RN-CFE-06)."""
     linhas = [("2020", str(m), PARAUAPEBAS, "100,00") for m in range(1, 13)]
     linhas += [("2020", "3", MARABA, "50,00"), ("2020", "6", AIMORES, "10,01")]
     linhas += [("2020", "1", SEM_MUNICIPIO, "0,05")]
+    linhas.extend(extras)
     registros = {f"2020:{m}": 100 for m in range(1, 13)}
     if aberto:
         linhas += [("2021", str(m), PARAUAPEBAS, "7,00") for m in (1, 2, 3)]
@@ -170,6 +173,48 @@ def test_media_da_ri_com_valor_nao_publicado(tmp_path: Path) -> None:
     assert [(o.valor, o.conferencia) for o in ri] == [(Decimal("625.00"), "sem referência")]
 
 
+def test_conferencia_ri_por_recorte_mesmo_quando_ausencias_se_compensam(tmp_path: Path) -> None:
+    """RN-CFE-27: totais iguais no fim do ano não conferem os municípios e meses ausentes."""
+    lote = _lote(tmp_path, extras=(("2020", "4", MARABA, "-50,00"),))
+    publicadas = tuple(o for o in lote.observacoes if o.municipio_id != MARABA[0])
+    resultado = acrescentar(Resultado(True, publicadas, (), {}), lote, [], [])
+    medias = {
+        (o.mes, o.categoria): o.conferencia
+        for o in resultado.observacoes
+        if o.indicador in (INDICADOR, INDICADOR_ACUMULADA) and o.nivel_territorial == "RI"
+    }
+    assert medias[(1, "com_registro")] == "conferido"
+    assert medias[(3, "com_registro")] == "sem referência"
+    assert medias[(12, "com_registro")] == "sem referência"
+    assert medias[(None, "com_registro_sem_foco")] == "sem referência"
+    relatorio = resultado.relatorio["cfem_medias"]
+    assert isinstance(relatorio, dict)
+    (recorte,) = [
+        r
+        for r in relatorio["recortes"]
+        if r["territorio_id"] == "RI" and not r["sem_foco"] and r["meses"] == [1, 2, 3]
+    ]
+    assert recorte["municipios_mes_sem_publicacao"] == [f"{MARABA[0]}:2020:3"]
+    assert recorte["municipios_novos_no_mes"] == [MARABA[0]]
+    assert recorte["numeradores"][INDICADOR] == "350.0000"
+    assert recorte["denominadores"] == {"com_registro": 2, "todos": 12}
+
+
+def test_media_conta_codigo_uma_vez_com_uf_e_digito_coerentes(tmp_path: Path) -> None:
+    """RN-CFE-27: UF indevida e dígito inválido não movem a média; mantém código oficial excepcional."""
+    lote = _lote(
+        tmp_path,
+        extras=(
+            ("2020", "6", (AIMORES[0], "PA"), "10,00"),
+            ("2020", "6", ("3101103", "MG"), "20,00"),
+            ("2020", "6", ("3152131", "MG"), "5,00"),
+        ),
+    )
+    (acumulado,) = [a for a in lote.acumulados if a.mes == 12 and not a.sem_foco and a.territorio_id == "1"]
+    assert (acumulado.municipios, acumulado.total) == (4, Decimal("1265.01"))
+    assert lote.sem_municipio["2020"] == "30.05"
+
+
 def test_ano_aberto_so_meses_fechados(tmp_path: Path) -> None:
     """RN-CFE-06: março, abaixo do volume, fica fora; a média do ano sai provisória, até fevereiro."""
     medias, _ = _medias(_lote(tmp_path, aberto=True))
@@ -177,6 +222,7 @@ def test_ano_aberto_so_meses_fechados(tmp_path: Path) -> None:
     assert {o.estado_validacao for o in aberto} == {"provisório"}
     assert {(o.nivel_territorial, o.conferencia) for o in aberto if o.indicador == INDICADOR} == {
         ("RI", "conferido"),
+        ("RI", "sem referência"),
         ("estado", "sem referência"),
         ("pais", "sem referência"),
     }
@@ -187,18 +233,25 @@ def test_ano_aberto_so_meses_fechados(tmp_path: Path) -> None:
     assert (ano.valor, ano.mes, ano.mes_referencia) == (Decimal("14.00"), None, 2)
     assert ano.aviso is not None
     assert not [o for o in aberto if o.categoria == "com_registro_sem_foco"]  # sem município, sem média
+    todos_sem_foco = [o for o in aberto if o.categoria == "todos_sem_foco"]
+    assert {o.nivel_territorial for o in todos_sem_foco} == {"RI", "estado", "pais"}
+    assert {(o.valor, o.natureza_valor) for o in todos_sem_foco} == {(Decimal("0.00"), "zero calculado")}
 
 
 def test_brasil_trava_e_para_informa(tmp_path: Path) -> None:
     """RN-VPU-07, RN-CFE-12: divergência acima de 1% tira o Brasil da publicação e só marca o Pará."""
     medias, relatorio = _medias(_lote(tmp_path), brasil="2000.00", para="2000.00")
-    marcas = {
-        (o.territorio_id, o.conferencia)
-        for o in medias
-        if o.indicador != INDICADOR_SUBSTANCIA and o.nivel_territorial != "grupo"
-    }
-    assert marcas == {("15", "divergente"), (None, "conferido")}
+    assert {o.territorio_id for o in medias if o.nivel_territorial != "grupo"} == {"15", None}
     assert {o.territorio_id for o in medias if o.indicador == INDICADOR_SUBSTANCIA} == {"15", None}
+    assert {
+        (o.mes, o.categoria, o.conferencia)
+        for o in medias
+        if o.territorio_id == "15" and o.indicador in (INDICADOR, INDICADOR_ACUMULADA)
+    } >= {
+        (None, "com_registro", "divergente"),
+        (None, "com_registro_sem_foco", "sem referência"),
+        (1, "com_registro", "sem referência"),
+    }
     fora = relatorio["fora_da_publicacao"]
     assert isinstance(fora, list) and len(fora) == 1 and "Brasil 2020" in fora[0]
 
