@@ -116,16 +116,22 @@ paths:
           - type: 'null'
           description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
             Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de
-            25.000 linhas por resposta; acima dele, a consulta responde 422.'
+            Indicador de fora da dimensão responde 422. Com o sufixo `_real`, o indicador em reais nominais vem
+            corrigido pelo IPCA (RN-MOD-28), em reais da data-base que está em `unidade`; o que não é em reais nominais,
+            e as médias `*_acumulada` e `*_periodo`, respondem 422. O valor real só vem se pedido pelo nome. Omitido:
+            todos os nominais da dimensão, se couberem no limite de 25.000 linhas por resposta; acima dele, a consulta
+            responde 422.'
           examples:
           - - cfem_arrecadada
             - pib
           title: Indicador
         description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
           Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000
-          linhas por resposta; acima dele, a consulta responde 422.'
+          Indicador de fora da dimensão responde 422. Com o sufixo `_real`, o indicador em reais nominais vem corrigido
+          pelo IPCA (RN-MOD-28), em reais da data-base que está em `unidade`; o que não é em reais nominais, e as
+          médias `*_acumulada` e `*_periodo`, respondem 422. O valor real só vem se pedido pelo nome. Omitido: todos
+          os nominais da dimensão, se couberem no limite de 25.000 linhas por resposta; acima dele, a consulta responde
+          422.'
       responses:
         '200':
           description: CSV em UTF-8 com BOM, separado por ponto e vírgula. Cada linha traz fonte, edição, método
@@ -271,16 +277,22 @@ paths:
           - type: 'null'
           description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
             Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-            Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de
-            25.000 linhas por resposta; acima dele, a consulta responde 422.'
+            Indicador de fora da dimensão responde 422. Com o sufixo `_real`, o indicador em reais nominais vem
+            corrigido pelo IPCA (RN-MOD-28), em reais da data-base que está em `unidade`; o que não é em reais nominais,
+            e as médias `*_acumulada` e `*_periodo`, respondem 422. O valor real só vem se pedido pelo nome. Omitido:
+            todos os nominais da dimensão, se couberem no limite de 25.000 linhas por resposta; acima dele, a consulta
+            responde 422.'
           examples:
           - - cfem_arrecadada
             - pib
           title: Indicador
         description: 'Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`).
           Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03).
-          Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000
-          linhas por resposta; acima dele, a consulta responde 422.'
+          Indicador de fora da dimensão responde 422. Com o sufixo `_real`, o indicador em reais nominais vem corrigido
+          pelo IPCA (RN-MOD-28), em reais da data-base que está em `unidade`; o que não é em reais nominais, e as
+          médias `*_acumulada` e `*_periodo`, respondem 422. O valor real só vem se pedido pelo nome. Omitido: todos
+          os nominais da dimensão, se couberem no limite de 25.000 linhas por resposta; acima dele, a consulta responde
+          422.'
       responses:
         '200':
           description: Successful Response
@@ -311,7 +323,10 @@ paths:
       tags:
       - indicadores
       summary: Situação de todos os indicadores do manifesto
-      description: Lista cada indicador do manifesto, publicado ou não, com o motivo da ausência (RN-ENT-04).
+      description: |-
+        Lista cada indicador do manifesto, publicado ou não, com o motivo da ausência (RN-ENT-04).
+
+        Os `*_real` estão em `/indicadores/valor-real`, com o nominal de cada um (RN-MOD-28).
       operationId: indicadores_status_api_v1_indicadores_status_get
       responses:
         '200':
@@ -323,6 +338,34 @@ paths:
                   $ref: '#/components/schemas/StatusIndicador'
                 type: array
                 title: Response Indicadores Status Api V1 Indicadores Status Get
+        '503':
+          description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+  /api/v1/indicadores/valor-real:
+    get:
+      tags:
+      - indicadores
+      summary: Quais indicadores têm versão real, e qual é ela
+      description: |-
+        O par nominal e real de cada indicador em reais, com o índice, a data-base e o rótulo prontos (RN-MOD-28).
+
+        Serve ao botão que alterna entre os dois: troque o nome do indicador na mesma consulta. O indicador que não está em
+        nenhum par não tem versão real. Lista vazia: o pacote publicado não traz o IPCA. O mesmo par vem em
+        `status[].valor_real` das dimensões e em `status.valor_real` das agregações e dos resumos.
+      operationId: indicadores_valor_real_api_v1_indicadores_valor_real_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ValorReal'
+                type: array
+                title: Response Indicadores Valor Real Api V1 Indicadores Valor Real Get
         '503':
           description: Pacote publicado inválido, ilegível ou sem manifesto (RN-VPU-03).
           content:
@@ -342,15 +385,24 @@ paths:
         required: true
         schema:
           type: string
-          description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).'
+          description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).
+            Com o sufixo `_real`, cada parcela é corrigida pelo IPCA antes da soma (RN-MOD-28): o ano inteiro pela
+            média do índice no ano; parte do ano, ou agrupado por `mes`, cada mês pelo seu índice.'
           enum:
           - cfem_arrecadada
           - cfem_recebida
           - cfem_estimada
           - cfem_estimada_regra_atual
           - cfem_autuada
+          - cfem_arrecadada_real
+          - cfem_recebida_real
+          - cfem_estimada_real
+          - cfem_estimada_regra_atual_real
+          - cfem_autuada_real
           title: Indicador
-        description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).'
+        description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13). Com
+          o sufixo `_real`, cada parcela é corrigida pelo IPCA antes da soma (RN-MOD-28): o ano inteiro pela média
+          do índice no ano; parte do ano, ou agrupado por `mes`, cada mês pelo seu índice.'
       - name: agrupar
         in: query
         required: false
@@ -527,15 +579,16 @@ paths:
           - type: 'null'
           description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
             uma (RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`,
-            a de janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância
-            por linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`;
-            não aceita titular nem `tipo_titular`, `agrupar=mes` nem recorte que não comece em janeiro.
+            a de janeiro até ele; sem `ano`, a dos anos inteiros somados. Em valor real, só por ano inteiro. Na
+            `cfem_arrecadada`, aceita uma substância por linha, só por ano inteiro. Exige um município por linha
+            e, na estimativa, `categoria=municipio`; não aceita titular nem `tipo_titular`, `agrupar=mes` nem recorte
+            que não comece em janeiro.
           title: Comparar Media
         description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
           uma (RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`, a
-          de janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância
-          por linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`; não
-          aceita titular nem `tipo_titular`, `agrupar=mes` nem recorte que não comece em janeiro.
+          de janeiro até ele; sem `ano`, a dos anos inteiros somados. Em valor real, só por ano inteiro. Na `cfem_arrecadada`,
+          aceita uma substância por linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`;
+          não aceita titular nem `tipo_titular`, `agrupar=mes` nem recorte que não comece em janeiro.
       responses:
         '200':
           description: As mesmas somas do JSON, em UTF-8 com BOM e ponto e vírgula, com fonte, método e limitações.
@@ -588,15 +641,24 @@ paths:
         required: true
         schema:
           type: string
-          description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).'
+          description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).
+            Com o sufixo `_real`, cada parcela é corrigida pelo IPCA antes da soma (RN-MOD-28): o ano inteiro pela
+            média do índice no ano; parte do ano, ou agrupado por `mes`, cada mês pelo seu índice.'
           enum:
           - cfem_arrecadada
           - cfem_recebida
           - cfem_estimada
           - cfem_estimada_regra_atual
           - cfem_autuada
+          - cfem_arrecadada_real
+          - cfem_recebida_real
+          - cfem_estimada_real
+          - cfem_estimada_regra_atual_real
+          - cfem_autuada_real
           title: Indicador
-        description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13).'
+        description: 'Indicador da CFEM a somar: os mensais ou `cfem_autuada`, a cobrança por ano (RN-CFE-13). Com
+          o sufixo `_real`, cada parcela é corrigida pelo IPCA antes da soma (RN-MOD-28): o ano inteiro pela média
+          do índice no ano; parte do ano, ou agrupado por `mes`, cada mês pelo seu índice.'
       - name: agrupar
         in: query
         required: false
@@ -773,15 +835,16 @@ paths:
           - type: 'null'
           description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
             uma (RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`,
-            a de janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância
-            por linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`;
-            não aceita titular nem `tipo_titular`, `agrupar=mes` nem recorte que não comece em janeiro.
+            a de janeiro até ele; sem `ano`, a dos anos inteiros somados. Em valor real, só por ano inteiro. Na
+            `cfem_arrecadada`, aceita uma substância por linha, só por ano inteiro. Exige um município por linha
+            e, na estimativa, `categoria=municipio`; não aceita titular nem `tipo_titular`, `agrupar=mes` nem recorte
+            que não comece em janeiro.
           title: Comparar Media
         description: Acrescenta a média por município da RI, do Pará e do Brasil e quantas vezes o valor é cada
           uma (RN-CFE-27). A opção diz o denominador da média. Com `agrupar=ano`, a do ano ou, com `mes_fim`, a
-          de janeiro até ele; sem `ano`, a dos anos inteiros somados. Na `cfem_arrecadada`, aceita uma substância
-          por linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`; não
-          aceita titular nem `tipo_titular`, `agrupar=mes` nem recorte que não comece em janeiro.
+          de janeiro até ele; sem `ano`, a dos anos inteiros somados. Em valor real, só por ano inteiro. Na `cfem_arrecadada`,
+          aceita uma substância por linha, só por ano inteiro. Exige um município por linha e, na estimativa, `categoria=municipio`;
+          não aceita titular nem `tipo_titular`, `agrupar=mes` nem recorte que não comece em janeiro.
       responses:
         '200':
           description: Successful Response
@@ -820,124 +883,128 @@ paths:
         required: true
         schema:
           type: string
-          description: Indicador com série anual.
-          enum:
-          - cfem_arrecadada
-          - cfem_arrecadada_detalhada
-          - cfem_arrecadada_media
-          - cfem_arrecadada_media_maiores_mineradores_para
-          - cfem_arrecadada_media_substancia
-          - cfem_arrecadada_municipios_no_ranking
-          - cfem_arrecadada_por_habitante
-          - cfem_autuada
-          - cfem_autuada_media
-          - cfem_cota_municipal_media
-          - cfem_cota_municipal_media_maiores_mineradores_para
-          - cfem_cota_municipal_regra_atual_media
-          - cfem_cota_municipal_regra_atual_media_maiores_mineradores_para
-          - cfem_estimada
-          - cfem_estimada_regra_atual
-          - cfem_recebida
-          - cfem_recebida_por_habitante
-          - cota_parte_fpm
-          - cota_parte_icms
-          - despesa_cfem_empenhada
-          - despesa_cfem_empenhada_por_habitante
-          - despesa_cfem_liquidada
-          - despesa_cfem_liquidada_por_habitante
-          - despesa_cfem_paga
-          - despesa_cfem_paga_por_habitante
-          - despesa_funcao_empenhada
-          - despesa_funcao_empenhada_percentual
-          - despesa_funcao_empenhada_por_habitante
-          - despesa_funcao_empenhada_por_habitante_brasil
-          - despesa_funcao_empenhada_por_habitante_grupos_ri
-          - despesa_funcao_empenhada_por_habitante_maiores_mineradores
-          - despesa_funcao_empenhada_por_habitante_ri
-          - despesa_funcao_liquidada
-          - despesa_funcao_liquidada_percentual
-          - despesa_funcao_liquidada_por_habitante
-          - despesa_funcao_liquidada_por_habitante_brasil
-          - despesa_funcao_liquidada_por_habitante_grupos_ri
-          - despesa_funcao_liquidada_por_habitante_maiores_mineradores
-          - despesa_funcao_liquidada_por_habitante_ri
-          - despesa_funcao_paga
-          - despesa_funcao_paga_percentual
-          - despesa_funcao_paga_por_habitante
-          - despesa_funcao_paga_por_habitante_brasil
-          - despesa_funcao_paga_por_habitante_grupos_ri
-          - despesa_funcao_paga_por_habitante_maiores_mineradores
-          - despesa_funcao_paga_por_habitante_ri
-          - despesa_nao_cfem_empenhada
-          - despesa_nao_cfem_empenhada_por_habitante
-          - despesa_nao_cfem_liquidada
-          - despesa_nao_cfem_liquidada_por_habitante
-          - despesa_nao_cfem_paga
-          - despesa_nao_cfem_paga_por_habitante
-          - despesa_total_empenhada
-          - despesa_total_empenhada_por_habitante
-          - despesa_total_liquidada
-          - despesa_total_liquidada_por_habitante
-          - despesa_total_paga
-          - despesa_total_paga_por_habitante
-          - impostos_proprios
-          - investimento_pago
-          - investimento_pago_media_ri
-          - investimento_pago_por_habitante
-          - investimento_pago_por_habitante_brasil
-          - investimento_pago_por_habitante_maiores_mineradores
-          - investimento_pago_por_habitante_ri
-          - iptu
-          - issqn
-          - participacao_icms_na_ri
-          - participacao_municipio_no_pib_ri
-          - participacao_pib_brasil
-          - participacao_pib_para
-          - participacao_ri_no_icms_pa
-          - percentual_cfem_declarada_dca_na_receita_corrente
-          - percentual_cfem_executada_empenhada
-          - percentual_cfem_executada_liquidada
-          - percentual_cfem_executada_paga
-          - percentual_cfem_na_area_empenhada
-          - percentual_cfem_na_area_liquidada
-          - percentual_cfem_na_area_paga
-          - percentual_despesa_com_cfem_empenhada
-          - percentual_despesa_com_cfem_liquidada
-          - percentual_despesa_com_cfem_paga
-          - percentual_impostos_na_receita_corrente
-          - percentual_impostos_no_pib
-          - percentual_investimento_na_despesa
-          - percentual_na_receita_corrente
-          - percentual_na_receita_corrente_brasil
-          - percentual_setor_no_vab
-          - pib
-          - pib_impostos_liquidos
-          - pib_indice
-          - pib_per_capita
-          - pib_per_capita_brasil
-          - pib_per_capita_maiores_mineradores
-          - pib_per_capita_ri
-          - populacao_censitaria
-          - populacao_estimada
-          - populacao_estimada_media_ri
-          - preco_cobre_media_anual
-          - preco_minerio_ferro_contrato
-          - preco_minerio_ferro_spot_media_anual
-          - receita_cfem_declarada
-          - receita_cfem_declarada_dca
-          - receita_cfem_declarada_por_habitante
-          - receita_corrente_bruta
-          - receita_corrente_liquida_fundeb
-          - receita_total_declarada
-          - transferencias_fundeb
-          - transferencias_sus
-          - vab_administracao_publica
-          - vab_agropecuaria
-          - vab_industria
-          - vab_servicos
-          - vab_total
+          description: Indicador com série anual. Com o sufixo `_real`, o indicador em reais nominais vem corrigido
+            pelo IPCA, e a variação desconta a inflação (RN-MOD-28); o que não é em reais nominais responde 422.
+          anyOf:
+          - enum:
+            - cfem_arrecadada
+            - cfem_arrecadada_detalhada
+            - cfem_arrecadada_media
+            - cfem_arrecadada_media_maiores_mineradores_para
+            - cfem_arrecadada_media_substancia
+            - cfem_arrecadada_municipios_no_ranking
+            - cfem_arrecadada_por_habitante
+            - cfem_autuada
+            - cfem_autuada_media
+            - cfem_cota_municipal_media
+            - cfem_cota_municipal_media_maiores_mineradores_para
+            - cfem_cota_municipal_regra_atual_media
+            - cfem_cota_municipal_regra_atual_media_maiores_mineradores_para
+            - cfem_estimada
+            - cfem_estimada_regra_atual
+            - cfem_recebida
+            - cfem_recebida_por_habitante
+            - cota_parte_fpm
+            - cota_parte_icms
+            - despesa_cfem_empenhada
+            - despesa_cfem_empenhada_por_habitante
+            - despesa_cfem_liquidada
+            - despesa_cfem_liquidada_por_habitante
+            - despesa_cfem_paga
+            - despesa_cfem_paga_por_habitante
+            - despesa_funcao_empenhada
+            - despesa_funcao_empenhada_percentual
+            - despesa_funcao_empenhada_por_habitante
+            - despesa_funcao_empenhada_por_habitante_brasil
+            - despesa_funcao_empenhada_por_habitante_grupos_ri
+            - despesa_funcao_empenhada_por_habitante_maiores_mineradores
+            - despesa_funcao_empenhada_por_habitante_ri
+            - despesa_funcao_liquidada
+            - despesa_funcao_liquidada_percentual
+            - despesa_funcao_liquidada_por_habitante
+            - despesa_funcao_liquidada_por_habitante_brasil
+            - despesa_funcao_liquidada_por_habitante_grupos_ri
+            - despesa_funcao_liquidada_por_habitante_maiores_mineradores
+            - despesa_funcao_liquidada_por_habitante_ri
+            - despesa_funcao_paga
+            - despesa_funcao_paga_percentual
+            - despesa_funcao_paga_por_habitante
+            - despesa_funcao_paga_por_habitante_brasil
+            - despesa_funcao_paga_por_habitante_grupos_ri
+            - despesa_funcao_paga_por_habitante_maiores_mineradores
+            - despesa_funcao_paga_por_habitante_ri
+            - despesa_nao_cfem_empenhada
+            - despesa_nao_cfem_empenhada_por_habitante
+            - despesa_nao_cfem_liquidada
+            - despesa_nao_cfem_liquidada_por_habitante
+            - despesa_nao_cfem_paga
+            - despesa_nao_cfem_paga_por_habitante
+            - despesa_total_empenhada
+            - despesa_total_empenhada_por_habitante
+            - despesa_total_liquidada
+            - despesa_total_liquidada_por_habitante
+            - despesa_total_paga
+            - despesa_total_paga_por_habitante
+            - impostos_proprios
+            - investimento_pago
+            - investimento_pago_media_ri
+            - investimento_pago_por_habitante
+            - investimento_pago_por_habitante_brasil
+            - investimento_pago_por_habitante_maiores_mineradores
+            - investimento_pago_por_habitante_ri
+            - iptu
+            - issqn
+            - participacao_icms_na_ri
+            - participacao_municipio_no_pib_ri
+            - participacao_pib_brasil
+            - participacao_pib_para
+            - participacao_ri_no_icms_pa
+            - percentual_cfem_declarada_dca_na_receita_corrente
+            - percentual_cfem_executada_empenhada
+            - percentual_cfem_executada_liquidada
+            - percentual_cfem_executada_paga
+            - percentual_cfem_na_area_empenhada
+            - percentual_cfem_na_area_liquidada
+            - percentual_cfem_na_area_paga
+            - percentual_despesa_com_cfem_empenhada
+            - percentual_despesa_com_cfem_liquidada
+            - percentual_despesa_com_cfem_paga
+            - percentual_impostos_na_receita_corrente
+            - percentual_impostos_no_pib
+            - percentual_investimento_na_despesa
+            - percentual_na_receita_corrente
+            - percentual_na_receita_corrente_brasil
+            - percentual_setor_no_vab
+            - pib
+            - pib_impostos_liquidos
+            - pib_indice
+            - pib_per_capita
+            - pib_per_capita_brasil
+            - pib_per_capita_maiores_mineradores
+            - pib_per_capita_ri
+            - populacao_censitaria
+            - populacao_estimada
+            - populacao_estimada_media_ri
+            - preco_cobre_media_anual
+            - preco_minerio_ferro_contrato
+            - preco_minerio_ferro_spot_media_anual
+            - receita_cfem_declarada
+            - receita_cfem_declarada_dca
+            - receita_cfem_declarada_por_habitante
+            - receita_corrente_bruta
+            - receita_corrente_liquida_fundeb
+            - receita_total_declarada
+            - transferencias_fundeb
+            - transferencias_sus
+            - vab_administracao_publica
+            - vab_agropecuaria
+            - vab_industria
+            - vab_servicos
+            - vab_total
+          - pattern: ^[a-z_]+_real$
           title: Indicador
-        description: Indicador com série anual.
+        description: Indicador com série anual. Com o sufixo `_real`, o indicador em reais nominais vem corrigido
+          pelo IPCA, e a variação desconta a inflação (RN-MOD-28); o que não é em reais nominais responde 422.
       - name: municipio_id
         in: query
         required: false
@@ -1042,124 +1109,128 @@ paths:
         required: true
         schema:
           type: string
-          description: Indicador com série anual.
-          enum:
-          - cfem_arrecadada
-          - cfem_arrecadada_detalhada
-          - cfem_arrecadada_media
-          - cfem_arrecadada_media_maiores_mineradores_para
-          - cfem_arrecadada_media_substancia
-          - cfem_arrecadada_municipios_no_ranking
-          - cfem_arrecadada_por_habitante
-          - cfem_autuada
-          - cfem_autuada_media
-          - cfem_cota_municipal_media
-          - cfem_cota_municipal_media_maiores_mineradores_para
-          - cfem_cota_municipal_regra_atual_media
-          - cfem_cota_municipal_regra_atual_media_maiores_mineradores_para
-          - cfem_estimada
-          - cfem_estimada_regra_atual
-          - cfem_recebida
-          - cfem_recebida_por_habitante
-          - cota_parte_fpm
-          - cota_parte_icms
-          - despesa_cfem_empenhada
-          - despesa_cfem_empenhada_por_habitante
-          - despesa_cfem_liquidada
-          - despesa_cfem_liquidada_por_habitante
-          - despesa_cfem_paga
-          - despesa_cfem_paga_por_habitante
-          - despesa_funcao_empenhada
-          - despesa_funcao_empenhada_percentual
-          - despesa_funcao_empenhada_por_habitante
-          - despesa_funcao_empenhada_por_habitante_brasil
-          - despesa_funcao_empenhada_por_habitante_grupos_ri
-          - despesa_funcao_empenhada_por_habitante_maiores_mineradores
-          - despesa_funcao_empenhada_por_habitante_ri
-          - despesa_funcao_liquidada
-          - despesa_funcao_liquidada_percentual
-          - despesa_funcao_liquidada_por_habitante
-          - despesa_funcao_liquidada_por_habitante_brasil
-          - despesa_funcao_liquidada_por_habitante_grupos_ri
-          - despesa_funcao_liquidada_por_habitante_maiores_mineradores
-          - despesa_funcao_liquidada_por_habitante_ri
-          - despesa_funcao_paga
-          - despesa_funcao_paga_percentual
-          - despesa_funcao_paga_por_habitante
-          - despesa_funcao_paga_por_habitante_brasil
-          - despesa_funcao_paga_por_habitante_grupos_ri
-          - despesa_funcao_paga_por_habitante_maiores_mineradores
-          - despesa_funcao_paga_por_habitante_ri
-          - despesa_nao_cfem_empenhada
-          - despesa_nao_cfem_empenhada_por_habitante
-          - despesa_nao_cfem_liquidada
-          - despesa_nao_cfem_liquidada_por_habitante
-          - despesa_nao_cfem_paga
-          - despesa_nao_cfem_paga_por_habitante
-          - despesa_total_empenhada
-          - despesa_total_empenhada_por_habitante
-          - despesa_total_liquidada
-          - despesa_total_liquidada_por_habitante
-          - despesa_total_paga
-          - despesa_total_paga_por_habitante
-          - impostos_proprios
-          - investimento_pago
-          - investimento_pago_media_ri
-          - investimento_pago_por_habitante
-          - investimento_pago_por_habitante_brasil
-          - investimento_pago_por_habitante_maiores_mineradores
-          - investimento_pago_por_habitante_ri
-          - iptu
-          - issqn
-          - participacao_icms_na_ri
-          - participacao_municipio_no_pib_ri
-          - participacao_pib_brasil
-          - participacao_pib_para
-          - participacao_ri_no_icms_pa
-          - percentual_cfem_declarada_dca_na_receita_corrente
-          - percentual_cfem_executada_empenhada
-          - percentual_cfem_executada_liquidada
-          - percentual_cfem_executada_paga
-          - percentual_cfem_na_area_empenhada
-          - percentual_cfem_na_area_liquidada
-          - percentual_cfem_na_area_paga
-          - percentual_despesa_com_cfem_empenhada
-          - percentual_despesa_com_cfem_liquidada
-          - percentual_despesa_com_cfem_paga
-          - percentual_impostos_na_receita_corrente
-          - percentual_impostos_no_pib
-          - percentual_investimento_na_despesa
-          - percentual_na_receita_corrente
-          - percentual_na_receita_corrente_brasil
-          - percentual_setor_no_vab
-          - pib
-          - pib_impostos_liquidos
-          - pib_indice
-          - pib_per_capita
-          - pib_per_capita_brasil
-          - pib_per_capita_maiores_mineradores
-          - pib_per_capita_ri
-          - populacao_censitaria
-          - populacao_estimada
-          - populacao_estimada_media_ri
-          - preco_cobre_media_anual
-          - preco_minerio_ferro_contrato
-          - preco_minerio_ferro_spot_media_anual
-          - receita_cfem_declarada
-          - receita_cfem_declarada_dca
-          - receita_cfem_declarada_por_habitante
-          - receita_corrente_bruta
-          - receita_corrente_liquida_fundeb
-          - receita_total_declarada
-          - transferencias_fundeb
-          - transferencias_sus
-          - vab_administracao_publica
-          - vab_agropecuaria
-          - vab_industria
-          - vab_servicos
-          - vab_total
+          description: Indicador com série anual. Com o sufixo `_real`, o indicador em reais nominais vem corrigido
+            pelo IPCA, e a variação desconta a inflação (RN-MOD-28); o que não é em reais nominais responde 422.
+          anyOf:
+          - enum:
+            - cfem_arrecadada
+            - cfem_arrecadada_detalhada
+            - cfem_arrecadada_media
+            - cfem_arrecadada_media_maiores_mineradores_para
+            - cfem_arrecadada_media_substancia
+            - cfem_arrecadada_municipios_no_ranking
+            - cfem_arrecadada_por_habitante
+            - cfem_autuada
+            - cfem_autuada_media
+            - cfem_cota_municipal_media
+            - cfem_cota_municipal_media_maiores_mineradores_para
+            - cfem_cota_municipal_regra_atual_media
+            - cfem_cota_municipal_regra_atual_media_maiores_mineradores_para
+            - cfem_estimada
+            - cfem_estimada_regra_atual
+            - cfem_recebida
+            - cfem_recebida_por_habitante
+            - cota_parte_fpm
+            - cota_parte_icms
+            - despesa_cfem_empenhada
+            - despesa_cfem_empenhada_por_habitante
+            - despesa_cfem_liquidada
+            - despesa_cfem_liquidada_por_habitante
+            - despesa_cfem_paga
+            - despesa_cfem_paga_por_habitante
+            - despesa_funcao_empenhada
+            - despesa_funcao_empenhada_percentual
+            - despesa_funcao_empenhada_por_habitante
+            - despesa_funcao_empenhada_por_habitante_brasil
+            - despesa_funcao_empenhada_por_habitante_grupos_ri
+            - despesa_funcao_empenhada_por_habitante_maiores_mineradores
+            - despesa_funcao_empenhada_por_habitante_ri
+            - despesa_funcao_liquidada
+            - despesa_funcao_liquidada_percentual
+            - despesa_funcao_liquidada_por_habitante
+            - despesa_funcao_liquidada_por_habitante_brasil
+            - despesa_funcao_liquidada_por_habitante_grupos_ri
+            - despesa_funcao_liquidada_por_habitante_maiores_mineradores
+            - despesa_funcao_liquidada_por_habitante_ri
+            - despesa_funcao_paga
+            - despesa_funcao_paga_percentual
+            - despesa_funcao_paga_por_habitante
+            - despesa_funcao_paga_por_habitante_brasil
+            - despesa_funcao_paga_por_habitante_grupos_ri
+            - despesa_funcao_paga_por_habitante_maiores_mineradores
+            - despesa_funcao_paga_por_habitante_ri
+            - despesa_nao_cfem_empenhada
+            - despesa_nao_cfem_empenhada_por_habitante
+            - despesa_nao_cfem_liquidada
+            - despesa_nao_cfem_liquidada_por_habitante
+            - despesa_nao_cfem_paga
+            - despesa_nao_cfem_paga_por_habitante
+            - despesa_total_empenhada
+            - despesa_total_empenhada_por_habitante
+            - despesa_total_liquidada
+            - despesa_total_liquidada_por_habitante
+            - despesa_total_paga
+            - despesa_total_paga_por_habitante
+            - impostos_proprios
+            - investimento_pago
+            - investimento_pago_media_ri
+            - investimento_pago_por_habitante
+            - investimento_pago_por_habitante_brasil
+            - investimento_pago_por_habitante_maiores_mineradores
+            - investimento_pago_por_habitante_ri
+            - iptu
+            - issqn
+            - participacao_icms_na_ri
+            - participacao_municipio_no_pib_ri
+            - participacao_pib_brasil
+            - participacao_pib_para
+            - participacao_ri_no_icms_pa
+            - percentual_cfem_declarada_dca_na_receita_corrente
+            - percentual_cfem_executada_empenhada
+            - percentual_cfem_executada_liquidada
+            - percentual_cfem_executada_paga
+            - percentual_cfem_na_area_empenhada
+            - percentual_cfem_na_area_liquidada
+            - percentual_cfem_na_area_paga
+            - percentual_despesa_com_cfem_empenhada
+            - percentual_despesa_com_cfem_liquidada
+            - percentual_despesa_com_cfem_paga
+            - percentual_impostos_na_receita_corrente
+            - percentual_impostos_no_pib
+            - percentual_investimento_na_despesa
+            - percentual_na_receita_corrente
+            - percentual_na_receita_corrente_brasil
+            - percentual_setor_no_vab
+            - pib
+            - pib_impostos_liquidos
+            - pib_indice
+            - pib_per_capita
+            - pib_per_capita_brasil
+            - pib_per_capita_maiores_mineradores
+            - pib_per_capita_ri
+            - populacao_censitaria
+            - populacao_estimada
+            - populacao_estimada_media_ri
+            - preco_cobre_media_anual
+            - preco_minerio_ferro_contrato
+            - preco_minerio_ferro_spot_media_anual
+            - receita_cfem_declarada
+            - receita_cfem_declarada_dca
+            - receita_cfem_declarada_por_habitante
+            - receita_corrente_bruta
+            - receita_corrente_liquida_fundeb
+            - receita_total_declarada
+            - transferencias_fundeb
+            - transferencias_sus
+            - vab_administracao_publica
+            - vab_agropecuaria
+            - vab_industria
+            - vab_servicos
+            - vab_total
+          - pattern: ^[a-z_]+_real$
           title: Indicador
-        description: Indicador com série anual.
+        description: Indicador com série anual. Com o sufixo `_real`, o indicador em reais nominais vem corrigido
+          pelo IPCA, e a variação desconta a inflação (RN-MOD-28); o que não é em reais nominais responde 422.
       - name: municipio_id
         in: query
         required: false
@@ -1951,7 +2022,7 @@ components:
           title: Meses Ausentes
           description: Os meses que faltam nas somas (RN-CFE-07).
         status:
-          $ref: '#/components/schemas/StatusIndicador'
+          $ref: '#/components/schemas/StatusDaConsulta'
       type: object
       required:
       - filtros
@@ -1994,7 +2065,7 @@ components:
             Lista vazia não significa valor zero (RN-CFE-07).'
         status:
           items:
-            $ref: '#/components/schemas/StatusIndicador'
+            $ref: '#/components/schemas/StatusDaConsulta'
           type: array
           title: Status
           description: Situação de cada indicador da dimensão.
@@ -2054,7 +2125,7 @@ components:
           type: array
           title: Dados
         status:
-          $ref: '#/components/schemas/StatusIndicador'
+          $ref: '#/components/schemas/StatusDaConsulta'
       type: object
       required:
       - filtros
@@ -2299,6 +2370,55 @@ components:
       - estado: pronto
       - estado: publicacao_invalida
         motivo: …
+    StatusDaConsulta:
+      properties:
+        indicador:
+          type: string
+          title: Indicador
+          description: Identificador do indicador no manifesto.
+          examples:
+          - cfem_arrecadada
+        situacao:
+          type: string
+          enum:
+          - publicado
+          - sem_dado_validado
+          title: Situacao
+          description: '`publicado` quando há observação validada no pacote; `sem_dado_validado` caso contrário.'
+        motivo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Motivo
+          description: Por que o indicador não tem publicação; nulo quando publicado.
+        ano_referencia:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Ano Referencia
+          description: Ano mais recente publicado.
+        atualizado_em:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Atualizado Em
+          description: Data ISO 8601 da coleta mais recente publicada.
+        metadados:
+          $ref: '#/components/schemas/Metadados'
+        valor_real:
+          anyOf:
+          - $ref: '#/components/schemas/ValorReal'
+          - type: 'null'
+          description: 'O par nominal e real, preenchido nos dois indicadores do par. Nulo quando não há versão
+            real: a unidade não é em reais nominais, a série já soma vários meses ou anos numa linha, ou o pacote
+            não traz o IPCA.'
+      type: object
+      required:
+      - indicador
+      - situacao
+      - metadados
+      title: StatusDaConsulta
+      description: A situação de um indicador na resposta que traz os valores dele, com o par nominal e real (RN-MOD-28).
     StatusIndicador:
       properties:
         indicador:
@@ -2341,6 +2461,47 @@ components:
       - metadados
       title: StatusIndicador
       description: Situação de publicação de um indicador (RN-ENT-04).
+    ValorReal:
+      properties:
+        indicador_nominal:
+          type: string
+          title: Indicador Nominal
+          description: O valor como a fonte o informou.
+          examples:
+          - pib
+        indicador_real:
+          type: string
+          title: Indicador Real
+          description: O mesmo valor corrigido pelo índice.
+          examples:
+          - pib_real
+        indice:
+          type: string
+          title: Indice
+          description: Índice de preços da correção.
+          examples:
+          - IPCA
+        data_base:
+          type: string
+          title: Data Base
+          description: Ano e mês da data-base (RN-MOD-24).
+          examples:
+          - 2025-12
+        rotulo:
+          type: string
+          title: Rotulo
+          description: Texto pronto para a versão real no gráfico, com o rótulo próprio do PIB.
+          examples:
+          - em reais de dezembro de 2025 (IPCA)
+      type: object
+      required:
+      - indicador_nominal
+      - indicador_real
+      - indice
+      - data_base
+      - rotulo
+      title: ValorReal
+      description: O par nominal e real de um indicador, igual nos dois, para o botão que troca um pelo outro (RN-MOD-28).
 tags:
 - name: dimensoes
   description: Observações por dimensão do observatório, em JSON ou CSV.

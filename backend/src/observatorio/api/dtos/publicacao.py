@@ -6,7 +6,17 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from observatorio.modelo.observacao import Observacao
 
-__all__ = ["Erro", "ErroFiltro", "Metadados", "Observacao", "RespostaDimensao", "Saude", "StatusIndicador"]
+__all__ = [
+    "Erro",
+    "ErroFiltro",
+    "Metadados",
+    "Observacao",
+    "RespostaDimensao",
+    "Saude",
+    "StatusDaConsulta",
+    "StatusIndicador",
+    "ValorReal",
+]
 
 
 class Metadados(BaseModel):
@@ -24,6 +34,19 @@ class Metadados(BaseModel):
     )
     metodo: str = Field(description="Como o valor foi calculado a partir da fonte.")
     limitacoes: str = Field(description="O que o valor não diz e cuidados de leitura.")
+
+
+class ValorReal(BaseModel):
+    """O par nominal e real de um indicador, igual nos dois, para o botão que troca um pelo outro (RN-MOD-28)."""
+
+    indicador_nominal: str = Field(description="O valor como a fonte o informou.", examples=["pib"])
+    indicador_real: str = Field(description="O mesmo valor corrigido pelo índice.", examples=["pib_real"])
+    indice: str = Field(description="Índice de preços da correção.", examples=["IPCA"])
+    data_base: str = Field(description="Ano e mês da data-base (RN-MOD-24).", examples=["2025-12"])
+    rotulo: str = Field(
+        description="Texto pronto para a versão real no gráfico, com o rótulo próprio do PIB.",
+        examples=["em reais de dezembro de 2025 (IPCA)"],
+    )
 
 
 class StatusIndicador(BaseModel):
@@ -45,6 +68,18 @@ class StatusIndicador(BaseModel):
     metadados: Metadados
 
 
+class StatusDaConsulta(StatusIndicador):
+    """A situação de um indicador na resposta que traz os valores dele, com o par nominal e real (RN-MOD-28)."""
+
+    valor_real: ValorReal | None = Field(
+        default=None,
+        description=(
+            "O par nominal e real, preenchido nos dois indicadores do par. Nulo quando não há versão real: a unidade não é "
+            "em reais nominais, a série já soma vários meses ou anos numa linha, ou o pacote não traz o IPCA."
+        ),
+    )
+
+
 class RespostaDimensao(BaseModel):
     """Envelope híbrido da Fase 1: filtros, observações, status, metadados e lacunas (ADR-010, RN-MOD-03)."""
 
@@ -59,7 +94,7 @@ class RespostaDimensao(BaseModel):
             "Lista vazia não significa valor zero (RN-CFE-07)."
         )
     )
-    status: list[StatusIndicador] = Field(description="Situação de cada indicador da dimensão.")
+    status: list[StatusDaConsulta] = Field(description="Situação de cada indicador da dimensão.")
     metadados: dict[str, Metadados] = Field(description="Proveniência de cada indicador da dimensão.")
     lacunas: list[str] = Field(description="Temas da dimensão que ainda não têm publicação homologada.")
 

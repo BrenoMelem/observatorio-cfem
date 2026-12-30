@@ -17,16 +17,19 @@ from observatorio.api.controllers.comum import (
     nao_mudou,
     texto_seguro,
 )
-from observatorio.api.dtos.publicacao import Erro, ErroFiltro, RespostaDimensao, StatusIndicador
+from observatorio.api.dtos.publicacao import Erro, ErroFiltro, RespostaDimensao, StatusIndicador, ValorReal
 from observatorio.api.repositories.publicacao import PublicacaoInvalida
 from observatorio.api.services.dimensoes import (
     DIMENSOES,
     Pacote,
     RespostaGrande,
+    SemValorReal,
     consultar,
+    fora_da_dimensao,
     ler_pacote,
     status_geral,
     validar_manifesto_dimensao,
+    valores_reais,
 )
 
 router = APIRouter(prefix="/api/v1")
@@ -65,8 +68,10 @@ INDICADOR = Query(
     description=(
         "Um ou mais indicadores da dimensão, repetindo o parâmetro (`?indicador=cfem_arrecadada&indicador=pib`). "
         "Restringe observações, `status` e `metadados` a eles, para não baixar a dimensão inteira (RN-ENT-03). "
-        "Indicador de fora da dimensão responde 422. Omitido: todos os da dimensão, se couberem no limite de 25.000 linhas "
-        "por resposta; acima dele, a consulta responde 422."
+        "Indicador de fora da dimensão responde 422. Com o sufixo `_real`, o indicador em reais nominais vem corrigido pelo "
+        "IPCA (RN-MOD-28), em reais da data-base que está em `unidade`; o que não é em reais nominais, e as médias "
+        "`*_acumulada` e `*_periodo`, respondem 422. O valor real só vem se pedido pelo nome. Omitido: todos os nominais "
+        "da dimensão, se couberem no limite de 25.000 linhas por resposta; acima dele, a consulta responde 422."
     ),
     examples=[["cfem_arrecadada", "pib"]],
 )
@@ -98,7 +103,7 @@ def _validar(
         raise HTTPException(422, "municipio_id deve ter sete dígitos")
     if ano_inicio is not None and ano_fim is not None and ano_inicio > ano_fim:
         raise HTTPException(422, "ano_inicio maior que ano_fim")
-    if indicador and (fora := sorted(set(indicador) - set(DIMENSOES[dimensao]))):
+    if fora := fora_da_dimensao(dimensao, indicador):
         raise HTTPException(422, f"Indicador fora da dimensão {dimensao}: {', '.join(fora)}")
 
 
@@ -136,7 +141,7 @@ def _consultar(
         )
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
-    except RespostaGrande as erro:
+    except (RespostaGrande, SemValorReal) as erro:
         raise HTTPException(422, detail=str(erro)) from erro
 
 
@@ -279,7 +284,10 @@ def dimensao(
     responses={503: ERROS[503]},
 )
 def indicadores_status(request: Request, response: Response) -> list[StatusIndicador] | Response:
-    """Lista cada indicador do manifesto, publicado ou não, com o motivo da ausência (RN-ENT-04)."""
+    """Lista cada indicador do manifesto, publicado ou não, com o motivo da ausência (RN-ENT-04).
+
+    Os `*_real` estão em `/indicadores/valor-real`, com o nominal de cada um (RN-MOD-28).
+    """
     pacote = _pacote()
     etag = etag_da_resposta(request, pacote)
     if (sem_mudanca := nao_mudou(request, etag)) is not None:
@@ -289,3 +297,25 @@ def indicadores_status(request: Request, response: Response) -> list[StatusIndic
         return status_geral(pacote=pacote)
     except PublicacaoInvalida as erro:
         raise HTTPException(503, detail=str(erro)) from erro
+
+
+@router.get(
+    "/indicadores/valor-real",
+    response_model=list[ValorReal],
+    tags=["indicadores"],
+    summary="Quais indicadores têm versão real, e qual é ela",
+    responses={503: ERROS[503]},
+)
+def indicadores_valor_real(request: Request, response: Response) -> list[ValorReal] | Response:
+    """O par nominal e real de cada indicador em reais, com o índice, a data-base e o rótulo prontos (RN-MOD-28).
+
+    Serve ao botão que alterna entre os dois: troque o nome do indicador na mesma consulta. O indicador que não está em
+    nenhum par não tem versão real. Lista vazia: o pacote publicado não traz o IPCA. O mesmo par vem em
+    `status[].valor_real` das dimensões e em `status.valor_real` das agregações e dos resumos.
+    """
+    pacote = _pacote()
+    etag = etag_da_resposta(request, pacote)
+    if (sem_mudanca := nao_mudou(request, etag)) is not None:
+        return sem_mudanca
+    response.headers["ETag"], response.headers["Cache-Control"] = etag, CACHE_CONTROL
+    return valores_reais(pacote)

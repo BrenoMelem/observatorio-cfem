@@ -3,7 +3,8 @@
 Cada fonte publica o seu pacote parcial (só os indicadores dela) depois de aprovada na validação; esta
 montagem junta o último parcial de cada fonte, confere os hashes e troca o ponteiro por último. Uma fonte
 não conhece as outras, e nenhuma coleta parte do pacote de outra. Os indicadores que cruzam fontes são calculados
-aqui, sobre os parciais aprovados (`derivados.py`).
+aqui, sobre os parciais aprovados (`derivados.py`). Com o parcial do IPCA, o manifesto do pacote ganha a data-base e a
+definição de cada valor real (`valor_real.py`, RN-MOD-28).
 """
 
 import hashlib
@@ -15,8 +16,10 @@ from pathlib import Path
 import polars as pl
 
 from observatorio.modelo.pacote import ArquivoIndicador, DescricaoPacote
+from observatorio.modelo.valor_real import INDICADOR as IPCA
 from observatorio.publicacao.derivados import DERIVADORES, Derivador, derivar
 from observatorio.publicacao.pacote import atualizar_nomes, escrever_parquet, gravar_versao
+from observatorio.publicacao.valor_real import completar_manifesto
 
 _RELATORIO = re.compile(r"qualidade-[a-z]+(?:-[a-z]+)*\.json")
 
@@ -104,6 +107,10 @@ def montar(
     if not isinstance(definicoes, dict) or any(i not in definicoes for i in indicadores):
         raise ValueError("Manifesto sem algum indicador publicado (RN-MOD-25)")
     arquivos["indicadores.json"] = manifesto.read_bytes()
+    if IPCA in indicadores:  # sem o parcial do IPCA, o pacote sai só com os nominais (RN-MOD-26)
+        arquivos["indicadores.json"] = completar_manifesto(
+            arquivos["indicadores.json"], arquivos[indicadores[IPCA].arquivo]
+        )
     arquivos["consumo_assistente.json"] = json.dumps(controle, ensure_ascii=False).encode()
     hashes = {nome: hashlib.sha256(conteudo).hexdigest() for nome, conteudo in arquivos.items()}
     indicadores = {

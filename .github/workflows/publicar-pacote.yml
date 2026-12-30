@@ -1,6 +1,6 @@
 # Monta o pacote publicado a partir do último pacote parcial aprovado de cada fonte (fonte-cfem-*, fonte-cfem-recebida-*,
 # fonte-cfem-autuacoes-*, fonte-siconfi-*, fonte-pinksheet-*, fonte-pib-*, fonte-populacao-*,
-# fonte-maiores-mineradores-*, fonte-financas-brasil-*)
+# fonte-maiores-mineradores-*, fonte-financas-brasil-*, fonte-ipca-*)
 # e o publica numa Release pacote-* (ADR-011, ADR-015; RN-VPU-01/03). Não coleta nada: cada fonte tem o seu
 # workflow (coletar-*.yml), que o chama ao fim de uma coleta aprovada ou para retomar uma publicação pendente
 # (workflow_call). Se a montagem reprova, o pacote publicado anterior continua valendo. Também roda à mão.
@@ -45,7 +45,7 @@ jobs:
           carregar_releases
           FONTES=()
           : > "$RUNNER_TEMP/parciais.tsv"
-          for FONTE in cfem cfem-recebida cfem-autuacoes siconfi pinksheet pib populacao maiores-mineradores financas-brasil; do
+          for FONTE in cfem cfem-recebida cfem-autuacoes siconfi pinksheet pib populacao maiores-mineradores financas-brasil ipca; do
             TAG=$(ultima_release "fonte-$FONTE")
             if [ -z "$TAG" ]; then
               echo "Fonte $FONTE: nenhum pacote parcial ainda"

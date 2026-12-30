@@ -40,6 +40,7 @@ Com um pacote válido anterior às contas prontas, as séries disponíveis conti
 | `dimensoes/{dimensao}` | séries por município, ano ou mês, e médias já calculadas |
 | `agregacoes/{indicador}` | somas, participação e ranking da CFEM na RI, com filtros livres ([guia](agregacoes-cfem.md)) |
 | `resumos/{indicador}` | variação entre anos, soma, maior e menor valor de cada série ([como usar](#nenhuma-conta-fica-no-front-end)) |
+| `indicadores/valor-real` | quais indicadores têm versão real, e qual é ela ([botão nominal e real](#o-botão-nominal-e-real)) |
 | `indicadores/status` | o que está publicado, com fonte, método e limitações |
 | `/saude` (sem `/api/v1`) | se há pacote válido no ar |
 
@@ -58,7 +59,7 @@ Com um pacote válido anterior às contas prontas, as séries disponíveis conti
 | Campo | Cuidado |
 | --- | --- |
 | `valor` | vem como texto decimal (`"305771.00"`), ou nulo. Nulo e linha que falta são lacuna, nunca zero (RN-MOD-12) |
-| `unidade` | o PIB e o valor adicionado vêm em **mil reais** (`BRL mil nominal`); o resto do dinheiro, em reais correntes, sem correção pela inflação |
+| `unidade` | o PIB e o valor adicionado vêm em **mil reais** (`BRL mil nominal`); o resto do dinheiro, em reais correntes, sem correção pela inflação. Nos `*_real`, a unidade traz a data-base (`BRL de dezembro de 2025 (IPCA)`) |
 | `nivel_territorial` | `município`, `RI`, `grupo`, `estado`, `pais` ou `global`. **Filtre antes de desenhar:** o indicador `pib` tem municípios, Pará e Brasil juntos |
 | `grupo` | qual média é, quando o nível é `grupo`; `municipios_na_media` diz quantos municípios entraram |
 | `categoria` e `categoria_nome` | função ou subfunção da despesa, destino da CFEM ou tipo de média. Para mostrar na tela, use `categoria_nome` |
@@ -80,6 +81,57 @@ As médias de `grupo` da CFEM declarada (`demais_ri` a `nao_produtores_br`, na t
 | `maiores_mineradores` | os 10 municípios do Brasil que mais recebem CFEM, sem as duas cidades; só nos indicadores `*_maiores_mineradores`, e é razão das somas, não média ([nota](#a-linha-dos-maiores-mineradores)) | 2013 a 2025, sem 2014 (na paga, também sem 2020) |
 | `maiores_mineradores_para` | os 10 municípios do Pará que mais geraram CFEM de 2015 a 2024, sem as duas cidades: 8; só nas médias da CFEM `*_media_maiores_mineradores_para` ([nota](#a-média-dos-mineradores-do-pará-na-cfem)) | não há; na CFEM, 2013 a 2026 |
 | `mineradores_ri` / `nao_mineradores_ri` | Parauapebas, Canaã dos Carajás, Marabá e Curionópolis / os outros 8 da RI; só nos indicadores `despesa_funcao_<etapa>_por_habitante_grupos_ri`, e é razão das somas, não média ([nota](#mineradores-e-não-mineradores-da-ri)) | 2013 a 2025 / 2017 a 2024 |
+
+### O botão nominal e real
+
+O portal terá um botão para alternar entre o valor nominal e o valor real, corrigido pelo IPCA (RN-MOD-28). O front-end só troca o nome do indicador; a conta fica na API.
+
+1. Ao abrir, leia `indicadores/valor-real` uma vez. Cada item traz o par e o rótulo:
+
+   ```json
+   {"indicador_nominal": "pib", "indicador_real": "pib_real", "indice": "IPCA", "data_base": "2025-12",
+    "rotulo": "em poder de compra de dezembro de 2025 (IPCA), não é o crescimento real do IBGE"}
+   ```
+
+2. Se o indicador do gráfico está num par, ative o botão. Se não está, desative.
+3. No clique, repita a mesma consulta com o outro nome do par. Rota, filtros e formato não mudam, inclusive no CSV:
+
+   ```
+   dimensoes/economica?indicador=cfem_arrecadada&periodicidade=anual&municipio_id=1505536
+   dimensoes/economica?indicador=cfem_arrecadada_real&periodicidade=anual&municipio_id=1505536
+   ```
+
+   Vale também em `agregacoes/cfem_arrecadada_real?...` e `resumos/cfem_arrecadada_real?...`.
+4. Mostre o `rotulo` no eixo ou no título. No PIB, ele é obrigatório por inteiro (RN-MOD-28). O par também vem em cada resposta, em `status[].valor_real` (`status.valor_real` nas agregações e nos resumos).
+
+Não monte o nome com o sufixo, nem escreva a data-base no código: ela muda sozinha todo mês de janeiro. Não ponha o nominal e o real no mesmo eixo.
+
+**A confirmar com o mantenedor:** qual das duas visões abre primeiro.
+
+#### Quando não há versão real
+
+Desative o botão nos indicadores que não estão em nenhum par. Pedir o real deles responde 422, com o motivo.
+
+- Percentuais, participações, posições, população e contagens.
+- Preços de ferro e cobre, que são em dólar.
+- O próprio `ipca`, que é um índice.
+- As médias da CFEM `*_acumulada` (de janeiro até o mês) e `*_periodo` (vários anos somados).
+
+Enquanto o pacote não trouxer o IPCA, a lista vem vazia: desative o botão em tudo.
+
+#### Onde as duas visões diferem
+
+| Caso | O que a versão real faz |
+| --- | --- |
+| Ano em aberto, em valor anual | vem com `valor` nulo e o motivo no `aviso`; em `agregacoes`, fica fora, com nota. Mensal e parte do ano (`mes_fim`) têm valor |
+| Soma dos 12 meses | não é igual ao total anual: o mês usa o índice do mês, e o ano, a média do ano. Peça o total anual pronto |
+| `comparar_media` em `agregacoes` | só por ano inteiro (`agrupar=ano`, sem recorte de meses); nos outros casos, 422 |
+| Dimensão sem o filtro `indicador` | traz só os nominais: o real precisa ser pedido pelo nome |
+| Participações (`participacao`) | podem mudar pouco numa soma de vários anos, porque cada ano pesa pelo seu índice |
+
+#### Não compare com os números do `obcefem`
+
+Os valores do `obcefem` são reais **a preços de abril de 2026**, corrigidos pelo índice de dezembro de cada ano. Os da API são de dezembro do último ano fechado, corrigidos pela média do ano. Os números não batem, e isso não é erro. Troque a série inteira; não misture as duas no mesmo gráfico.
 
 ### Erros e cache
 
@@ -277,7 +329,7 @@ Cinco indicadores, com `nivel_territorial` = `pais` e `territorio_id` = `1`: `in
 
 - **Quem é minerador:** os 10 municípios do Pará que mais geraram CFEM de 2015 a 2024, pela ANM (RN-TER-09); quatro deles são da RI.
 - **É razão das somas, não média** (RN-MOD-18): não use o rótulo "média dos mineradores", que é o do `obcefem`.
-- **Os valores não são os do `obcefem`.** Os de lá são médias simples a preços de abril de 2026, e a linha dos mineradores não inclui Canaã dos Carajás ([registro](../registros/mineradores-da-ri-2026-12-28.md)). Os da API são nominais. Troque a série inteira, inclusive a de Canaã; não misture as duas no gráfico.
+- **Os valores não são os do `obcefem`.** Os de lá são médias simples a preços de abril de 2026, e a linha dos mineradores não inclui Canaã dos Carajás ([registro](../registros/mineradores-da-ri-2026-12-28.md)). Os da API são nominais, ou reais de dezembro de 2025 nos `*_real`, com outro método ([nota](#não-compare-com-os-números-do-obcefem)). Troque a série inteira, inclusive a de Canaã; não misture as duas no gráfico.
 - **Não confunda com os outros grupos:** `mineradores_pa` e `demais_ri` deixam de fora Parauapebas e Canaã dos Carajás e são médias simples, com outra população; `maiores_mineradores` são 10 municípios do Brasil, quase todos de Minas Gerais.
 - Valem as leituras da linha da RI: ano sem algum município do grupo vem nulo, função sem linha conta como zero com aviso, e quase todas as subfunções ficam sem valor.
 - Se nenhum município do grupo tem linha na função, o ano não vem: em segurança pública, os não mineradores não têm 2016, 2017 nem 2024. Deixe a lacuna.
@@ -405,7 +457,7 @@ Como ler:
 
 - Valor do Brasil para o investimento e a despesa por habitante com a população do IBGE: no plano do backend (plano de 28/12/2026 em [pendencias.md](../regras-de-negocio/pendencias.md)).
 - Despesa por habitante dos não mineradores da RI de 2013 a 2016 e em 2025: faltam de um a quatro dos 8 municípios na DCA, e o `aviso` diz quais.
-- Valores em reais corrigidos pela inflação (RN-MOD-28): último item do mesmo plano; até lá, tudo é nominal.
+- Versão real das médias da CFEM acumuladas no ano ou somadas em vários anos ([casos](#quando-não-há-versão-real)).
 - Despesa por habitante da RI e dos maiores mineradores na maioria das subfunções, porque algum dos municípios não tem linha nelas.
 - Médias da CFEM por titular ou por tipo de titular (pessoa física ou jurídica), de uma substância em vários anos ou em parte do ano, ou para um recorte que não comece em janeiro.
 - Filtro de titular pessoa física ou jurídica na página de distribuição: a estimativa pela lei não é aberta por titular.

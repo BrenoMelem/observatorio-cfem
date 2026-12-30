@@ -99,3 +99,12 @@ Um município sem linha num mês não conta como zero (RN-CFE-07). Um titular qu
 - **Estimativa pela lei:** a categoria `uniao` já contém as `uniao.*`; não some as duas.
 - **Médias da RI, do Pará e do Brasil (RN-CFE-27):** a série delas não sai desta rota, só a comparação (`comparar_media`). A série está na rota por dimensão, nos indicadores `cfem_arrecadada_media`, `cfem_cota_municipal_media`, `cfem_cota_municipal_regra_atual_media`, nas versões `_acumulada` e `_periodo` e em `cfem_arrecadada_media_substancia` ([pipeline-cfem.md](pipeline-cfem.md)).
 - **Posição no Pará e no Brasil:** esta rota só ordena os 12 municípios. A posição estadual e a nacional estão na rota por dimensão, em `cfem_arrecadada_posicao`.
+
+## Valor real (`*_real`)
+
+Todo indicador desta rota aceita o sufixo `_real` e os mesmos filtros: `agregacoes/cfem_arrecadada_real?agrupar=ano&agrupar=municipio`. Cada parcela é corrigida pelo IPCA antes da soma, e só a soma é arredondada (RN-MOD-28, RN-CFE-11).
+
+- **Ano inteiro:** cada ano usa a média do índice no ano. O número é o mesmo de `dimensoes` com `periodicidade=anual` e de `resumos`.
+- **Parte do ano, ou agrupado por `mes`:** cada mês usa o seu índice. A soma dos 12 meses não é igual ao ano inteiro.
+- **Ano em aberto:** fica fora da soma por ano inteiro, com nota. Use `mes_fim` para somar os meses que já saíram.
+- **`comparar_media`:** só com `agrupar=ano` e sem recorte de meses; nos outros casos, 422.
