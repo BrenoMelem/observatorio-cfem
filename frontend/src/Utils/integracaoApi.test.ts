@@ -1,170 +1,308 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Observacao, RespostaDimensao } from "../Types/api";
+import type { Observacao, RespostaAgregacao, RespostaDimensao, RespostaResumo } from "../Types/api";
 import type { DadosDimensao } from "../Types/dimensao";
 import { figura } from "./figuras";
-import { aplicarDadosDaApi, extrairResumoCfemHome, IBGE_CANAA, IBGE_MARABA, IBGE_PARAUAPEBAS } from "./integracaoApi";
+import {
+  aplicarDadosDaApi,
+  extrairResumoCfemHome,
+  extrairResumoHomeSiconfi,
+  IBGE_CANAA,
+  IBGE_MARABA,
+  IBGE_PARAUAPEBAS,
+} from "./integracaoApi";
 
 vi.mock("plotly.js-dist-min", () => ({ default: {} }));
 
-function arrecadacao(ano: number, valor: string): Observacao {
+function observacao(
+  indicador: string,
+  municipio_id: string | null,
+  ano: number,
+  valor: number | null,
+  extra: Partial<Observacao> = {},
+): Observacao {
   return {
-    indicador: "cfem_arrecadada",
-    municipio_id: IBGE_PARAUAPEBAS,
-    municipio_nome: "Parauapebas",
+    indicador,
+    municipio_id,
+    municipio_nome:
+      municipio_id === IBGE_PARAUAPEBAS
+        ? "Parauapebas"
+        : municipio_id === IBGE_CANAA
+          ? "Canaã dos Carajás"
+          : municipio_id === IBGE_MARABA
+            ? "Marabá"
+            : municipio_id
+              ? `Município ${municipio_id}`
+              : null,
     nivel_territorial: "município",
     ano,
     mes: null,
-    valor,
-    unidade: "BRL nominal",
-    natureza_valor: "informado",
+    valor: valor === null ? null : String(valor),
+    unidade: "%",
+    natureza_valor: valor === null ? "ausente" : "informado",
     estado_validacao: "validado",
-    fonte: "ANM",
+    fonte: "Fonte teste",
     edicao_fonte: "edicao-teste",
-    atualizado_em: "2026-12-09T00:00:00Z",
+    atualizado_em: "2026-12-26T00:00:00Z",
     versao_tratamento: "1.0.0",
-  };
-}
-
-describe("resumo da CFEM na Home", () => {
-  it("aplica 65% em 2017 e 60% em 2018 (RN-CFE-25)", () => {
-    const resposta: RespostaDimensao = {
-      filtros: {},
-      versao_dados: "teste",
-      notas: [],
-      dados: [arrecadacao(2017, "100"), arrecadacao(2018, "100")],
-      status: [],
-      metadados: {},
-      lacunas: [],
-    };
-
-    const resumo = extrairResumoCfemHome(resposta);
-
-    expect(resumo.totalArrecadado).toBe(200);
-    expect(resumo.cotaEstimada60).toBe(125);
-    expect([resumo.anoInicio, resumo.anoFim]).toEqual([2017, 2018]);
-  });
-});
-
-function observacao(indicador: string, municipio_id: string, ano: number, valor: number): Observacao {
-  return {
-    ...arrecadacao(ano, String(valor)),
-    indicador,
-    municipio_id,
-    valor: String(valor),
+    ...extra,
   };
 }
 
 function graficoEconomico(indicadorAlvo: string, dados: Observacao[]) {
   const base: DadosDimensao = {
     SER: [],
-    secoes: [{ id: "financas", titulo: "Finanças", graficos: [
-      { tipo: "composicao", largo: false, dados: { indicadorAlvo, titulo: "Protótipo", fonte: "Protótipo" } },
-    ] }],
+    secoes: [
+      {
+        id: "financas",
+        titulo: "Finanças",
+        graficos: [{ tipo: "composicao", largo: false, dados: { indicadorAlvo, titulo: "Protótipo", fonte: "Protótipo" } }],
+      },
+    ],
   };
   const resposta: RespostaDimensao = {
-    filtros: {}, versao_dados: "teste", notas: [], dados, status: [], metadados: {}, lacunas: [],
+    filtros: {},
+    versao_dados: "teste",
+    notas: [],
+    dados,
+    status: [],
+    metadados: {},
+    lacunas: [],
   };
   return aplicarDadosDaApi("economica", base, resposta).secoes[0].graficos[0].dados;
 }
 
-describe("ausências nos gráficos de receitas (RN-MOD-10)", () => {
-  it("usa o último ano comum completo e não transforma falta de CFEM ou ICMS em zero", () => {
-    const dados = [
-      ...[IBGE_PARAUAPEBAS, IBGE_CANAA].flatMap((id) => [
-        observacao("receita_corrente_bruta", id, 2023, 100),
-        observacao("receita_cfem_declarada", id, 2023, 20),
-        observacao("cota_parte_icms", id, 2023, 30),
-      ]),
-      observacao("receita_corrente_bruta", IBGE_PARAUAPEBAS, 2024, 100),
-      observacao("receita_cfem_declarada", IBGE_PARAUAPEBAS, 2024, 20),
-    ];
-    const grafico = graficoEconomico("receita_corrente_bruta", dados);
-    expect(grafico.titulo).toContain("2023");
-    expect(grafico.linhas).toHaveLength(2);
-    expect(grafico.linhas?.map((linha) => linha.partes)).toEqual([[20, 30, 50], [20, 30, 50]]);
-  });
+describe("resumos prontos da Home (F29 / RN-ENT-01)", () => {
+  it("lê arrecadação, cota estimada e último ano direto de agregações e resumos sem calcular", () => {
+    const statusBase = {
+      indicador: "cfem_arrecadada",
+      situacao: "publicado" as const,
+      metadados: { fonte: "ANM", metodo: "", limitacoes: "" },
+    };
+    const agregArrec: RespostaAgregacao = {
+      filtros: { ano_inicio: 2022 },
+      versao_dados: "v1",
+      notas: [],
+      meses_ausentes: [],
+      status: statusBase,
+      dados: [
+        {
+          indicador: "cfem_arrecadada",
+          ano: null,
+          mes: null,
+          municipio_id: null,
+          municipio_nome: null,
+          categoria: null,
+          categoria_nome: null,
+          substancia: null,
+          titular_id: null,
+          titular_nome: null,
+          valor: "9800000000.00",
+          unidade: "BRL nominal",
+          natureza_valor: "informado",
+          valor_base: null,
+          participacao: null,
+          resto_da_base: null,
+          estado_validacao: "provisório",
+          parcial: true,
+          ultimo_mes: 10,
+          municipios_com_meses_ausentes: 0,
+          aviso: null,
+          fonte: "ANM",
+          edicao_fonte: null,
+          atualizado_em: null,
+          versao_tratamento: "1.0.0",
+        },
+      ],
+    };
+    const agregCota: RespostaAgregacao = {
+      ...agregArrec,
+      dados: [{ ...agregArrec.dados[0], indicador: "cfem_estimada", categoria: "municipio", valor: "5880000000.00" }],
+    };
+    const resumoAnual: RespostaResumo = {
+      filtros: {},
+      versao_dados: "v1",
+      notas: [],
+      status: statusBase,
+      dados: [
+        {
+          indicador: "cfem_arrecadada",
+          nivel_territorial: "município",
+          municipio_id: IBGE_PARAUAPEBAS,
+          municipio_nome: "Parauapebas",
+          territorio_id: null,
+          territorio_nome: null,
+          grupo: null,
+          categoria: null,
+          categoria_nome: null,
+          substancia: null,
+          titular_id: null,
+          titular_nome: null,
+          unidade: "BRL nominal",
+          ano_inicial: 2004,
+          valor_inicial: "100",
+          ano_final: 2025,
+          valor_final: "1100000000.00",
+          diferenca: "0",
+          variacao_percentual: null,
+          ano_maior: 2021,
+          valor_maior: "2400000000.00",
+          ano_menor: 2004,
+          valor_menor: "100",
+          soma: "12000000000.00",
+          anos_com_valor: 22,
+          anos_sem_valor: null,
+          aviso: null,
+          fonte: "ANM",
+          atualizado_em: null,
+        },
+        {
+          indicador: "cfem_arrecadada",
+          nivel_territorial: "município",
+          municipio_id: IBGE_CANAA,
+          municipio_nome: "Canaã dos Carajás",
+          territorio_id: null,
+          territorio_nome: null,
+          grupo: null,
+          categoria: null,
+          categoria_nome: null,
+          substancia: null,
+          titular_id: null,
+          titular_nome: null,
+          unidade: "BRL nominal",
+          ano_inicial: 2005,
+          valor_inicial: "50",
+          ano_final: 2025,
+          valor_final: "1250000000.00",
+          diferenca: "0",
+          variacao_percentual: null,
+          ano_maior: 2021,
+          valor_maior: "1800000000.00",
+          ano_menor: 2005,
+          valor_menor: "50",
+          soma: "10000000000.00",
+          anos_com_valor: 21,
+          anos_sem_valor: null,
+          aviso: null,
+          fonte: "ANM",
+          atualizado_em: null,
+        },
+      ],
+    };
 
-  it("evita o ano em que falta município focal no gráfico de ICMS", () => {
-    const dados = [
-      ...[IBGE_PARAUAPEBAS, IBGE_CANAA, IBGE_MARABA, "1501576"].map((id) =>
-        observacao("cota_parte_icms", id, 2023, 10)),
-      ...[IBGE_PARAUAPEBAS, IBGE_CANAA, "1501576"].map((id) =>
-        observacao("cota_parte_icms", id, 2024, 10)),
-    ];
-    const grafico = graficoEconomico("cota_parte_icms", dados);
-    expect(grafico.titulo).toContain("2023");
-    expect(grafico.itens?.map((item) => item.valor)).toEqual([25, 25, 25, 25]);
+    const resumo = extrairResumoCfemHome(agregArrec, agregCota, resumoAnual);
+    expect(resumo.disponivel).toBe(true);
+    expect(resumo.totalArrecadado).toBe(9800000000);
+    expect(resumo.cotaEstimada60).toBe(5880000000);
+    expect(resumo.parauapebasUltimoAno).toBe(1100000000);
+    expect(resumo.canaaUltimoAno).toBe(1250000000);
+    expect([resumo.anoInicio, resumo.anoFim, resumo.ultimoAno]).toEqual([2022, 2025, 2025]);
+    expect(resumo.provisorio).toBe(true);
+
+    const siconfi = extrairResumoHomeSiconfi(
+      { ...resumoAnual, dados: [{ ...resumoAnual.dados[0], municipio_id: null, ano_inicial: 2019, ano_final: 2025, soma: "7500000000.00" }] },
+      { ...resumoAnual, dados: [{ ...resumoAnual.dados[0], municipio_id: null, ano_final: 2025, valor_final: "4200000000.00" }] },
+    );
+    expect(siconfi).toEqual({
+      receitaCfemDisponivel: true,
+      receitaCfemTotal: 7500000000,
+      receitaCfemAnoInicio: 2019,
+      receitaCfemAnoFim: 2025,
+      despesaDisponivel: true,
+      despesaUltimoAno: 2025,
+      despesaTotalUltimoAno: 4200000000,
+    });
   });
 });
 
-describe("índice do PIB municipal (RN-MOD-10)", () => {
-  it("usa a primeira base comum positiva e mantém lacunas e valores anteriores à base", () => {
+describe("contas prontas na Dimensão Econômica (F29 / RN-MOD-10)", () => {
+  it("lê composição de receitas pronta de percentual_na_receita_corrente no último ano completo", () => {
+    const categorias = [
+      ["cfem_declarada", 25],
+      ["cota_parte_icms", 20],
+      ["cota_parte_fpm", 10],
+      ["impostos_proprios", 15],
+      ["demais", 30],
+    ] as const;
     const dados = [
-      observacao("pib", IBGE_PARAUAPEBAS, 2010, 50),
-      observacao("pib", IBGE_PARAUAPEBAS, 2011, 100),
-      observacao("pib", IBGE_CANAA, 2011, 0),
-      observacao("pib", IBGE_PARAUAPEBAS, 2013, 200),
-      observacao("pib", IBGE_CANAA, 2013, 20),
-      observacao("pib", IBGE_PARAUAPEBAS, 2014, 300),
-      observacao("pib", IBGE_CANAA, 2014, 40),
-      observacao("pib", IBGE_MARABA, 2015, 10),
+      ...[IBGE_PARAUAPEBAS, IBGE_CANAA].flatMap((id) =>
+        categorias.map(([cat, val]) => observacao("percentual_na_receita_corrente", id, 2024, val, { categoria: cat })),
+      ),
+      observacao("percentual_na_receita_corrente", IBGE_PARAUAPEBAS, 2025, 22, { categoria: "cfem_declarada" }),
+    ];
+    const grafico = graficoEconomico("receita_corrente_bruta", dados);
+    expect(grafico.real).toBe(true);
+    expect(grafico.indicadorApi).toBe("percentual_na_receita_corrente");
+    expect(grafico.titulo).toContain("2024");
+    expect(grafico.linhas?.map((l) => l.partes)).toEqual([
+      [25, 20, 10, 15, 30],
+      [25, 20, 10, 15, 30],
+    ]);
+  });
+
+  it("lê divisão do ICMS pronta de participacao_icms_na_ri ordenada por valor", () => {
+    const dados = [
+      observacao("participacao_icms_na_ri", IBGE_PARAUAPEBAS, 2024, 39),
+      observacao("participacao_icms_na_ri", IBGE_CANAA, 2024, 33),
+      observacao("participacao_icms_na_ri", IBGE_MARABA, 2024, 19),
+      observacao("participacao_icms_na_ri", "1501576", 2024, 9),
+      observacao("participacao_icms_na_ri", IBGE_PARAUAPEBAS, 2025, 40),
+    ];
+    const grafico = graficoEconomico("cota_parte_icms", dados);
+    expect(grafico.real).toBe(true);
+    expect(grafico.indicadorApi).toBe("participacao_icms_na_ri");
+    expect(grafico.titulo).toContain("2024");
+    expect(grafico.itens?.map((item) => item.valor)).toEqual([39, 33, 19, 9]);
+  });
+
+  it("lê pib_indice pronto incluindo RI, Pará e Brasil sem conectar lacunas", () => {
+    const dados = [
+      observacao("pib_indice", IBGE_PARAUAPEBAS, 2010, 100, { unidade: "índice (2010 = 100)" }),
+      observacao("pib_indice", IBGE_PARAUAPEBAS, 2012, 150, { unidade: "índice (2010 = 100)" }),
+      observacao("pib_indice", IBGE_CANAA, 2010, 100, { unidade: "índice (2010 = 100)" }),
+      observacao("pib_indice", IBGE_CANAA, 2012, 200, { unidade: "índice (2010 = 100)" }),
+      observacao("pib_indice", null, 2010, 100, { nivel_territorial: "RI", unidade: "índice (2010 = 100)" }),
+      observacao("pib_indice", null, 2010, 100, { nivel_territorial: "estado", territorio_id: "15", territorio_nome: "Pará", unidade: "índice (2010 = 100)" }),
+      observacao("pib_indice", null, 2010, 100, { nivel_territorial: "pais", territorio_id: "1", territorio_nome: "Brasil", unidade: "índice (2010 = 100)" }),
     ];
 
     const grafico = graficoEconomico("pib", dados);
-
     expect(grafico.real).toBe(true);
-    expect(grafico.rotulos).toEqual(["2010", "2011", "2012", "2013", "2014"]);
-    expect(grafico.series?.map((serie) => serie.valores)).toEqual([
-      [25, 50, null, 100, 150],
-      [null, 0, null, 100, 200],
-    ]);
-    expect(grafico.sub).toContain("2013 = 100");
-    expect(grafico.nota).toContain("2013 = 100");
+    expect(grafico.indicadorApi).toBe("pib_indice");
+    expect(grafico.rotulos).toEqual(["2010", "2011", "2012"]);
+    expect(grafico.series?.map((s) => s.nome)).toEqual(["Parauapebas", "Canaã dos Carajás", "RI Carajás", "Pará", "Brasil"]);
+    expect(grafico.series?.[0].valores).toEqual([100, null, 150]);
     const { data } = figura({ tipo: "linhas", largo: false, dados: grafico }, [], {
-      tema: "crescimento", ativos: [], de: 2010, ate: 2014,
+      tema: "crescimento",
+      ativos: [],
+      de: 2010,
+      ate: 2012,
     });
-    expect(data).toMatchObject([{ connectgaps: false }, { connectgaps: false }]);
+    expect(data[0]).toMatchObject({ connectgaps: false });
   });
 
-  it("mantém o protótipo sem um ano de PIB positivo nos dois municípios", () => {
+  it("lê participacao_municipio_no_pib_ri pronta mantendo lacunas entre anos", () => {
     const dados = [
-      observacao("pib", IBGE_PARAUAPEBAS, 2010, 50),
-      observacao("pib", IBGE_CANAA, 2010, 0),
-      observacao("pib", IBGE_CANAA, 2011, 20),
-    ];
-
-    expect(graficoEconomico("pib", dados)).toEqual(graficoEconomico("pib", []));
-  });
-});
-
-describe("totais do Pará e do Brasil no indicador `pib`", () => {
-  it("não mudam os gráficos dos municípios", () => {
-    const municipios = [IBGE_PARAUAPEBAS, IBGE_CANAA].flatMap((id) => [
-      observacao("pib", id, 2010, 50), observacao("pib", id, 2011, 100),
-    ]);
-    const totais = (["estado", "pais"] as const).flatMap((nivel_territorial) => [2009, 2010, 2011, 2012].map((ano) => ({
-      ...observacao("pib", "", ano, 5000), municipio_id: null, municipio_nome: null, nivel_territorial,
-    })));
-    for (const alvo of ["pib", "participacao_pib_ri"]) {
-      expect(graficoEconomico(alvo, [...totais, ...municipios])).toEqual(graficoEconomico(alvo, municipios));
-    }
-  });
-});
-
-describe("participação no PIB regional (RN-IND-09, RN-MOD-18)", () => {
-  it("soma os 12 municípios no ano e mantém lacuna quando um falta", () => {
-    const ids = [
-      "1501576", "1501758", IBGE_CANAA, "1502772", "1502954", IBGE_MARABA,
-      "1505494", IBGE_PARAUAPEBAS, "1505635", "1507151", "1507458", "1507508",
-    ];
-    const valor = (id: string) => id === IBGE_PARAUAPEBAS ? 20 : id === IBGE_CANAA ? 10 : 7;
-    const dados = [
-      ...ids.map((id) => observacao("pib", id, 2010, valor(id))),
-      ...ids.slice(1).map((id) => observacao("pib", id, 2011, valor(id))),
+      observacao("participacao_municipio_no_pib_ri", IBGE_PARAUAPEBAS, 2010, 69.5),
+      observacao("participacao_municipio_no_pib_ri", IBGE_CANAA, 2010, 10.1),
+      observacao("participacao_municipio_no_pib_ri", IBGE_PARAUAPEBAS, 2012, 65.2),
+      observacao("participacao_municipio_no_pib_ri", IBGE_CANAA, 2012, 12.4),
     ];
     const grafico = graficoEconomico("participacao_pib_ri", dados);
     expect(grafico.real).toBe(true);
-    expect(grafico.series?.[0].valores).toEqual([20, null]);
-    expect(grafico.series?.[1].valores).toEqual([10, null]);
+    expect(grafico.indicadorApi).toBe("participacao_municipio_no_pib_ri");
+    expect(grafico.rotulos).toEqual(["2010", "2011", "2012"]);
+    expect(grafico.series?.[0].valores).toEqual([69.5, null, 65.2]);
+    expect(grafico.series?.[1].valores).toEqual([10.1, null, 12.4]);
+  });
+
+  it("lê média da RI pronta em investimento_pago_media_ri sem calcular média no front", () => {
+    const dados = [
+      observacao("investimento_pago", IBGE_PARAUAPEBAS, 2025, 300_500_000, { unidade: "BRL nominal" }),
+      observacao("investimento_pago", IBGE_CANAA, 2025, 174_600_000, { unidade: "BRL nominal" }),
+      observacao("investimento_pago_media_ri", null, 2025, 61_600_000, { nivel_territorial: "RI", unidade: "BRL nominal" }),
+    ];
+    const grafico = graficoEconomico("investimento_pago", dados);
+    expect(grafico.real).toBe(true);
+    expect(grafico.itens?.map((i) => i.valor)).toEqual([300.5, 174.6, 61.6]);
   });
 });
