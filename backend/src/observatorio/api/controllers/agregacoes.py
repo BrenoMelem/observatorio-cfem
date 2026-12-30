@@ -26,10 +26,10 @@ from observatorio.api.services.agregacao import (
     Grupo,
     Media,
     Recorte,
-    TipoTitular,
     agregar,
 )
 from observatorio.api.services.dimensoes import RespostaGrande, ler_pacote
+from observatorio.modelo.observacao import TipoTitular
 from observatorio.modelo.valor_real import SUFIXO
 
 router = APIRouter(prefix="/api/v1", tags=["agregacoes"])
@@ -98,8 +98,8 @@ def _recorte(
         TipoTitular | None,
         Query(
             description=(
-                "Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), pelo CPF ou CNPJ em "
-                "`titular_id`. Só na `cfem_arrecadada` e na `cfem_autuada`. Sem CPF/CNPJ no arquivo da ANM, o valor fica "
+                "Só titulares pessoa física (`fisica`) ou só pessoa jurídica (`juridica`), como a ANM os classifica "
+                "(RN-CFE-18). Só na `cfem_arrecadada` e na `cfem_autuada`. Sem tipo no arquivo da ANM, o valor fica "
                 "fora dos dois, e `notas` diz quanto. Omitido: todos."
             )
         ),

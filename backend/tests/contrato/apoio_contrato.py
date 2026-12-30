@@ -61,12 +61,14 @@ def linhas_pequenas(indicador: str) -> list[Linha]:
         extra = {"categoria": "total", "categoria_nome": "Total"}
     elif indicador == "cfem_arrecadada_detalhada":
         extra = {"substancia": "FERRO", "titular_id": "33592510000154", "titular_nome": "=Empresa"}
+        extra["titular_tipo"] = "juridica"
     elif indicador == "cfem_autuacao":
         extra = {
             "processo_cobranca": "950000/2025",
             "substancia": "FERRO",
             "titular_id": "00000000000000",
             "titular_nome": "Titular sintético",
+            "titular_tipo": "juridica",
         }
     mensal = indicador in ("cfem_arrecadada", "cfem_arrecadada_detalhada", "cfem_recebida") or (
         indicador.startswith("cfem_estimada")

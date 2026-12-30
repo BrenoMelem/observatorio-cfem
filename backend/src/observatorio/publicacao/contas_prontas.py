@@ -21,6 +21,7 @@ from observatorio.publicacao.por_habitante import (
     AVISO_SEM_POPULACAO,
     POPULACAO_CENSITARIA,
     POPULACAO_ESTIMADA,
+    POPULACOES_BRASIL,
     SUFIXO,
     UNIDADE,
 )
@@ -449,11 +450,11 @@ def pib_per_capita_do_brasil(tabelas: Tabelas) -> list[Observacao]:
 
     A população é a da RN-IND-12, como nos municípios, na RI e no grupo dos maiores mineradores. O ano sem ela sai
     `ausente`. A conferência é informativa (RN-VPU-07, 28/12/2026): o ano em que a população diverge da soma dos
-    municípios sai com a marca `divergente`, embora a trava não a publique como população. Um parcial da população
-    anterior a 28/12/2026 não tem o Brasil, e o indicador não sai.
+    municípios sai com a marca `divergente`, embora a trava não a publique como população. Num pacote
+    sem a população do Brasil, o indicador não sai.
     """
     pessoas: dict[int, Linha] = {}
-    for indicador in (POPULACAO_ESTIMADA, POPULACAO_CENSITARIA):
+    for indicador in sorted(POPULACOES_BRASIL):
         do_indicador = _do_pais(_linhas(tabelas, indicador, "pessoas"))
         if repetidos := sorted(pessoas.keys() & do_indicador.keys()):
             raise ValueError(f"Duas populações do Brasil em {repetidos} (RN-MOD-13)")
@@ -537,16 +538,20 @@ def por_habitante_da_ri(indicador: str, tabelas: Tabelas, recorte: Recorte = RI_
 
     O recorte é o da RI ou o do grupo dos maiores mineradores (RN-TER-09). O ano em que falta algum deles sai
     `ausente`, com o motivo (RN-TER-02). O município sem linha numa função conta como zero se tem a DCA do ano e a soma
-    das suas funções fecha com o total; na subfunção, continua faltando (RN-MOD-10, exceção de 28/12/2026; no grupo,
-    escolha da implementação). O `aviso` diz quem contou como zero.
+    das suas funções fecha com o total; na subfunção, continua faltando (RN-MOD-10, exceção de 28/12/2026). O `aviso`
+    diz quem contou como zero. Vale também quando nenhum deles tem a função e outro município da tabela a tem no ano
+    (30/12/2026): o ano sai com zero, ou `ausente` se falta uma das condições.
     """
     por_categoria: dict[str | None, list[Linha]] = defaultdict(list)
     do_ano: dict[int, set[str]] = defaultdict(set)
+    do_recorte: dict[int, list[Linha]] = defaultdict(list)
     todas = [x for x in _linhas(tabelas, indicador, "BRL nominal") if x["municipio_id"]]
     completas = _funcoes_completas(todas)
     for x in todas:
         por_categoria[x["categoria"]].append(x)
         do_ano[x["ano"]].add(str(x["municipio_id"]))
+        if x["municipio_id"] in recorte.municipios:
+            do_recorte[x["ano"]].append(x)
     pessoas = _populacao_por_ano(tabelas, recorte.municipios)
     n = recorte.total
     saida = []
@@ -554,13 +559,20 @@ def por_habitante_da_ri(indicador: str, tabelas: Tabelas, recorte: Recorte = RI_
         anos: dict[int, list[Linha]] = defaultdict(list)
         for (_, ano), x in _municipais(linhas, recorte.municipios).items():
             anos[ano].append(x)
+        exemplo = {x["ano"]: x for x in linhas}
+        if _e_funcao(categoria):
+            for ano in exemplo.keys() & do_recorte.keys():
+                anos.setdefault(ano, [])
         for ano, partes in sorted(anos.items()):
             conta = _Conta(
                 indicador + SUFIXO + recorte.sufixo,
                 UNIDADE,
-                f"{partes[0]['fonte']} (soma dos {n} municípios) ÷ população do IBGE (soma dos {n})",
+                f"{exemplo[ano]['fonte']} (soma dos {n} municípios) ÷ população do IBGE (soma dos {n})",
             )
-            campos = {"categoria": categoria, "categoria_nome": partes[0]["categoria_nome"]}
+            campos = {
+                "categoria": categoria,
+                "categoria_nome": (partes or [exemplo[ano]])[0]["categoria_nome"],
+            }
             zeros = []
             if _e_funcao(categoria):
                 faltam = recorte.municipios.keys() - {str(x["municipio_id"]) for x in partes}
@@ -577,15 +589,15 @@ def por_habitante_da_ri(indicador: str, tabelas: Tabelas, recorte: Recorte = RI_
                 )
             else:
                 aviso = _faltam(partes, do_ano[ano], "com declaração, mas sem linha nesta categoria", recorte)
-                saida.append(_ausente(conta, partes, aviso, recorte.territorio, **campos))
+                saida.append(_ausente(conta, partes or do_recorte[ano], aviso, recorte.territorio, **campos))
     return saida
 
 
 def por_habitante_dos_grupos_da_ri(indicador: str, tabelas: Tabelas) -> list[Observacao]:
     """RN-MOD-18 (28/12/2026): a conta da RI para os 4 mineradores dela e para os outros 8, cada um com o seu `grupo`.
 
-    Ano sem algum município do grupo sai `ausente` (RN-TER-02). A função sem linha segue a RI (RN-MOD-10), escolha da
-    implementação para as três linhas serem comparáveis.
+    Ano sem algum município do grupo sai `ausente` (RN-TER-02). A função sem linha segue a RI (RN-MOD-10), para as três
+    linhas serem comparáveis.
     """
     return [
         o if o.valor is None else o.model_copy(update={"municipios_na_media": recorte.total})

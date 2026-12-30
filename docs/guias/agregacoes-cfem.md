@@ -32,7 +32,7 @@ Todas começam com `/api/v1/agregacoes/`.
 - **Indicadores:** `cfem_arrecadada`, `cfem_recebida`, `cfem_estimada`, `cfem_estimada_regra_atual` e `cfem_autuada` ([autuações](#autuações)). Outro indicador responde 404.
 - **`agrupar`:** `ano` (padrão), `mes`, `municipio`, `categoria`, `substancia` e `titular`. Repita o parâmetro para combinar. `periodo` soma todos os anos numa linha e não combina com `ano` nem `mes`.
 - **Filtros:** `municipio_id`, `substancia` e `titular_id` aceitam repetição. Há também `categoria`, `ano_inicio`, `ano_fim`, `mes_inicio` e `mes_fim`.
-- **`tipo_titular`:** `fisica` ou `juridica`, pelo CPF ou CNPJ do titular, só na `cfem_arrecadada` e na `cfem_autuada`. O valor sem CPF/CNPJ no arquivo da ANM fica fora dos dois, e também de `valor_base`; `notas` e `aviso` dizem quanto.
+- **`tipo_titular`:** `fisica` ou `juridica`, como a ANM classifica o titular (RN-CFE-18), só na `cfem_arrecadada` e na `cfem_autuada`. O valor sem essa classificação fica fora dos dois, e também de `valor_base`; `notas` e `aviso` dizem quanto.
 - **`base`:** o denominador de `participacao`, sempre no mesmo período e na mesma categoria.
   - `recorte` (padrão): tudo o que a consulta selecionou.
   - `ri`: o total da RI com os mesmos filtros, menos o de município.

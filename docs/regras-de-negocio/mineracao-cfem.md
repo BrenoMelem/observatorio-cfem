@@ -181,11 +181,12 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
 ### RN-CFE-18: Nome da empresa autuada: guardar e exibir
 - **Status:** DECIDIDA
 - **Regra:** O nome da empresa autuada (campo `NomeTitular`) deve ser guardado na tabela de eventos e pode ser exibido no site, junto do CPF/CNPJ, como a ANM os publica.
+  - **Pessoa física ou jurídica (DECISÃO-MANTENEDOR de 30/12/2026):** na CFEM arrecadada e nas autuações, o tipo do titular é o que a ANM declara na coluna `Tipo_PF_PJ`, mesmo quando falta o CPF/CNPJ. O valor sem essa declaração não conta em nenhum dos dois tipos, e a resposta informa quanto ficou fora. O filtro por tipo não se combina com as médias por município (RN-CFE-27), que não são separadas por tipo.
 - **Motivo:** A ANM publica o nome e o CPF/CNPJ do titular como dado aberto, e o mantenedor decidiu em 07/11/2026 que privacidade e licença não são necessárias. A autuação é cobrança, não condenação (RN-CFE-17), e o valor muda ao longo do tempo (RN-CFE-15); a exibição deve informar isso.
-- **Exemplo:** Cada evento de autuação guarda processo, titular, município, substância e valor.
+- **Exemplo:** Cada evento de autuação guarda processo, titular, município, substância e valor. Tipo do titular: R$ 18.761.146,35 da CFEM arrecadada de Parauapebas, de janeiro a junho de 2004, vêm sem CPF/CNPJ e marcados `PJ`; contam como pessoa jurídica, que soma R$ 48.993.535,22 no ano (reproduzido em 30/12/2026).
 - **Exceções:** Contraria DECISÕES §Bloco 3 e BLOCOS §Bloco 3 ("guardar agora, exibir depois, com revisão jurídica antes") e a decisão de 24/10/2026, que seguem nas fontes sem alteração. Não há parecer jurídico até 07/11/2026; o CPF de pessoa física segue como risco aceito pelo mantenedor.
-- **Fonte:** DECISÃO-MANTENEDOR de 07/11/2026. Histórico: DECISÕES §Bloco 3, §Publicação e extras; BLOCOS §Bloco 3.
-- **Relacionadas:** RN-CFE-13, RN-CFE-15, RN-CFE-17
+- **Fonte:** DECISÃO-MANTENEDOR de 07/11/2026 e de 30/12/2026 (tipo do titular). Histórico: DECISÕES §Bloco 3, §Publicação e extras; BLOCOS §Bloco 3.
+- **Relacionadas:** RN-CFE-13, RN-CFE-15, RN-CFE-17, RN-CFE-27, RN-MOD-03, RN-MOD-10
 
 ### RN-CFE-19: O VPM só existe por UF
 - **Status:** DECIDIDA
@@ -250,8 +251,8 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
   - **O que é CFEM:** o critério da revisão de 05/12/2026, item (4), o nome da conta. Nos 12 municípios ele acha a 1.7.2.1.22.20.00 até 2017 e, em 2018, a 1.7.1.8.02.2.0 (União) e a 1.7.2.8.02.2.0 (Estados, em Marabá). Cada valor informa as contas usadas.
   - **Ausências:** município sem DCA, ou com DCA sem conta de CFEM, fica ausente, nunca zero (RN-MOD-10). Não há soma da RI, porque em nenhum desses anos os 12 têm a conta (RN-TER-02).
   - **Conferência (DECISÃO-MANTENEDOR de 28/12/2026):** informativa; a referência é a CFEM recebida do arquivo de distribuição da ANM, tipo `Produtor`, no ano: o RREO não tem linha da CFEM e a MSC só começa em 2019. Vale o limite de R$ 1 ou 0,5%, o maior dos dois, e município sem registro na ANM sai `sem referência`. A marca não é o aviso de diferença acima de 1%, que continua suspenso.
-  - **Escolha da implementação, a confirmar pelo mantenedor:** a CFEM lançada em conta de nome genérico fica fora, e o município, ausente (ver as notas de evidência).
-- **Fonte:** DECISÃO-MANTENEDOR de 19/11/2026, de 20/11/2026 e de 28/11/2026 (revisão conforme o notebook; limites, natureza e divergências; comparação com o Pará e os demais da RI) de 30/11/2026 (comparação com o Brasil; aviso nas médias com menos de 5 municípios) e de 05/12/2026 (seguir o notebook nos cinco pontos da revisão de 05/12/2026; ano corrente e mês de referência; saídas da planilha do notebook; produtores e não produtores) e de 28/12/2026 (CFEM declarada antes de 2019, em indicador próprio) (revisão: códigos da União e dos Estados, rótulo da parcela de produtor, aviso suspenso); Lei 7.990/1989, art. 9º (repasse de 25% da parcela estadual aos municípios); Portaria STN 710/2021 (fonte 708); orientação da CNM sobre a natureza 1.7.1.2.51.0.0 (reproduzida pela AMM, consultada em 19/11/2026); briefing operacional de 30/10/2026, §9.
+  - **Conta de nome genérico (escolha da implementação confirmada pelo mantenedor em 30/12/2026):** a CFEM lançada em conta de nome genérico fica fora, e o município, ausente (ver as notas de evidência).
+- **Fonte:** DECISÃO-MANTENEDOR de 19/11/2026, de 20/11/2026 e de 28/11/2026 (revisão conforme o notebook; limites, natureza e divergências; comparação com o Pará e os demais da RI) de 30/11/2026 (comparação com o Brasil; aviso nas médias com menos de 5 municípios) e de 05/12/2026 (seguir o notebook nos cinco pontos da revisão de 05/12/2026; ano corrente e mês de referência; saídas da planilha do notebook; produtores e não produtores), de 28/12/2026 (CFEM declarada antes de 2019, em indicador próprio) e de 30/12/2026 (conta de nome genérico fica ausente) (revisão: códigos da União e dos Estados, rótulo da parcela de produtor, aviso suspenso); Lei 7.990/1989, art. 9º (repasse de 25% da parcela estadual aos municípios); Portaria STN 710/2021 (fonte 708); orientação da CNM sobre a natureza 1.7.1.2.51.0.0 (reproduzida pela AMM, consultada em 19/11/2026); briefing operacional de 30/10/2026, §9.
 - **Evidência datada:** no fim deste arquivo, em [Notas de evidência](#notas-de-evidência), sob RN-CFE-24.
 - **Relacionadas:** RN-FNT-04, RN-CFE-08, RN-CFE-12, RN-CFE-25, RN-CFE-26, RN-FON-05, RN-FON-06
 
@@ -299,7 +300,12 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
   - **RI:** a média por município da RI sai nas mesmas quatro variantes e nos mesmos recortes; o total de municípios é 12. A média é conferida quando a soma do arquivo iguala a da CFEM arrecadada publicada, que é conferida por município e mês.
   - **Cota municipal estimada:** a RI, o Pará e o Brasil ganham também a média da cota do município produtor, pela lei do ano (`cfem_cota_municipal_media`) e pela regra atual em todos os anos (`cfem_cota_municipal_regra_atual_media`), com as versões acumuladas. É estimativa (RN-CFE-26), não o valor repassado.
   - **Autuações:** a RI, o Pará e o Brasil têm também a média anual das autuações (`cfem_autuada_media`), publicada com a fonte das autuações (RN-CFE-13), nas mesmas quatro variantes.
-- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026, de 23/12/2026 e de 25/12/2026; `obcefem_api`, README §Filtros e `app/dominio.py`.
+- **Mineradores do Pará (DECISÃO-MANTENEDOR de 30/12/2026):** a média por município sai também para os 8 mineradores do Pará da RN-TER-09, sem Parauapebas e Canaã dos Carajás.
+  - **Denominador:** como nas outras médias, "com registro" divide só por quem teve CFEM no ano, e "todos" divide sempre por 8. Só diferem em 2013, sem Terra Santa (R$ 5.739.105,31 com 7 e R$ 5.021.717,15 com 8, na cota municipal), e em 2014, sem Curionópolis (R$ 8.862.889,38 e R$ 7.755.028,20).
+  - **Alcance:** a cota municipal pela lei do ano e pela regra atual e a CFEM arrecadada, no ano, no acumulado de janeiro até o mês e na soma de vários anos. A série começa em 2013.
+  - **Identificador do grupo:** `maiores_mineradores_para`.
+- **Substâncias (DECISÃO-MANTENEDOR de 30/12/2026):** a média por substância sai só para as substâncias com registro em algum dos 12 municípios da RI.
+- **Fonte:** DECISÃO-MANTENEDOR de 30/12/2026 (média por substância); DECISÃO-MANTENEDOR de 08/11/2026, de 23/12/2026, de 25/12/2026 e de 30/12/2026 (mineradores do Pará); `obcefem_api`, README §Filtros e `app/dominio.py`.
 - **Relacionadas:** RN-TER-09, RN-MOD-03, RN-MOD-17, RN-MOD-18, RN-VPU-07
 
 ### RN-CFE-28: Substâncias agrupadas pelo nome sem o prefixo "MINÉRIO DE"
@@ -312,7 +318,8 @@ Fonte: DECISÕES §Rotas de coleta por fonte, §Glossário; BLOCOS §Bloco 3; LA
   - **Indicador:** `cfem_arrecadada_detalhada`, uma tabela única por município da RI, mês, substância agrupada e titular. É a abertura de `cfem_arrecadada`, e as duas não se somam.
   - **Conferência:** modo trava (RN-VPU-07). Só sai o município e mês publicado em `cfem_arrecadada` cuja soma do detalhe feche ao centavo com ele, com o mesmo estado de validação.
   - **Titular:** como na `obcefem_api`. O arquivo de arrecadação não traz o nome; ele vem do arquivo de autuações quando o CNPJ aparece lá, junto do CNPJ formatado. Sem nome, sai só o CNPJ. Pessoa física sai como "Pessoa física" com o CPF já mascarado pela ANM. Aparecer nas autuações não quer dizer que o valor pago seja de autuação.
-- **Fonte:** DECISÃO-MANTENEDOR de 08/11/2026 e de 23/12/2026; `obcefem_api`, README §Filtros e `app/leitura.py`.
+- **Conferência da posição (DECISÃO-MANTENEDOR de 30/12/2026):** a posição no Pará só é publicada se coincidir com a tabela da ANM por município; a do Brasil sai como "sem referência", com o total nacional conferido.
+- **Fonte:** DECISÃO-MANTENEDOR de 30/12/2026 (conferência da posição); DECISÃO-MANTENEDOR de 08/11/2026 e de 23/12/2026; `obcefem_api`, README §Filtros e `app/leitura.py`.
 - **Relacionadas:** RN-CFE-18, RN-CFE-21, RN-MOD-03, RN-VPU-07
 
 ## Notas de evidência

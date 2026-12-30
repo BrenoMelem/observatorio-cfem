@@ -106,6 +106,21 @@ def test_agrupa_minerio_de_e_marca_titular_vazio(tmp_path: Path) -> None:
     }
 
 
+def test_tipo_do_titular_e_o_da_coluna_da_anm(tmp_path: Path) -> None:
+    """RN-CFE-18 (30/12/2026): vale `Tipo_PF_PJ`, mesmo sem documento; marca vazia ou tipos misturados ficam sem tipo."""
+    linhas = [("1", "", "FERRO", "2,00"), ("2", "***123456**", "FERRO", "3,00"), ("3", "-", "FERRO", "4,00")]
+    linhas += [("4", "", "FERRO", "5,00"), ("4", "", "FERRO", "6,00")]
+    caminho = _csv(tmp_path, linhas)
+    partes = caminho.read_bytes().split(b'"PJ"')
+    marcas = [b'"PJ"', b'"PF"', b'"-"', b'"PJ"', b'"PF"']
+    caminho.write_bytes(
+        partes[0] + b"".join(marca + parte for marca, parte in zip(marcas, partes[1:], strict=True))
+    )
+    detalhe = converter(caminho, tmp_path / "bruto").detalhe
+    assert {o.mes: o.titular_tipo for o in detalhe} == {1: "juridica", 2: "fisica", 3: None, 4: None}
+    assert [o.valor for o in detalhe if o.mes == 4] == [Decimal("11.00")]
+
+
 def test_distingue_zeros_na_arrecadacao_e_no_detalhe(tmp_path: Path) -> None:
     """RN-CFE-11 e RN-MOD-12: presença de zero, arredondamento e cancelamento têm origens diferentes."""
     bruto = _csv(

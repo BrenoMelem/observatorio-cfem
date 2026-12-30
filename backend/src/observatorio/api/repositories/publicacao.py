@@ -28,6 +28,7 @@ CAMPOS_OPCIONAIS = {
     "substancia",
     "titular_id",
     "titular_nome",
+    "titular_tipo",
     "processo_cobranca",
     "numero_auto",
     "processo_minerario",
@@ -94,7 +95,8 @@ def indicadores_publicados(pasta: Path, descricao: DescricaoPacote) -> list[Obse
                 # aviso nem mês de referência (RN-MOD-03, RN-CFE-24), nem a conta contábil (RN-ENT-12); os
                 # anteriores a 19/12/2026 não têm o território dos níveis estado e país (RN-MOD-03);
                 # os anteriores a 24/12/2026 não têm a substância e o titular; os anteriores a
-                # 25/12/2026 não têm os campos da autuação (RN-CFE-13).
+                # 25/12/2026 não têm os campos da autuação (RN-CFE-13); os anteriores a 30/12/2026 não têm o tipo do
+                # titular (RN-CFE-18).
                 tabela = tabela.with_columns(
                     pl.lit(None, dtype=pl.Int64 if c in CAMPOS_INTEIROS else pl.String).alias(c)
                     for c in sorted(faltam)

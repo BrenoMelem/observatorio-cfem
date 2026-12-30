@@ -15,6 +15,9 @@ NaturezaValor = Literal[
     "não divulgado",
     "não aplicável",
 ]
+TipoTitular = Literal["fisica", "juridica"]
+TIPO_NA_ANM: dict[str, TipoTitular] = {"PF": "fisica", "F": "fisica", "PJ": "juridica", "J": "juridica"}
+"""RN-CFE-18: a coluna `Tipo_PF_PJ` da ANM, `PF`/`PJ` na arrecadação e `F`/`J` nas autuações. Outro valor fica sem tipo."""
 ZEROS = frozenset({"zero real", "zero calculado", "zero arredondado"})
 TERRITORIOS = {"estado": ("15", "Pará"), "pais": ("1", "Brasil")}
 
@@ -213,6 +216,15 @@ class Observacao(BaseModel):
             "CNPJ; ou `Pessoa física` com o CPF mascarado. Nas autuações, o nome e o CPF/CNPJ como a ANM os publica."
         ),
     )
+    titular_tipo: TipoTitular | None = Field(
+        default=None,
+        description=(
+            "Pessoa física (`fisica`) ou jurídica (`juridica`), como a ANM declara na coluna `Tipo_PF_PJ` (RN-CFE-18, "
+            "30/12/2026), na CFEM arrecadada detalhada e nas autuações. Nulo quando ela não declara, nos pacotes "
+            "anteriores a essa data e nos outros indicadores."
+        ),
+        examples=["juridica"],
+    )
 
     processo_cobranca: str | None = Field(
         default=None,
@@ -281,6 +293,8 @@ class Observacao(BaseModel):
             raise ValueError("Categoria e nome da categoria vêm juntos")
         if len({self.substancia is None, self.titular_id is None, self.titular_nome is None}) != 1:
             raise ValueError("Substância, titular e nome do titular vêm juntos (RN-MOD-03)")
+        if self.titular_tipo is not None and self.titular_id is None:
+            raise ValueError("O tipo do titular exige o titular (RN-CFE-18)")
         if (self.substancia is not None) != (
             self.indicador in {"cfem_arrecadada_detalhada", "cfem_autuacao"}
         ):

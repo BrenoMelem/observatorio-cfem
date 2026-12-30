@@ -60,7 +60,7 @@ def _motivo_brasil(o: Observacao, referencias: ReferenciaPopulacao) -> str:
     """RN-VPU-07: por que o total do Brasil do ano fica fora; texto vazio se confere."""
     if o.valor is None:
         return "ano sem valor para o Brasil (RN-MOD-10)"
-    if o.indicador == populacao_ibge.INDICADOR_CENSITARIA:
+    if o.indicador == populacao_ibge.INDICADOR_CENSITARIA + populacao_ibge.SUFIXO_BRASIL:
         implicita = referencias.denominadores.brasil.get(str(o.ano))
         oficial, margem = (implicita.pessoas, implicita.margem) if implicita else (None, 0)
     else:

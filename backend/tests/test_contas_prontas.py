@@ -131,16 +131,19 @@ def test_pib_per_capita_do_brasil() -> None:
         obs("pib", 2021, "7", None, **PIB, **PARA),
         *dos_doze("populacao_estimada", 2012, "900", "100", unidade="pessoas"),
         *dos_doze("populacao_estimada", 2021, "900", "100", unidade="pessoas"),
-        _do_brasil("populacao_estimada", 2021, "213317639", unidade="pessoas"),
+        *dos_doze("populacao_censitaria", 2022, "900", "100", unidade="pessoas"),
+        _do_brasil("populacao_estimada_brasil", 2021, "213317639", unidade="pessoas"),
         _do_brasil(
-            "populacao_estimada",
+            "populacao_estimada_brasil",
             2012,
             "193904015",
             unidade="pessoas",
             conferencia="divergente",
             aviso="População do Brasil: diverge",
         ).model_copy(update={"indicador": "populacao_brasil_divergente"}),
-        _do_brasil("populacao_censitaria", 2023, "203080756", unidade="pessoas", aviso="Quebra: relação"),
+        _do_brasil(
+            "populacao_censitaria_brasil", 2023, "203080756", unidade="pessoas", aviso="Quebra: relação"
+        ),
     )
     pontos = saida["pib_per_capita_brasil"]
     assert [(o.ano, o.valor, o.natureza_valor) for o in pontos] == [
@@ -173,7 +176,8 @@ def test_pib_per_capita_do_brasil_sem_a_populacao_do_pais() -> None:
     ]
     assert "pib_per_capita_brasil" not in rodar(pib, *municipais)
     duas = [
-        _do_brasil(i, 2021, "5", unidade="pessoas") for i in ("populacao_estimada", "populacao_censitaria")
+        _do_brasil(i, 2021, "5", unidade="pessoas")
+        for i in ("populacao_estimada_brasil", "populacao_censitaria_brasil")
     ]
     with pytest.raises(ValueError, match="Duas populações do Brasil"):
         rodar(pib, *municipais, *duas)
@@ -495,7 +499,7 @@ def test_falta_num_grupo_nao_derruba_o_outro() -> None:
 
 
 def test_funcao_sem_linha_no_grupo_segue_a_ri() -> None:
-    """RN-MOD-10: conta zero se a soma fecha, com o nome no aviso; função sem linha em todo o grupo não sai."""
+    """RN-MOD-10: conta zero se a soma fecha, com o nome no aviso, mesmo sem linha em todo o grupo (30/12/2026)."""
     i = "despesa_funcao_liquidada"
     so_canaa = [obs(i, 2021, "400", **SEGURANCA)]
     origem = [
@@ -509,10 +513,19 @@ def test_funcao_sem_linha_no_grupo_segue_a_ri() -> None:
     assert (com_zero.aviso or "").count(
         "contados como zero (RN-MOD-10): Curionópolis, Marabá, Parauapebas"
     ) == 1
-    assert ("nao_mineradores_ri", 2021, "06") not in saida
+    vazio = saida[("nao_mineradores_ri", 2021, "06")]
+    assert (vazio.valor, vazio.natureza_valor, vazio.municipios_na_media) == (0, "zero calculado", 8)
+    assert vazio.categoria_nome == SEGURANCA["categoria_nome"] and "Piçarra" in (vazio.aviso or "")
+    # Função que nenhum dos 12 tem no ano não existe em nenhum dos grupos.
+    assert not any(categoria == "18" for _, _, categoria in saida)
     # Em Canaã, 600 + 300 não fecha com 1.000: Agricultura sai, e a função que falta a ela, não.
     nao_fecha = _dos_grupos(*origem, obs(i, 2021, "100", "1505536", **SEGURANCA))
     assert nao_fecha[("mineradores_ri", 2021, "20")].valor == Decimal("0.75")  # 900 ÷ 1.200
+    # Sem linha em todo o grupo e com um município sem a declaração do ano: ausente, com o motivo.
+    sem_um = _dos_grupos(*[o for o in (*origem, *so_canaa) if o.municipio_nome != "Piçarra"])
+    ausente = sem_um[("nao_mineradores_ri", 2021, "06")]
+    assert (ausente.valor, ausente.natureza_valor) == (None, "ausente")
+    assert "sem valor publicado no ano: Piçarra" in (ausente.aviso or "")
     sem_valor = nao_fecha[("mineradores_ri", 2021, "06")]
     assert sem_valor.valor is None and "Canaã dos Carajás" in (sem_valor.aviso or "")
 

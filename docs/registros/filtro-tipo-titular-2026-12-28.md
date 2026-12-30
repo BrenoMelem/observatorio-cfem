@@ -56,3 +56,11 @@ Exemplos, em reais:
 
 - Nenhum número foi comparado com a página ou com a API da `obcefem_api` no ar; só o código dela foi lido.
 - O tipo que a ANM declara não foi conferido com a Receita Federal.
+
+## Acréscimo de 30/12/2026: vale o tipo que a ANM declara
+
+O mantenedor decidiu que o filtro segue a coluna `Tipo_PF_PJ`, e não mais o CPF/CNPJ (RN-CFE-18). A coleta grava o tipo em `titular_tipo`; num pacote sem esse campo, a API continua usando o documento.
+
+A conversão do arquivo de arrecadação, a mesma edição deste registro, foi comparada com a soma direta da coluna, nos 12 municípios: 5.653 linhas, nenhuma sem tipo, e os 191 pares de município, ano e tipo iguais, com tolerância de R$ 0,05 pelo arredondamento mensal. Parauapebas em 2004 passa a somar R$ 48.993.535,22 em pessoa jurídica.
+
+**Não verificado:** não foi encontrada documentação da ANM que defina a coluna; a leitura vem do próprio arquivo. O novo valor só aparece em produção depois de uma nova coleta da CFEM.

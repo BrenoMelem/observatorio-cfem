@@ -444,7 +444,15 @@
   "mensal": false
  },
  "populacao_censitaria": {
-  "linhas": 26,
+  "linhas": 24,
+  "mensal": false
+ },
+ "populacao_censitaria_brasil": {
+  "linhas": 2,
+  "mensal": false
+ },
+ "populacao_estimada_brasil": {
+  "linhas": 18,
   "mensal": false
  },
  "populacao_estimada_media_ri": {

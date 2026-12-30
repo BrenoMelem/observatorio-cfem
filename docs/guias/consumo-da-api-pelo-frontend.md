@@ -194,7 +194,7 @@ Quando a cota estimada e a CFEM recebida aparecerem juntas, diga qual é qual. E
 | Itens no ranking | `limite` |
 | Somar "minério de X" com "X" | já vem somado; não há como separar |
 | Titular pessoa física ou jurídica | `tipo_titular=fisica` ou `tipo_titular=juridica`; para os dois, omita. Vale em todas as consultas de `agregacoes/cfem_arrecadada` e `agregacoes/cfem_autuada` desta página, com os outros filtros. Exceção: com `comparar_media` responde 422, porque não há média por tipo; esconda as médias e o "quantas vezes a média" |
-| O que o filtro de tipo deixa fora | o valor sem CPF/CNPJ no arquivo da ANM não é de nenhum dos dois tipos: R$ 18.761.146,35 em Parauapebas, de janeiro a junho de 2004. `notas` e o `aviso` da linha dizem quanto. Ano ou município sem linha não tem registro do tipo: não mostre zero |
+| O que o filtro de tipo deixa fora | o valor sem tipo declarado pela ANM não é de nenhum dos dois. Nos 12 municípios não há esse caso depois da próxima coleta da CFEM; até ela, ficam fora R$ 18.761.146,35 de Parauapebas, de janeiro a junho de 2004. `notas` e o `aviso` da linha dizem quanto. Ano ou município sem linha não tem registro do tipo: não mostre zero |
 | Filtros nas autuações | período em anos, `municipio_id`, `substancia`, `titular_id` e `tipo_titular`. Autuação não tem mês: `mes_inicio`, `mes_fim` e `agrupar=mes` respondem 422 |
 | Filtros nas médias | anos somados: `cfem_arrecadada_media_periodo` com `categoria=com_registro.2015&ano_inicio=2025&ano_fim=2025` (de 2015 a 2025). Uma substância, por ano: `cfem_arrecadada_media_substancia` com `categoria=com_registro.FERRO`. Não há média por titular nem por tipo de titular, de substância em vários anos ou em parte do ano, nem de recorte que não comece em janeiro |
 
@@ -304,7 +304,7 @@ Há duas famílias, com populações diferentes:
 - 2010 vem com `valor` nulo: mostre a lacuna.
 - 2012 vem com valor e `conferencia` = `divergente`: mostre a marca e o `aviso`. A população do Brasil no SIDRA difere 0,02% da soma dos municípios (RN-VPU-07).
 - O filtro `municipio_id` esconde a linha do Brasil.
-- `populacao_estimada` e `populacao_censitaria` passam a trazer também o total do Brasil, no nível `pais`: filtre por `nivel_territorial` antes de somar ou tirar média.
+- A população do Brasil está em `populacao_estimada_brasil` e, em 2022 e 2023, em `populacao_censitaria_brasil`, na dimensão social. `populacao_estimada` e `populacao_censitaria` têm só municípios.
 
 #### As linhas do Brasil nas finanças
 
@@ -347,7 +347,7 @@ Cinco indicadores, com `nivel_territorial` = `pais` e `territorio_id` = `1`: `in
 - **Os valores não são os do `obcefem`.** Os de lá são médias simples a preços de abril de 2026, e a linha dos mineradores não inclui Canaã dos Carajás ([registro](../registros/mineradores-da-ri-2026-12-28.md)). Os da API são nominais, ou reais de dezembro de 2025 nos `*_real`, com outro método ([nota](#não-compare-com-os-números-do-obcefem)). Troque a série inteira, inclusive a de Canaã; não misture as duas no gráfico.
 - **Não confunda com os outros grupos:** `mineradores_pa` e `demais_ri` deixam de fora Parauapebas e Canaã dos Carajás e são médias simples, com outra população; `maiores_mineradores` são 10 municípios do Brasil, quase todos de Minas Gerais.
 - Valem as leituras da linha da RI: ano sem algum município do grupo vem nulo, função sem linha conta como zero com aviso, e quase todas as subfunções ficam sem valor.
-- Se nenhum município do grupo tem linha na função, o ano não vem: em segurança pública, os não mineradores não têm 2016, 2017 nem 2024. Deixe a lacuna.
+- Se nenhum município do grupo tem linha na função, o ano vem com zero e `aviso`, ou nulo com o motivo. Em segurança pública, os não mineradores têm zero em 2017 e 2024 e nulo em 2016.
 - O filtro `municipio_id` **não** esconde estas linhas.
 
 #### A média dos mineradores do Pará na CFEM
@@ -389,7 +389,7 @@ A consulta traz também o Pará (`nivel_territorial` = `estado`), que não está
 | Despesa em educação por subfunção | `dimensoes/economica?indicador=despesa_funcao_liquidada_percentual&ano_inicio=2024&ano_fim=2024` | **Pronto:** use as categorias `12.*` |
 | Despesa per capita em saúde | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_grupos_ri&categoria=10` | **Parcial:** idem |
 | Despesa per capita em assistência social | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&categoria=08` | **Parcial:** municípios e RI (2017 a 2024); os dois grupos da RI também existem, com `_grupos_ri` |
-| Despesa per capita em segurança pública | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_grupos_ri&categoria=06` | **Parcial:** idem, mas os não mineradores só de 2018 a 2023, com valores de centavos: quase nenhum declara despesa nesta função |
+| Despesa per capita em segurança pública | `dimensoes/economica?indicador=despesa_funcao_liquidada_por_habitante&indicador=despesa_funcao_liquidada_por_habitante_ri&indicador=despesa_funcao_liquidada_por_habitante_grupos_ri&categoria=06` | **Parcial:** idem, mas os não mineradores só de 2017 a 2024, com zero ou centavos: quase nenhum declara despesa nesta função |
 
 **Sem dado:**
 

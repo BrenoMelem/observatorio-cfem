@@ -28,6 +28,8 @@ CENTAVO = Decimal("0.01")
 POPULACAO_ESTIMADA = "populacao_estimada"
 POPULACAO_CENSITARIA = "populacao_censitaria"
 POPULACOES = frozenset({POPULACAO_ESTIMADA, POPULACAO_CENSITARIA})
+POPULACOES_BRASIL = frozenset(f"{p}_brasil" for p in POPULACOES)
+"""RN-IND-12 (30/12/2026): a população do Brasil, em indicadores separados dos municipais."""
 MENSAIS = frozenset({"cfem_arrecadada", "cfem_recebida"})
 """Numeradores mensais, dos quais só o total anual é dividido (RN-CFE-05, RN-CFE-06, RN-CFE-08)."""
 NUMERADORES = (

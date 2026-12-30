@@ -58,3 +58,7 @@ Em 28/12/2026 (horário de Brasília), numa branch de teste, com Releases de pre
 ## Conferência informativa (acréscimo de 28/12/2026)
 
 Depois da execução acima, o mantenedor decidiu que a conferência do PIB per capita do Brasil é informativa (RN-VPU-07). O total do Brasil que diverge da soma dos municípios continua fora de `populacao_estimada`, mas vai para o relatório da população, e a montagem o usa com a marca `divergente`. O efeito é um só: 2012 passa de ausente a R$ 24.830,64, com 193.904.015 pessoas. 2010 continua ausente, e os demais anos não mudam. A mudança só aparece em produção depois de uma nova coleta da população.
+
+## Acréscimo de 30/12/2026: população do Brasil em indicadores próprios
+
+O mantenedor decidiu separar a população do Brasil da dos municípios (RN-IND-12). As 18 linhas do Brasil descritas acima em `populacao_estimada` passam a `populacao_estimada_brasil`, e as 2 de `populacao_censitaria`, a `populacao_censitaria_brasil`. A conferência, os valores e o PIB per capita do Brasil não mudam.
