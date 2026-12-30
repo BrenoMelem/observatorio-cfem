@@ -116,6 +116,8 @@ CONTAS_DO_SICONFI = (
     "investimento_pago_media_ri",
 )
 MEDIAS_ANUAIS_DE_PRECO = ("preco_minerio_ferro_spot_media_anual", "preco_cobre_media_anual")
+POPULACAO_BRASIL = ("populacao_estimada_brasil", "populacao_censitaria_brasil")
+"""O total do Brasil, separado dos municípios (RN-IND-12, 30/12/2026)."""
 POPULACAO_MEDIA = "populacao_estimada_media_ri"
 POR_HABITANTE_RI = (
     "despesa_funcao_empenhada_por_habitante_ri",
@@ -162,6 +164,7 @@ DIMENSOES = {
     "social": (
         "populacao_estimada",
         "populacao_censitaria",
+        *POPULACAO_BRASIL,
         POPULACAO_MEDIA,
         "despesa_funcao_empenhada",
         "despesa_funcao_liquidada",
@@ -346,7 +349,7 @@ MOTIVOS = {
     ),
     "pib_per_capita": "PIB dos Municípios, base 2010–2023 do IBGE, sem publicação homologada para o per capita.",
     **dict.fromkeys(
-        ("populacao_estimada", "populacao_censitaria"),
+        ("populacao_estimada", "populacao_censitaria", *POPULACAO_BRASIL),
         "Sai com a primeira coleta aprovada da população do IBGE (RN-FNT-01, RN-IND-12).",
     ),
     **dict.fromkeys(
@@ -778,7 +781,9 @@ def _metadados(id_: str, pacote: Pacote) -> Metadados:
         )
     if id_ not in pacote.definicoes:
         return Metadados(
-            fonte="IBGE" if id_ == "populacao_censitaria" else "Sem definição no pacote publicado.",
+            fonte="IBGE"
+            if id_ in ("populacao_censitaria", *POPULACAO_BRASIL)
+            else "Sem definição no pacote publicado.",
             metodo="Sem descrição no pacote publicado.",
             limitacoes=_MOTIVO_AUSENTE,
         )
@@ -1154,10 +1159,11 @@ def consultar(
             "`conferencia` é `divergente` no ano em que a população do Brasil não é a soma dos municípios (RN-VPU-07). "
             "O filtro de município esconde esta linha."
         )
-    if any(o.nivel_territorial == "pais" and o.indicador.startswith("populacao_") for o in todas):
+    if any(o.indicador in POPULACAO_BRASIL for o in todas):
         notas.append(
-            "A população traz também o total do Brasil (`nivel_territorial` = `pais`, `territorio_id` 1): filtre pelo "
-            "nível antes de somar (RN-MOD-03)."
+            "População do Brasil: `populacao_estimada_brasil` e, em 2022 e 2023, `populacao_censitaria_brasil`, no nível "
+            "`pais` (`territorio_id` 1), separadas das dos municípios (RN-IND-12). Censo e estimativa não formam uma "
+            "série só (RN-MOD-13). O filtro de município esconde estas linhas."
         )
     if any(o.indicador in POR_HABITANTE_RI for o in todas):
         notas.append(

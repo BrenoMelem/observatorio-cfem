@@ -304,7 +304,7 @@ Há duas famílias, com populações diferentes:
 - 2010 vem com `valor` nulo: mostre a lacuna.
 - 2012 vem com valor e `conferencia` = `divergente`: mostre a marca e o `aviso`. A população do Brasil no SIDRA difere 0,02% da soma dos municípios (RN-VPU-07).
 - O filtro `municipio_id` esconde a linha do Brasil.
-- `populacao_estimada` e `populacao_censitaria` passam a trazer também o total do Brasil, no nível `pais`: filtre por `nivel_territorial` antes de somar ou tirar média.
+- A população do Brasil está em `populacao_estimada_brasil` e, em 2022 e 2023, em `populacao_censitaria_brasil`, na dimensão social. `populacao_estimada` e `populacao_censitaria` têm só municípios.
 
 #### As linhas do Brasil nas finanças
 

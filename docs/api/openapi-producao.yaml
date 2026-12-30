@@ -984,7 +984,9 @@ paths:
             - pib_per_capita_maiores_mineradores
             - pib_per_capita_ri
             - populacao_censitaria
+            - populacao_censitaria_brasil
             - populacao_estimada
+            - populacao_estimada_brasil
             - populacao_estimada_media_ri
             - preco_cobre_media_anual
             - preco_minerio_ferro_contrato
@@ -1211,7 +1213,9 @@ paths:
             - pib_per_capita_maiores_mineradores
             - pib_per_capita_ri
             - populacao_censitaria
+            - populacao_censitaria_brasil
             - populacao_estimada
+            - populacao_estimada_brasil
             - populacao_estimada_media_ri
             - preco_cobre_media_anual
             - preco_minerio_ferro_contrato

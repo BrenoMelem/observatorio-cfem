@@ -17,7 +17,7 @@ O Censo 2022 teve duas apurações. A segunda, de 27/10/2023, mudou três dos 12
 
 ### O total do Brasil
 
-Os dois indicadores trazem também o Brasil, com `nivel_territorial` = `pais` e `territorio_id` = `1` (RN-MOD-03): filtre pelo nível antes de somar. Ele é o denominador de `pib_per_capita_brasil` (RN-IND-09), calculado na montagem com o `pib` do mesmo nível.
+O total do Brasil sai em indicadores próprios, `populacao_estimada_brasil` e `populacao_censitaria_brasil`, com `nivel_territorial` = `pais` e `territorio_id` = `1` (RN-IND-12). Ele é o denominador de `pib_per_capita_brasil` (RN-IND-09), calculado na montagem com o `pib` do mesmo nível.
 
 | Anos | Origem | Conferência |
 | --- | --- | --- |

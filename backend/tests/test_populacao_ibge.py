@@ -183,7 +183,7 @@ def test_todos_os_anos_conferem_com_a_tabela_oficial(
     assert {o.estado_validacao for o in resultado.observacoes} == {"validado"}
     conferencia: Any = resultado.relatorio["conferencia"]
     do_brasil = conferencia.pop("brasil")
-    assert set(do_brasil["anos_fora"]["populacao_estimada"]) == {str(a) for a in BRASIL_FORA}
+    assert set(do_brasil["anos_fora"]["populacao_estimada_brasil"]) == {str(a) for a in BRASIL_FORA}
     assert conferencia == {
         "anos_conferidos": {"populacao_estimada": ANOS, "populacao_censitaria": [2022, 2023]},
         "anos_fora": {"populacao_estimada": {}, "populacao_censitaria": {}},
@@ -230,7 +230,7 @@ def test_segunda_apuracao_do_censo_seria_barrada(tmp_path: Path, referencias: Re
 
 
 def test_total_do_brasil_no_nivel_pais(tmp_path: Path, referencias: ReferenciaPopulacao) -> None:
-    """RN-MOD-03 (exceção de 15/12/2026), RN-IND-12: o país nos mesmos indicadores, com o aviso de cada ponto."""
+    """RN-IND-12 (30/12/2026): o país em indicadores próprios, sem linha dele nos municipais."""
     lido = lote(tmp_path)
     assert {
         (o.nivel_territorial, o.territorio_id, o.territorio_nome, o.municipio_id) for o in lido.brasil
@@ -238,11 +238,12 @@ def test_total_do_brasil_no_nivel_pais(tmp_path: Path, referencias: ReferenciaPo
     publicados = {
         (o.indicador, o.ano): o for o in validacao.validar(lido, referencias).observacoes if o.territorio_id
     }
-    assert publicados[("populacao_estimada", 2021)].valor == 213317639
-    assert publicados[("populacao_censitaria", 2022)].valor == 203062512
-    assert publicados[("populacao_censitaria", 2023)].valor == 203080756
-    assert "TCU em 2023" in (publicados[("populacao_censitaria", 2023)].aviso or "")
-    assert {a for i, a in publicados if i == "populacao_estimada"} == set(ANOS) - BRASIL_FORA
+    assert publicados[("populacao_estimada_brasil", 2021)].valor == 213317639
+    assert publicados[("populacao_censitaria_brasil", 2022)].valor == 203062512
+    assert publicados[("populacao_censitaria_brasil", 2023)].valor == 203080756
+    assert "TCU em 2023" in (publicados[("populacao_censitaria_brasil", 2023)].aviso or "")
+    assert {i for i, _ in publicados} == {"populacao_estimada_brasil", "populacao_censitaria_brasil"}
+    assert {a for i, a in publicados if i == "populacao_estimada_brasil"} == set(ANOS) - BRASIL_FORA
 
 
 def test_brasil_que_nao_confere_nao_tira_os_municipios(
@@ -260,10 +261,10 @@ def test_brasil_que_nao_confere_nao_tira_os_municipios(
     resultado = validacao.validar(lote(tmp_path, brasil=alterar(revisar, BRASIL)), sem)
     conferencia: Any = resultado.relatorio["conferencia"]
     fora = conferencia["brasil"]["anos_fora"]
-    assert "sem valor" in fora["populacao_estimada"]["2024"]
-    assert "213421038 ≠ 213421037" in fora["populacao_estimada"]["2025"]
-    assert "sem total do Brasil" in fora["populacao_estimada"]["2026"]
-    assert set(fora["populacao_censitaria"]) == {"2022"}
+    assert "sem valor" in fora["populacao_estimada_brasil"]["2024"]
+    assert "213421038 ≠ 213421037" in fora["populacao_estimada_brasil"]["2025"]
+    assert "sem total do Brasil" in fora["populacao_estimada_brasil"]["2026"]
+    assert set(fora["populacao_censitaria_brasil"]) == {"2022"}
     # O que diverge vai para o PIB per capita, com a marca; o que não tem valor ou referência, não.
     divergentes = {x["ano"]: x for x in conferencia["brasil"]["divergentes"]}
     assert {2012, 2022, 2025} <= divergentes.keys() and not {2024, 2026} & divergentes.keys()
@@ -331,8 +332,9 @@ def test_coleta_publica_e_a_segunda_nao_muda(
     primeira = coleta.executar_populacao(arquivo_referencias, True, busca())
     assert primeira["situacao"] == "aprovado"
     descricao, versao = _versao(ambiente)
-    assert set(descricao.indicadores) == {"populacao_estimada", "populacao_censitaria"}
-    assert pl.read_parquet(versao / "populacao_estimada.parquet").height == 264 + 18
+    assert set(descricao.indicadores) == set(populacao_ibge.INDICADORES)
+    linhas = {i: pl.read_parquet(versao / f"{i}.parquet").height for i in descricao.indicadores}
+    assert linhas == dict(zip(populacao_ibge.INDICADORES, (264, 24, 18, 2), strict=True))
     assert "qualidade-populacao.json" in descricao.arquivos
     assert coleta.executar_populacao(arquivo_referencias, True, busca())["situacao"] == "sem_mudanca"
     outra = tmp_path / "ref.json"
@@ -414,7 +416,7 @@ def test_formato_antigo_nao_duplica_a_populacao(
     assert "populacao.json" not in _versao(novo)[0].arquivos
     montar([antigo], tmp_path / "so-antigo", manifesto)
     assert "populacao.json" in _versao(tmp_path / "so-antigo")[0].arquivos
-    assert len(cliente.get(rota).json()["dados"]) == 264 + 18
+    assert len(cliente.get(rota).json()["dados"]) == 264
 
 
 def test_api_serve_as_duas_series_separadas(ambiente: Path, arquivo_referencias: Path) -> None:
@@ -428,7 +430,11 @@ def test_api_serve_as_duas_series_separadas(ambiente: Path, arquivo_referencias:
     assert ("populacao_estimada", 2022) not in valores
     assert any("População censitária" in n for n in corpo["notas"])
     csv = cliente.get("/api/v1/dimensoes/social.csv?indicador=populacao_censitaria").text
-    assert csv.count("\n") == 27 and "Quebra metodológica" in csv
+    assert csv.count("\n") == 25 and "Quebra metodológica" in csv
+    # RN-IND-12 (30/12/2026): o Brasil só vem nos indicadores dele.
+    brasil = cliente.get("/api/v1/dimensoes/social?indicador=populacao_estimada_brasil").json()
+    assert {(d["nivel_territorial"], d["territorio_id"]) for d in brasil["dados"]} == {("pais", "1")}
+    assert any("População do Brasil" in n for n in brasil["notas"])
 
 
 def test_captura_das_referencias(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

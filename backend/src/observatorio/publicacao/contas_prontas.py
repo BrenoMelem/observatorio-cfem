@@ -21,6 +21,7 @@ from observatorio.publicacao.por_habitante import (
     AVISO_SEM_POPULACAO,
     POPULACAO_CENSITARIA,
     POPULACAO_ESTIMADA,
+    POPULACOES_BRASIL,
     SUFIXO,
     UNIDADE,
 )
@@ -449,11 +450,11 @@ def pib_per_capita_do_brasil(tabelas: Tabelas) -> list[Observacao]:
 
     A população é a da RN-IND-12, como nos municípios, na RI e no grupo dos maiores mineradores. O ano sem ela sai
     `ausente`. A conferência é informativa (RN-VPU-07, 28/12/2026): o ano em que a população diverge da soma dos
-    municípios sai com a marca `divergente`, embora a trava não a publique como população. Um parcial da população
-    anterior a 28/12/2026 não tem o Brasil, e o indicador não sai.
+    municípios sai com a marca `divergente`, embora a trava não a publique como população. Num pacote
+    sem a população do Brasil, o indicador não sai.
     """
     pessoas: dict[int, Linha] = {}
-    for indicador in (POPULACAO_ESTIMADA, POPULACAO_CENSITARIA):
+    for indicador in sorted(POPULACOES_BRASIL):
         do_indicador = _do_pais(_linhas(tabelas, indicador, "pessoas"))
         if repetidos := sorted(pessoas.keys() & do_indicador.keys()):
             raise ValueError(f"Duas populações do Brasil em {repetidos} (RN-MOD-13)")

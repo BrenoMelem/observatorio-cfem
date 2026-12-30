@@ -131,16 +131,19 @@ def test_pib_per_capita_do_brasil() -> None:
         obs("pib", 2021, "7", None, **PIB, **PARA),
         *dos_doze("populacao_estimada", 2012, "900", "100", unidade="pessoas"),
         *dos_doze("populacao_estimada", 2021, "900", "100", unidade="pessoas"),
-        _do_brasil("populacao_estimada", 2021, "213317639", unidade="pessoas"),
+        *dos_doze("populacao_censitaria", 2022, "900", "100", unidade="pessoas"),
+        _do_brasil("populacao_estimada_brasil", 2021, "213317639", unidade="pessoas"),
         _do_brasil(
-            "populacao_estimada",
+            "populacao_estimada_brasil",
             2012,
             "193904015",
             unidade="pessoas",
             conferencia="divergente",
             aviso="População do Brasil: diverge",
         ).model_copy(update={"indicador": "populacao_brasil_divergente"}),
-        _do_brasil("populacao_censitaria", 2023, "203080756", unidade="pessoas", aviso="Quebra: relação"),
+        _do_brasil(
+            "populacao_censitaria_brasil", 2023, "203080756", unidade="pessoas", aviso="Quebra: relação"
+        ),
     )
     pontos = saida["pib_per_capita_brasil"]
     assert [(o.ano, o.valor, o.natureza_valor) for o in pontos] == [
@@ -173,7 +176,8 @@ def test_pib_per_capita_do_brasil_sem_a_populacao_do_pais() -> None:
     ]
     assert "pib_per_capita_brasil" not in rodar(pib, *municipais)
     duas = [
-        _do_brasil(i, 2021, "5", unidade="pessoas") for i in ("populacao_estimada", "populacao_censitaria")
+        _do_brasil(i, 2021, "5", unidade="pessoas")
+        for i in ("populacao_estimada_brasil", "populacao_censitaria_brasil")
     ]
     with pytest.raises(ValueError, match="Duas populações do Brasil"):
         rodar(pib, *municipais, *duas)

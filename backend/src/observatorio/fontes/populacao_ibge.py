@@ -1,6 +1,6 @@
 """População dos 12 municípios da RI: estimativas do SIDRA 6579 e denominadores de 2022 e 2023 (RN-FNT-01, RN-IND-12).
 
-Dois indicadores, que nunca se misturam (RN-MOD-13):
+Dois indicadores municipais, que nunca se misturam (RN-MOD-13):
 
 - `populacao_estimada`: a variável 9324 do agregado 6579, em todos os anos que o SIDRA tiver, descobertos na
   execução. Ano que o SIDRA não traz fica ausente.
@@ -8,8 +8,8 @@ Dois indicadores, que nunca se misturam (RN-MOD-13):
   apuração do Censo 2022; em 2023, a relação da população dos municípios enviada ao TCU. A natureza de cada ponto
   vai no `aviso`.
 
-Na coleta da RI, os dois trazem também o total do Brasil, no nível `pais` (RN-MOD-03, exceção de 15/12/2026), que é o
-denominador do PIB per capita do Brasil: a mesma variável no nível N1, pedida à parte para não mudar o arquivo dos
+Na coleta da RI, o total do Brasil sai em dois indicadores próprios, `populacao_estimada_brasil` e
+`populacao_censitaria_brasil`, no nível `pais` (RN-IND-12, 30/12/2026). É o denominador do PIB per capita do Brasil: a mesma variável no nível N1, pedida à parte para não mudar o arquivo dos
 municípios; o total do Censo 2022, do mesmo arquivo; e o da relação de 2023, da planilha do Brasil e das UFs.
 
 Guarda os brutos com URL e SHA-256 (RN-FON-13, RN-FON-14), confere nome, unidade e municípios (RN-VPU-04,
@@ -74,7 +74,14 @@ TITULO_RELACAO_BRASIL = "DOU em 2023"
 
 INDICADOR_ESTIMADA = "populacao_estimada"
 INDICADOR_CENSITARIA = "populacao_censitaria"
-INDICADORES = (INDICADOR_ESTIMADA, INDICADOR_CENSITARIA)
+SUFIXO_BRASIL = "_brasil"
+"""RN-IND-12 (30/12/2026): a população do Brasil não divide o indicador com a dos municípios."""
+INDICADORES = (
+    INDICADOR_ESTIMADA,
+    INDICADOR_CENSITARIA,
+    INDICADOR_ESTIMADA + SUFIXO_BRASIL,
+    INDICADOR_CENSITARIA + SUFIXO_BRASIL,
+)
 UNIDADE = "pessoas"
 VERSAO_TRATAMENTO = "1.0.0"
 
@@ -141,7 +148,7 @@ def _observacao(
 ) -> Observacao:
     pais = municipio[0] in BRASIL
     return Observacao(
-        indicador=indicador,
+        indicador=indicador + SUFIXO_BRASIL if pais else indicador,
         municipio_id=None if pais else municipio[0],
         municipio_nome=None if pais else municipio[1],
         nivel_territorial="pais" if pais else "município",
@@ -216,7 +223,7 @@ def converter(
 def _do_brasil(
     corpos: Mapping[str, bytes], hashes: Mapping[str, str], anos: list[int], instante: str
 ) -> tuple[Observacao, ...]:
-    """RN-MOD-03, RN-IND-12: o total do país nos dois indicadores, com a mesma fonte e o mesmo aviso dos municípios."""
+    """RN-MOD-03, RN-IND-12: o total do país nos seus dois indicadores, com a mesma fonte e o mesmo aviso dos municípios."""
     totais = {
         2022: (ler_censo_brasil(corpos[URL_CENSO], "Censo 2022"), URL_CENSO),
         2023: (
